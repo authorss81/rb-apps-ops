@@ -29,7 +29,9 @@
       "app": "csv_inspector",
       "title": "Tabular CSV viewer, columnar filtering, sorting & stats summary",
       "status": "pending",
-      "timeout_min": 90
+      "timeout_min": 90,
+      "attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-004",
