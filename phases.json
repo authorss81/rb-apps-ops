@@ -36,7 +36,9 @@
       "app": "pass_manager",
       "title": "Encrypted vault manager with HMAC/cipher checks & password generator",
       "status": "pending",
-      "timeout_min": 90
+      "timeout_min": 90,
+      "attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-005",
