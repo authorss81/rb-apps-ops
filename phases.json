@@ -3,8 +3,8 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 9,
-  "completed": 5,
+  "pending": 8,
+  "completed": 6,
   "phases": [
     {
       "id": "app-001",
@@ -53,8 +53,10 @@
       "id": "app-006",
       "app": "spreadsheet",
       "title": "Flagship Slice 1-3: Grid model, topological formula evaluator, TUI & CSV export",
-      "status": "pending",
-      "timeout_min": 120
+      "status": "completed",
+      "timeout_min": 120,
+      "attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-007",
