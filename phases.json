@@ -21,7 +21,7 @@
       "title": "Ergonomic CLI task manager with JSON persistence, tagging & deadlines",
       "status": "pending",
       "timeout_min": 90,
-      "attempts": 1,
+      "attempts": 2,
       "reopened_count": 0
     },
     {
