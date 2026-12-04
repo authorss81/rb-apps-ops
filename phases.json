@@ -3,8 +3,8 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 11,
-  "completed": 3,
+  "pending": 10,
+  "completed": 4,
   "phases": [
     {
       "id": "app-001",
@@ -28,8 +28,10 @@
       "id": "app-003",
       "app": "csv_inspector",
       "title": "Tabular CSV viewer, columnar filtering, sorting & stats summary",
-      "status": "pending",
-      "timeout_min": 90
+      "status": "completed",
+      "timeout_min": 90,
+      "attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-004",
