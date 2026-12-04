@@ -11,7 +11,9 @@
       "app": "sysmon",
       "title": "System monitor TUI: CPU, memory, process list & keyboard nav",
       "status": "pending",
-      "timeout_min": 90
+      "timeout_min": 90,
+      "attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-002",
