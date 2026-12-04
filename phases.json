@@ -12,7 +12,7 @@
       "title": "System monitor TUI: CPU, memory, process list & keyboard nav",
       "status": "pending",
       "timeout_min": 90,
-      "attempts": 1,
+      "attempts": 2,
       "reopened_count": 0
     },
     {
