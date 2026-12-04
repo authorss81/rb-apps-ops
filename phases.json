@@ -11,36 +11,28 @@
       "app": "sysmon",
       "title": "System monitor TUI: CPU, memory, process list & keyboard nav",
       "status": "pending",
-      "timeout_min": 90,
-      "attempts": 2,
-      "reopened_count": 0
+      "timeout_min": 90
     },
     {
       "id": "app-002",
       "app": "todo_cli",
       "title": "Ergonomic CLI task manager with JSON persistence, tagging & deadlines",
       "status": "pending",
-      "timeout_min": 90,
-      "attempts": 2,
-      "reopened_count": 0
+      "timeout_min": 90
     },
     {
       "id": "app-003",
       "app": "csv_inspector",
       "title": "Tabular CSV viewer, columnar filtering, sorting & stats summary",
       "status": "pending",
-      "timeout_min": 90,
-      "attempts": 1,
-      "reopened_count": 0
+      "timeout_min": 90
     },
     {
       "id": "app-004",
       "app": "pass_manager",
       "title": "Encrypted vault manager with HMAC/cipher checks & password generator",
       "status": "pending",
-      "timeout_min": 90,
-      "attempts": 1,
-      "reopened_count": 0
+      "timeout_min": 90
     },
     {
       "id": "app-005",
