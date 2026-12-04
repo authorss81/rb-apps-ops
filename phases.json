@@ -1,0 +1,108 @@
+{
+  "project": "authorss81-rb-apps",
+  "target": "authorss81/rb-apps",
+  "locked": false,
+  "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
+  "pending": 14,
+  "completed": 0,
+  "phases": [
+    {
+      "id": "app-001",
+      "app": "sysmon",
+      "title": "System monitor TUI: CPU, memory, process list & keyboard nav",
+      "status": "pending",
+      "timeout_min": 90
+    },
+    {
+      "id": "app-002",
+      "app": "todo_cli",
+      "title": "Ergonomic CLI task manager with JSON persistence, tagging & deadlines",
+      "status": "pending",
+      "timeout_min": 90
+    },
+    {
+      "id": "app-003",
+      "app": "csv_inspector",
+      "title": "Tabular CSV viewer, columnar filtering, sorting & stats summary",
+      "status": "pending",
+      "timeout_min": 90
+    },
+    {
+      "id": "app-004",
+      "app": "pass_manager",
+      "title": "Encrypted vault manager with HMAC/cipher checks & password generator",
+      "status": "pending",
+      "timeout_min": 90
+    },
+    {
+      "id": "app-005",
+      "app": "api_tester",
+      "title": "HTTP request runner, response formatter & assertion suite",
+      "status": "pending",
+      "timeout_min": 90
+    },
+    {
+      "id": "app-006",
+      "app": "spreadsheet",
+      "title": "Flagship Slice 1-3: Grid model, topological formula evaluator, TUI & CSV export",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-007",
+      "app": "vector_canvas",
+      "title": "ASCII/Box diagram editor & SVG flowchart exporter",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-008",
+      "app": "markdown_ide",
+      "title": "Live terminal markdown editor with AST outline & HTML preview",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-009",
+      "app": "app-httpd",
+      "title": "App-Phase 001: HTTP/1.1 micro web router, static asset server & JSON request handler",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-010",
+      "app": "app-markdown",
+      "title": "App-Phase 003: Pure-Redblue CommonMark parser & HTML emitter",
+      "status": "pending",
+      "timeout_min": 90
+    },
+    {
+      "id": "app-011",
+      "app": "app-kv",
+      "title": "App-Phase 004: Embedded ACID key-value store with append-only WAL & crash recovery",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-012",
+      "app": "app-ssg",
+      "title": "App-Phase 005: Static site generator with frontmatter, templates & clean HTML",
+      "status": "pending",
+      "timeout_min": 90
+    },
+    {
+      "id": "app-013",
+      "app": "app-git",
+      "title": "App-Phase 006: Content-addressable Git object store (blob/tree/commit/checkout)",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-014",
+      "app": "app-lsp",
+      "title": "App-Phase 007: Stdio JSON-RPC LSP daemon prototype for diagnostics & outline",
+      "status": "pending",
+      "timeout_min": 120
+    }
+  ]
+}
