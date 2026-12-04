@@ -18,7 +18,9 @@
       "app": "todo_cli",
       "title": "Ergonomic CLI task manager with JSON persistence, tagging & deadlines",
       "status": "pending",
-      "timeout_min": 90
+      "timeout_min": 90,
+      "attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-003",
