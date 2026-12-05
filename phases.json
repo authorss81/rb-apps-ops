@@ -3,8 +3,8 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 9,
-  "completed": 18,
+  "pending": 8,
+  "completed": 19,
   "phases": [
     {
       "id": "app-001",
@@ -161,8 +161,10 @@
       "id": "app-018",
       "app": "rb-auth",
       "title": "rb-auth Slice 2: Argon2/HMAC key rotation & refresh token revocation store",
-      "status": "pending",
-      "timeout_min": 120
+      "status": "completed",
+      "timeout_min": 120,
+      "attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-019",
