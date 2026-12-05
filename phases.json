@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 3,
+  "pending": 5,
   "completed": 14,
   "phases": [
     {
@@ -150,6 +150,20 @@
       "id": "app-017",
       "app": "rb-proxy",
       "title": "rb-proxy Slice 2: Round-robin health checks & WebSocket upgrade tunnel",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-018",
+      "app": "rb-auth",
+      "title": "rb-auth Slice 2: Argon2/HMAC key rotation & refresh token revocation store",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-019",
+      "app": "btop-rb",
+      "title": "btop-rb: Multi-panel CPU/Memory sparkline resource monitor TUI",
       "status": "pending",
       "timeout_min": 120
     }
