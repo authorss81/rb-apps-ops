@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 0,
+  "pending": 3,
   "completed": 14,
   "phases": [
     {
@@ -131,6 +131,27 @@
       "timeout_min": 120,
       "attempts": 0,
       "reopened_count": 0
+    },
+    {
+      "id": "app-015",
+      "app": "rb-redis",
+      "title": "rb-redis Slice 2: Concurrent TCP listener & multi-client event loop",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-016",
+      "app": "rb-express",
+      "title": "rb-express Slice 2: Streaming body parser, CORS & structured error middleware",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-017",
+      "app": "rb-proxy",
+      "title": "rb-proxy Slice 2: Round-robin health checks & WebSocket upgrade tunnel",
+      "status": "pending",
+      "timeout_min": 120
     }
   ]
 }
