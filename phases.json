@@ -3,8 +3,8 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 8,
-  "completed": 19,
+  "pending": 7,
+  "completed": 20,
   "phases": [
     {
       "id": "app-001",
@@ -188,8 +188,10 @@
       "id": "app-021",
       "app": "app-lnav",
       "title": "Terminal log file navigator with syntax highlighting, filtering, and SQL queries.",
-      "status": "pending",
-      "timeout_min": 120
+      "status": "completed",
+      "timeout_min": 120,
+      "attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-022",
