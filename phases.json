@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 4,
+  "pending": 12,
   "completed": 15,
   "phases": [
     {
@@ -166,6 +166,62 @@
       "id": "app-019",
       "app": "btop-rb",
       "title": "btop-rb: Multi-panel CPU/Memory sparkline resource monitor TUI",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-020",
+      "app": "app-goaccess",
+      "title": "GoAccess Slice 2: Streaming log tailer with incremental aggregation, crash-safe checkpoint & Prometheus metrics",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-021",
+      "app": "app-httpd",
+      "title": "HTTPD Slice 2: Keep-alive pipelining, conditional/range responses, idle timeouts & request-smuggling defenses",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-022",
+      "app": "app-ssg",
+      "title": "SSG Slice 2: Incremental rebuild cache, taxonomy/RSS/sitemap emission & dependency-tracked watch mode",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-023",
+      "app": "app-kv",
+      "title": "KV Slice 3: MVCC snapshot isolation, WAL compaction & online backup/restore",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-024",
+      "app": "app-fzf",
+      "title": "Interactive fuzzy finder TUI with preview pane, multi-select & shell key bindings",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-025",
+      "app": "app-lazygit",
+      "title": "Terminal Git TUI with staging, commit graph & interactive rebase",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-026",
+      "app": "app-hyperfine",
+      "title": "Statistical command benchmark CLI with warmup, parameter sweeps & JSON/CSV export",
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-027",
+      "app": "app-miniserve",
+      "title": "Single-binary static file server with directory listing, uploads, range requests & TLS",
       "status": "pending",
       "timeout_min": 120
     }
