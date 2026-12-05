@@ -3,8 +3,8 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 2,
-  "completed": 25,
+  "pending": 0,
+  "completed": 14,
   "phases": [
     {
       "id": "app-001",
@@ -127,119 +127,6 @@
       "id": "app-014",
       "app": "app-lsp",
       "title": "App-Phase 007: Stdio JSON-RPC LSP daemon prototype for diagnostics & outline",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-015",
-      "app": "rb-redis",
-      "title": "rb-redis Slice 2: Concurrent TCP listener & multi-client event loop",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-016",
-      "app": "rb-express",
-      "title": "rb-express Slice 2: Streaming body parser, CORS & structured error middleware",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-017",
-      "app": "rb-proxy",
-      "title": "rb-proxy Slice 2: Round-robin health checks & WebSocket upgrade tunnel",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-018",
-      "app": "rb-auth",
-      "title": "rb-auth Slice 2: Argon2/HMAC key rotation & refresh token revocation store",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-019",
-      "app": "btop-rb",
-      "title": "btop-rb: Multi-panel CPU/Memory sparkline resource monitor TUI",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-020",
-      "app": "app-k9s",
-      "title": "Kubernetes cluster TUI for browsing pods, logs, exec sessions, and resource metrics.",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-021",
-      "app": "app-lnav",
-      "title": "Terminal log file navigator with syntax highlighting, filtering, and SQL queries.",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-022",
-      "app": "app-bandwhich",
-      "title": "Real-time terminal bandwidth monitor showing per-process and per-connection usage.",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-023",
-      "app": "app-goaccess",
-      "title": "Real-time web log analyzer with an interactive TUI and HTML dashboard server.",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-024",
-      "app": "app-meilisearch",
-      "title": "Fast, typo-tolerant full-text search server with REST API and index management.",
-      "status": "pending",
-      "timeout_min": 120
-    },
-    {
-      "id": "app-025",
-      "app": "app-restic",
-      "title": "Encrypted, deduplicated backup CLI supporting local and remote repositories.",
-      "status": "completed",
-      "timeout_min": 120,
-      "attempts": 0,
-      "reopened_count": 0
-    },
-    {
-      "id": "app-026",
-      "app": "app-hyperfine",
-      "title": "Command-line benchmarking tool with statistical analysis and result export.",
-      "status": "pending",
-      "timeout_min": 120
-    },
-    {
-      "id": "app-027",
-      "app": "app-tokei",
-      "title": "Fast code statistics CLI reporting lines, comments, and blanks by language.",
       "status": "completed",
       "timeout_min": 120,
       "attempts": 0,
