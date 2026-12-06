@@ -3,8 +3,8 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 7,
-  "completed": 28,
+  "pending": 6,
+  "completed": 29,
   "phases": [
     {
       "id": "app-001",
@@ -244,7 +244,7 @@
       "id": "app-027",
       "app": "app-miniserve",
       "title": "Single-binary static file server with directory listing, uploads, range requests & TLS",
-      "status": "pending",
+      "status": "completed",
       "timeout_min": 120,
       "attempts": 1,
       "reopened_count": 0
