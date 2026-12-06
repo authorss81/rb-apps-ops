@@ -287,7 +287,9 @@
       "app": "app-hexyl",
       "title": "Hex viewer with colored byte classes, ASCII panel & offset navigation",
       "status": "pending",
-      "timeout_min": 120
+      "timeout_min": 120,
+      "attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-032",
