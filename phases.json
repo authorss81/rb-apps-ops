@@ -3,8 +3,8 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 5,
-  "completed": 30,
+  "pending": 4,
+  "completed": 31,
   "phases": [
     {
       "id": "app-001",
@@ -308,7 +308,7 @@
       "id": "app-033",
       "app": "app-bore",
       "title": "TCP tunnel server/client exposing local ports via a public relay",
-      "status": "pending",
+      "status": "completed",
       "timeout_min": 120,
       "attempts": 1,
       "reopened_count": 0
