@@ -3,8 +3,8 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 3,
-  "completed": 32,
+  "pending": 2,
+  "completed": 33,
   "phases": [
     {
       "id": "app-001",
@@ -326,8 +326,10 @@
       "id": "app-035",
       "app": "app-k9s",
       "title": "Kubernetes cluster TUI with resource browsing, logs & exec",
-      "status": "pending",
-      "timeout_min": 120
+      "status": "completed",
+      "timeout_min": 120,
+      "attempts": 0,
+      "reopened_count": 0
     }
   ]
 }
