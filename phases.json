@@ -302,7 +302,9 @@
       "app": "app-tokei",
       "title": "Multi-language code statistics with per-language totals & JSON output",
       "status": "pending",
-      "timeout_min": 120
+      "timeout_min": 120,
+      "attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-033",
