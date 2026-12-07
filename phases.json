@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 0,
+  "pending": 8,
   "completed": 35,
   "phases": [
     {
@@ -332,6 +332,123 @@
       "timeout_min": 120,
       "attempts": 0,
       "reopened_count": 0
+    },
+    {
+      "id": "app-036",
+      "app": "csv_inspector",
+      "is_hardening": true,
+      "slice": 2,
+      "title": "csv_inspector Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/csv_inspector/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh csv_inspector exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-037",
+      "app": "pass_manager",
+      "is_hardening": true,
+      "slice": 2,
+      "title": "pass_manager Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/pass_manager/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh pass_manager exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-038",
+      "app": "app-tldr",
+      "title": "Offline cheatsheet browser with fuzzy page lookup, platform variants & colorized examples",
+      "goal": "Build an offline tldr client that indexes bundled Markdown cheatsheets into a searchable cache keyed by command, platform, and language. Resolve page variants deterministically (common/os/language), render examples with placeholder highlighting, and degrade to plain text when no pager or color support is detected. Handle corrupt cache entries and concurrent index rebuilds with an atomic temp-file swap.",
+      "accept": [
+        "ops-core/verify.sh app-tldr exits 0",
+        "Fuzzy lookup returns ranked command matches and reports missing pages with a nonzero exit code",
+        "Platform and language variant resolution picks the correct page deterministically",
+        "Concurrent cache rebuilds never expose partial indexes and recover from corrupt cache files",
+        "Colorized rendering falls back cleanly when stdout is not a TTY"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-039",
+      "app": "app-bat",
+      "title": "Syntax-highlighted file pager with line ranges, git change gutter & automatic theme detection",
+      "goal": "Implement a cat-compatible pager that detects syntax by extension and shebang, applies theme and line-range highlighting, and renders a git change gutter without invoking external git in hot paths. Support non-interactive output when stdout is not a TTY, binary-file safeguards, and graceful fallback when the terminal lacks truecolor. Stream large files with bounded memory and preserve exit-code semantics for missing or unreadable files.",
+      "accept": [
+        "ops-core/verify.sh app-bat exits 0",
+        "Line-range selection and syntax highlighting match expected output for sample files",
+        "TTY mode enables paging and color while piped output remains plain and unpaged",
+        "Git gutter marks added, removed, and modified lines without external git calls",
+        "Binary files are detected and refused or summarized instead of dumped to the terminal"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-040",
+      "app": "app-jq",
+      "title": "Streaming JSON query engine with jq-compatible filters, slurp mode & null-safe pipelines",
+      "goal": "Port a jq-compatible filter evaluator supporting path navigation, map/select, reduce, and streaming inputs with incremental parsing for NDJSON. Ensure deterministic error messages with byte offsets, correct --exit-status behavior, and null-safe handling of missing keys while isolating per-input failures. Reject pathological recursion depth and malformed UTF-8 without crashing, and expose both a CLI and a reusable library API.",
+      "accept": [
+        "ops-core/verify.sh app-jq exits 0",
+        "Core filters, map/select, and reduce produce expected JSON for a fixture suite",
+        "NDJSON inputs stream incrementally and per-input errors do not abort unrelated records",
+        "--exit-status, --slurp, and --raw-output match documented jq semantics",
+        "Deep recursion and malformed UTF-8 return controlled errors rather than crashing"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-041",
+      "app": "app-broot",
+      "title": "Miller-column file browser with fuzzy navigation, preview hooks & bulk rename",
+      "goal": "Build a TUI file browser with lazy directory loading, fuzzy path filtering, and a configurable preview pane that isolates subprocess output and enforces timeouts. Support multi-selection, trash-aware deletion, and bulk rename with conflict detection and an undo journal. Maintain consistent state across terminal resizes and permission errors while never blocking the UI thread on filesystem calls.",
+      "accept": [
+        "ops-core/verify.sh app-broot exits 0",
+        "Fuzzy navigation opens nested directories and preserves cursor state across resizes",
+        "Preview subprocesses are timeout-bounded and cannot corrupt the TUI on failure",
+        "Bulk rename detects conflicts and supports undo from the journal",
+        "Permission-denied and unreadable entries are shown without crashing or hanging"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-042",
+      "app": "app-ttyd",
+      "title": "Web terminal server with WebSocket PTY bridge, token auth & per-session resource limits",
+      "goal": "Implement an HTTP/WebSocket server that spawns PTYs, bridges terminal I/O with backpressure, and enforces token or cookie auth plus per-client session limits. Handle resize events, zombie reaping, idle timeouts, and origin checks while rejecting oversized frames and malformed WebSocket handshakes. Provide structured logs and a health endpoint that never leaks command output.",
+      "accept": [
+        "ops-core/verify.sh app-ttyd exits 0",
+        "PTY input/output and resize events round-trip correctly through the WebSocket bridge",
+        "Unauthenticated, bad-origin, and over-limit clients are rejected with clear status codes",
+        "Exited sessions are reaped and idle sessions time out without leaving orphan processes",
+        "Malformed WebSocket frames and oversized payloads return errors instead of crashing the server"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-043",
+      "app": "app-restic",
+      "title": "Encrypted deduplicating backup CLI with content-defined chunking, snapshots & integrity checks",
+      "goal": "Port a backup engine that chunks files with content-defined boundaries, encrypts and deduplicates packs, and stores snapshots in local or S3-compatible repositories. Implement init/backup/restore/check/prune with resumable uploads, lock files, and crash-safe index commits that verify repository integrity without trusting cached metadata. Bound memory through streaming pack assembly and surface actionable errors for key mismatch, partial packs, and lock contention.",
+      "accept": [
+        "ops-core/verify.sh app-restic exits 0",
+        "Backup and restore round-trip preserves file contents, metadata, and snapshot history",
+        "Content-defined chunking demonstrates deduplication across repeated files and incremental runs",
+        "Interrupted uploads resume or fail cleanly without corrupting repository indexes",
+        "check and prune detect tampered packs, key mismatches, and concurrent lock holders"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
-  ]
+  ],
+  "harden_cursor": 2
 }
