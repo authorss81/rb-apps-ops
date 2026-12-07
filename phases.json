@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 12,
+  "pending": 11,
   "completed": 39,
   "phases": [
     {
@@ -426,8 +426,10 @@
         "Bulk rename detects conflicts and supports undo from the journal",
         "Permission-denied and unreadable entries are shown without crashing or hanging"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-2",
+      "claimed_at": "2026-12-07T16:39:54Z"
     },
     {
       "id": "app-042",
