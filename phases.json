@@ -4,7 +4,7 @@
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
   "pending": 11,
-  "completed": 37,
+  "completed": 38,
   "phases": [
     {
       "id": "app-001",
@@ -392,10 +392,10 @@
         "Git gutter marks added, removed, and modified lines without external git calls",
         "Binary files are detected and refused or summarized instead of dumped to the terminal"
       ],
-      "status": "in_progress",
+      "status": "completed",
       "timeout_min": 120,
-      "claimed_by": "worker-4",
-      "claimed_at": "2026-12-07T11:08:47Z"
+      "attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-040",
