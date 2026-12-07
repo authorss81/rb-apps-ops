@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 3,
+  "pending": 11,
   "completed": 37,
   "phases": [
     {
@@ -458,6 +458,123 @@
       ],
       "status": "pending",
       "timeout_min": 120
+    },
+    {
+      "id": "app-044",
+      "app": "api_tester",
+      "is_hardening": true,
+      "slice": 2,
+      "title": "api_tester Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/api_tester/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh api_tester exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-045",
+      "app": "spreadsheet",
+      "is_hardening": true,
+      "slice": 2,
+      "title": "spreadsheet Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/spreadsheet/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh spreadsheet exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-046",
+      "app": "app-zoxide",
+      "title": "Frecency-ranked directory jumper with interactive picker and shell hook generation",
+      "goal": "Port zoxide's frecency database to track directory visits, rank matches by frequency and recency, and resolve partial queries. Support z and zi interactive selection, path exclusions, and shell integration for bash, zsh, and fish. Handle concurrent database writes plus legacy or corrupt database migration without data loss.",
+      "accept": [
+        "ops-core/verify.sh app-zoxide exits 0",
+        "Visiting directories updates a persistent frecency score, and ranking favors recent and frequent paths.",
+        "zi opens an interactive fuzzy picker and returns the selected path without corrupting the database under concurrent use.",
+        "Generated shell hooks for bash, zsh, and fish pass syntax checks and honor configured exclusions.",
+        "Legacy or malformed database files are backed up and rebuilt instead of crashing."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-047",
+      "app": "app-fd",
+      "title": "Parallel filesystem finder with regex, glob, type filters and batched command execution",
+      "goal": "Port fd's fast directory traversal using parallel workers, smart case, hidden and ignore handling, and glob or regex matching. Support type, size, time, depth, and exclusion filters plus batched -x/-X execution with correct exit-code propagation. Respect .gitignore and avoid symlink loops while preserving deterministic output ordering when requested.",
+      "accept": [
+        "ops-core/verify.sh app-fd exits 0",
+        "Regex and glob searches return correct paths across nested directories and honor .gitignore unless disabled.",
+        "Type, size, time, depth, and exclusion filters compose correctly, including zero-byte files and dangling symlinks.",
+        "Batched exec mode streams results without deadlocks and propagates child process exit codes.",
+        "Parallel traversal does not follow symlink cycles and produces stable output with --sort."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-048",
+      "app": "app-yq",
+      "title": "Multi-format YAML/JSON/XML query engine with in-place mutation and jq-style expressions",
+      "goal": "Port yq's document model to parse YAML, JSON, and XML, evaluate jq-like path expressions, and serialize back with formatting preservation where possible. Support multi-document streams, merge and overwrite operations, null-safe navigation, and in-place edits with atomic temp-file replacement. Report precise parse or evaluation errors with line numbers and reject ambiguous implicit type conversions.",
+      "accept": [
+        "ops-core/verify.sh app-yq exits 0",
+        "Queries read and write nested YAML, JSON, and XML values using jq-style paths, including array slicing and wildcards.",
+        "Multi-document YAML streams are processed independently and can be filtered or merged.",
+        "In-place updates are atomic and preserve file permissions, with backups on failure.",
+        "Invalid documents and missing paths produce non-zero exits with line-numbered diagnostics."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-049",
+      "app": "app-stern",
+      "title": "Multi-pod Kubernetes log tailer with regex filters, color-coded streams and timestamps",
+      "goal": "Port stern's multi-pod log streaming to watch matching pods, multiplex container logs over the Kubernetes API, and prefix each line with pod and container metadata. Support regex include and exclude filters, since and duration windows, timestamps, tail limits, and graceful cancellation. Handle pod churn, reconnect with resource-version tracking, and avoid duplicate lines across watch restarts.",
+      "accept": [
+        "ops-core/verify.sh app-stern exits 0",
+        "Streams logs from all matching pods and containers concurrently with distinct color-coded prefixes.",
+        "Include and exclude regex filters plus since and tail options are applied server-side where possible.",
+        "Pod deletion or addition and API disconnects trigger clean reconnects without duplicate log lines.",
+        "Ctrl-C cancels all watch and log streams and exits with status 0."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-050",
+      "app": "app-delta",
+      "title": "Side-by-side git diff pager with syntax highlighting, hunk navigation and line gutters",
+      "goal": "Port delta's diff rendering to transform unified diffs into side-by-side or unified views with syntax highlighting, line numbers, and file headers. Support hunk navigation, word-level emphasis, configurable themes, and paging through large diffs. Preserve raw diff mode for piping and handle binary files, renames, and CRLF input without corrupting output.",
+      "accept": [
+        "ops-core/verify.sh app-delta exits 0",
+        "Unified and side-by-side modes render identical diff semantics with correct line numbers and hunk headers.",
+        "Syntax highlighting and theme selection apply to added and removed lines without leaking ANSI codes in raw mode.",
+        "Navigation keys move between files and hunks, and q exits cleanly while preserving terminal state.",
+        "Binary diffs, renames, and CRLF files are detected and rendered without crashes or mangled output."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-051",
+      "app": "app-bandwhich",
+      "title": "Per-process network bandwidth monitor with DNS resolution and interactive TUI",
+      "goal": "Port bandwhich's socket-to-process mapping to attribute upload and download throughput to processes and connections. Capture packets on Linux and macOS, resolve remote IPs to hostnames asynchronously, and render a sortable TUI with rates, totals, and connection state. Handle permission errors, interface changes, and short-lived connections without unbounded memory growth.",
+      "accept": [
+        "ops-core/verify.sh app-bandwhich exits 0",
+        "TUI shows per-process and per-connection upload and download rates that update at a fixed interval.",
+        "Remote addresses resolve to DNS names asynchronously without blocking packet capture.",
+        "Sorting and filtering by process, connection, or host works during live capture.",
+        "Missing capture permissions and interface changes produce clear errors or automatic recovery."
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
-  ]
+  ],
+  "harden_cursor": 2
 }
