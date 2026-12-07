@@ -4,7 +4,7 @@
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
   "pending": 6,
-  "completed": 41,
+  "completed": 42,
   "phases": [
     {
       "id": "app-001",
@@ -507,10 +507,10 @@
         "Generated shell hooks for bash, zsh, and fish pass syntax checks and honor configured exclusions.",
         "Legacy or malformed database files are backed up and rebuilt instead of crashing."
       ],
-      "status": "in_progress",
+      "status": "completed",
       "timeout_min": 120,
-      "claimed_by": "worker-4",
-      "claimed_at": "2026-12-07T16:40:18Z"
+      "attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-047",
