@@ -26,7 +26,7 @@ RB_BIN="$(command -v rb || true)"
 [ -n "$RB_BIN" ] || { echo "[FAIL] 'rb' compiler binary not found on PATH" >&2; exit 6; }
 
 RAN=0
-for tf in "$APP_DIR/tests/"*.rb; do
+for tf in "$APP_DIR/tests/"*.rbl "$APP_DIR/tests/"*.redblue "$APP_DIR/tests/"*.rb; do
     [ -f "$tf" ] || continue
     RAN=$((RAN + 1))
     if grep -qE '^[[:space:]]*test[[:space:]]+"' "$tf"; then
@@ -36,5 +36,5 @@ for tf in "$APP_DIR/tests/"*.rb; do
     fi
 done
 
-[ "$RAN" -gt 0 ] || { echo "[FAIL] No .rb test files found in $APP_DIR/tests" >&2; exit 7; }
+[ "$RAN" -gt 0 ] || { echo "[FAIL] No .rbl/.redblue/.rb test files found in $APP_DIR/tests" >&2; exit 7; }
 echo "[PASS] Application '$APP' passed delta verification ($RAN test file(s))."
