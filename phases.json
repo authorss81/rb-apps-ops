@@ -4,7 +4,7 @@
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
   "pending": 9,
-  "completed": 46,
+  "completed": 47,
   "phases": [
     {
       "id": "app-001",
@@ -558,10 +558,10 @@
         "Pod deletion or addition and API disconnects trigger clean reconnects without duplicate log lines.",
         "Ctrl-C cancels all watch and log streams and exits with status 0."
       ],
-      "status": "in_progress",
+      "status": "completed",
       "timeout_min": 120,
-      "claimed_by": "worker-2",
-      "claimed_at": "2026-12-08T04:13:48Z"
+      "attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-050",
