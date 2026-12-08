@@ -707,6 +707,5 @@
       "status": "pending",
       "timeout_min": 120
     }
-  ],
-  "harden_cursor": 2
+  ]
 }
