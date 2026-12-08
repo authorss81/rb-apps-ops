@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 3,
+  "pending": 11,
   "completed": 44,
   "phases": [
     {
@@ -590,6 +590,123 @@
       ],
       "status": "pending",
       "timeout_min": 120
+    },
+    {
+      "id": "app-052",
+      "app": "vector_canvas",
+      "is_hardening": true,
+      "slice": 2,
+      "title": "vector_canvas Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/vector_canvas/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh vector_canvas exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-053",
+      "app": "markdown_ide",
+      "is_hardening": true,
+      "slice": 2,
+      "title": "markdown_ide Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/markdown_ide/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh markdown_ide exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-054",
+      "app": "app-duf",
+      "title": "Parallel disk-usage analyzer with treemap-style TUI and depth-limited summaries",
+      "goal": "Recursively walk directories with a bounded worker pool to compute apparent and allocated sizes, aggregating results into a tree that the TUI renders as proportional bars. Handle permission-denied paths, symlink cycles, sparse files and hard-link deduplication without aborting the scan. Support depth limits, glob excludes and a non-interactive JSON mode for scripting.",
+      "accept": [
+        "ops-core/verify.sh app-duf exits 0",
+        "Reports per-directory apparent and disk sizes matching du -sb within one block on a fixture tree",
+        "Detects and does not follow symlink cycles, exiting 0 on a crafted loop",
+        "Interactive TUI supports sort toggle, depth drill-down and quit without terminal corruption",
+        "--json emits a stable schema validated against a golden fixture"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-055",
+      "app": "app-fzf",
+      "title": "Streaming fuzzy finder with multi-select, preview pane and configurable key bindings",
+      "goal": "Read candidates from stdin or a directory walker and score them with a subsequence fuzzy matcher that streams results as the query changes. Implement an alternate-screen TUI with multi-select, preview command execution, configurable key bindings and exit codes that encode match/no-match/error. Remain responsive on inputs of 100k+ lines by debouncing and incremental filtering.",
+      "accept": [
+        "ops-core/verify.sh app-fzf exits 0",
+        "Fuzzy matching returns deterministic ranked results for a fixed corpus and query set",
+        "Multi-select emits all chosen lines to stdout separated by newlines and exits 0",
+        "Preview pane updates on cursor move and cleans up child processes on quit",
+        "Handles 100k-line stdin within 500ms first paint on CI hardware"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-056",
+      "app": "app-vegeta",
+      "title": "HTTP load-testing CLI with constant-rate attacks, latency histograms and report export",
+      "goal": "Generate HTTP requests at a fixed target rate using a leaky-bucket scheduler, recording latency, status codes and bytes for each response. Aggregate into percentile histograms and support text, JSON and CSV reports plus binary result persistence for replotting. Handle connection reuse, timeouts, context cancellation and non-2xx responses without dropping samples.",
+      "accept": [
+        "ops-core/verify.sh app-vegeta exits 0",
+        "Constant-rate attack sustains configured RPS within 5% against a local echo server",
+        "Report includes p50/p90/p99 latency and success ratio with correct counts",
+        "Binary results can be re-read and re-encoded to identical text/JSON reports",
+        "Ctrl-C stops the attack, flushes partial results and exits with a documented code"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-057",
+      "app": "app-xsv",
+      "title": "Columnar CSV toolkit for slicing, joining, indexing and frequency tables",
+      "goal": "Parse CSV with configurable delimiters and headers into an indexed columnar representation supporting select, slice, search, join and frequency subcommands. Use memory-mapped indexes for repeated queries and stream large inputs where an index is unnecessary. Preserve quoting and type inference while reporting malformed rows with line numbers instead of panicking.",
+      "accept": [
+        "ops-core/verify.sh app-xsv exits 0",
+        "select and slice produce byte-identical output to xsv on a golden dataset",
+        "join performs inner and left joins on a key column with correct row counts",
+        "Malformed CSV yields a non-zero exit and a line-numbered diagnostic",
+        "Indexed frequency query on a 1M-row file completes under 2s"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-058",
+      "app": "app-hexyl",
+      "title": "Hex dump viewer with colorized byte classes, offset ranges and ASCII sidebar",
+      "goal": "Render files as offset-addressed hex rows with a colorized ASCII sidebar distinguishing printable, whitespace, control and non-ASCII bytes. Support stdin, byte ranges, configurable width, border styles and color-disabled output for piping. Avoid loading whole files into memory by buffering fixed-size chunks and handling short reads cleanly.",
+      "accept": [
+        "ops-core/verify.sh app-hexyl exits 0",
+        "Output for a fixture file matches the reference hex layout byte-for-byte",
+        "--skip/--length ranges and --width alter rows exactly as specified",
+        "Non-UTF8 and binary inputs render without panics or invalid escapes",
+        "--no-color output is stable and diff-clean under cmp"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-059",
+      "app": "app-dog",
+      "title": "DNS lookup CLI with colored record tables, JSON output and protocol selection",
+      "goal": "Resolve A/AAAA/MX/TXT/NS/SOA/CNAME records over UDP, TCP and DNS-over-TLS/HTTPS with configurable resolvers and timeouts. Present results as aligned colorized tables or machine-readable JSON, including TTLs and section grouping. Handle truncation fallback, NXDOMAIN, SERVFAIL and retry/backoff without hanging.",
+      "accept": [
+        "ops-core/verify.sh app-dog exits 0",
+        "Resolves fixture records against a local test resolver for each supported type",
+        "--json output validates against the documented schema with correct TTLs",
+        "Truncated UDP responses retry over TCP and succeed",
+        "NXDOMAIN and SERVFAIL produce distinct non-zero exits and clear stderr messages"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
-  ]
+  ],
+  "harden_cursor": 2
 }
