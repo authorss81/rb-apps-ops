@@ -307,7 +307,8 @@ jobs:
           echo "claimed_phase=$CLAIMED" >> "$GITHUB_OUTPUT"
 
       - name: Bind Dedicated OpenCode Key & Run Dispatch (Round 1)
-        if: steps.claim_1.outputs.claimed_phase != ''
+        if: always() && !cancelled() && steps.claim_1.outputs.claimed_phase != ''
+        continue-on-error: true
         env:
           K1: ${{ secrets.OPENCODE_KEY_1 }}
           K2: ${{ secrets.OPENCODE_KEY_2 }}
@@ -601,7 +602,8 @@ jobs:
           echo "claimed_phase=$CLAIMED" >> "$GITHUB_OUTPUT"
 
       - name: Bind Dedicated OpenCode Key & Run Dispatch (Round 2)
-        if: steps.claim_2.outputs.claimed_phase != ''
+        if: always() && !cancelled() && steps.claim_2.outputs.claimed_phase != ''
+        continue-on-error: true
         env:
           K1: ${{ secrets.OPENCODE_KEY_1 }}
           K2: ${{ secrets.OPENCODE_KEY_2 }}
@@ -895,7 +897,8 @@ jobs:
           echo "claimed_phase=$CLAIMED" >> "$GITHUB_OUTPUT"
 
       - name: Bind Dedicated OpenCode Key & Run Dispatch (Round 3)
-        if: steps.claim_3.outputs.claimed_phase != ''
+        if: always() && !cancelled() && steps.claim_3.outputs.claimed_phase != ''
+        continue-on-error: true
         env:
           K1: ${{ secrets.OPENCODE_KEY_1 }}
           K2: ${{ secrets.OPENCODE_KEY_2 }}
@@ -1189,7 +1192,8 @@ jobs:
           echo "claimed_phase=$CLAIMED" >> "$GITHUB_OUTPUT"
 
       - name: Bind Dedicated OpenCode Key & Run Dispatch (Round 4)
-        if: steps.claim_4.outputs.claimed_phase != ''
+        if: always() && !cancelled() && steps.claim_4.outputs.claimed_phase != ''
+        continue-on-error: true
         env:
           K1: ${{ secrets.OPENCODE_KEY_1 }}
           K2: ${{ secrets.OPENCODE_KEY_2 }}
@@ -1483,7 +1487,8 @@ jobs:
           echo "claimed_phase=$CLAIMED" >> "$GITHUB_OUTPUT"
 
       - name: Bind Dedicated OpenCode Key & Run Dispatch (Round 5)
-        if: steps.claim_5.outputs.claimed_phase != ''
+        if: always() && !cancelled() && steps.claim_5.outputs.claimed_phase != ''
+        continue-on-error: true
         env:
           K1: ${{ secrets.OPENCODE_KEY_1 }}
           K2: ${{ secrets.OPENCODE_KEY_2 }}
@@ -1777,7 +1782,8 @@ jobs:
           echo "claimed_phase=$CLAIMED" >> "$GITHUB_OUTPUT"
 
       - name: Bind Dedicated OpenCode Key & Run Dispatch (Round 6)
-        if: steps.claim_6.outputs.claimed_phase != ''
+        if: always() && !cancelled() && steps.claim_6.outputs.claimed_phase != ''
+        continue-on-error: true
         env:
           K1: ${{ secrets.OPENCODE_KEY_1 }}
           K2: ${{ secrets.OPENCODE_KEY_2 }}
@@ -2071,7 +2077,8 @@ jobs:
           echo "claimed_phase=$CLAIMED" >> "$GITHUB_OUTPUT"
 
       - name: Bind Dedicated OpenCode Key & Run Dispatch (Round 7)
-        if: steps.claim_7.outputs.claimed_phase != ''
+        if: always() && !cancelled() && steps.claim_7.outputs.claimed_phase != ''
+        continue-on-error: true
         env:
           K1: ${{ secrets.OPENCODE_KEY_1 }}
           K2: ${{ secrets.OPENCODE_KEY_2 }}
@@ -2365,7 +2372,8 @@ jobs:
           echo "claimed_phase=$CLAIMED" >> "$GITHUB_OUTPUT"
 
       - name: Bind Dedicated OpenCode Key & Run Dispatch (Round 8)
-        if: steps.claim_8.outputs.claimed_phase != ''
+        if: always() && !cancelled() && steps.claim_8.outputs.claimed_phase != ''
+        continue-on-error: true
         env:
           K1: ${{ secrets.OPENCODE_KEY_1 }}
           K2: ${{ secrets.OPENCODE_KEY_2 }}
