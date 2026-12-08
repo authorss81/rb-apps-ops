@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 8,
+  "pending": 16,
   "completed": 47,
   "phases": [
     {
@@ -712,6 +712,119 @@
       ],
       "status": "pending",
       "timeout_min": 120
+    },
+    {
+      "id": "app-060",
+      "app": "sysmon",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "sysmon Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/sysmon/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh sysmon exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-061",
+      "app": "todo_cli",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "todo_cli Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/todo_cli/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh todo_cli exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-062",
+      "app": "csv_inspector",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "csv_inspector Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/csv_inspector/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh csv_inspector exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-063",
+      "app": "pass_manager",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "pass_manager Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/pass_manager/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh pass_manager exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-064",
+      "app": "api_tester",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "api_tester Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/api_tester/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh api_tester exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-065",
+      "app": "spreadsheet",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "spreadsheet Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/spreadsheet/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh spreadsheet exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-066",
+      "app": "vector_canvas",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "vector_canvas Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/vector_canvas/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh vector_canvas exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-067",
+      "app": "markdown_ide",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "markdown_ide Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/markdown_ide/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh markdown_ide exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
-  ]
+  ],
+  "harden_cursor": 8
 }
