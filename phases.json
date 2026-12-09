@@ -615,13 +615,11 @@
       "accept": [
         "ops-core/verify.sh vector_canvas exits 0"
       ],
-      "status": "in_progress",
+      "status": "needs_human",
       "timeout_min": 120,
-      "attempts": 2,
+      "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-09T15:19:33Z"
+      "reopened_count": 0
     },
     {
       "id": "app-053",
