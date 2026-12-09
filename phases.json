@@ -4,7 +4,7 @@
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
   "pending": 13,
-  "completed": 55,
+  "completed": 56,
   "phases": [
     {
       "id": "app-001",
@@ -892,10 +892,10 @@
       "accept": [
         "ops-core/verify.sh todo_cli exits 0"
       ],
-      "status": "in_progress",
+      "status": "completed",
       "timeout_min": 120,
-      "claimed_by": "worker-4",
-      "claimed_at": "2026-12-09T03:43:29Z"
+      "attempts": 0,
+      "reopened_count": 0
     }
   ]
 }
