@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 3,
+  "pending": 13,
   "completed": 58,
   "phases": [
     {
@@ -452,7 +452,7 @@
       "id": "app-043",
       "app": "app-restic",
       "title": "Encrypted deduplicating backup CLI with content-defined chunking, snapshots & integrity checks",
-      "goal": "Port a backup engine that chunks files with content-defined boundaries, encrypts and deduplicates packs, and stores snapshots in local or S3-compatible repositories. Implement init/backup/restore/check/prune with resumable uploads, lock files, and crash-safe index commits that verify repository integrity without trusting cached metadata. Bound memory through streaming pack assembly and surface actionable errors for key mismatch, partial packs, and lock contention.",
+      "goal": "Port a backup engine that chunks files with content-defined boundaries, encrypts and deduplicates packs, and stores snapshots in local or S3-compatible repositories. Implement init/backup/restore/check/prune with resumable uploads, lock files, and crash-safe index commits that verify repository integrity without trusting cached metadata. Bound memory through streaming pack assembly and surface actionable errors for key mismatch, partial packs, and lock contention. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh app-restic exits 0",
         "Backup and restore round-trip preserves file contents, metadata, and snapshot history",
@@ -460,11 +460,12 @@
         "Interrupted uploads resume or fail cleanly without corrupting repository indexes",
         "check and prune detect tampered packs, key mismatches, and concurrent lock holders"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-044",
@@ -487,15 +488,16 @@
       "is_hardening": true,
       "slice": 2,
       "title": "spreadsheet Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
-      "goal": "Read existing apps/spreadsheet/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "goal": "Read existing apps/spreadsheet/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh spreadsheet exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-046",
@@ -569,7 +571,7 @@
       "id": "app-050",
       "app": "app-delta",
       "title": "Side-by-side git diff pager with syntax highlighting, hunk navigation and line gutters",
-      "goal": "Port delta's diff rendering to transform unified diffs into side-by-side or unified views with syntax highlighting, line numbers, and file headers. Support hunk navigation, word-level emphasis, configurable themes, and paging through large diffs. Preserve raw diff mode for piping and handle binary files, renames, and CRLF input without corrupting output.",
+      "goal": "Port delta's diff rendering to transform unified diffs into side-by-side or unified views with syntax highlighting, line numbers, and file headers. Support hunk navigation, word-level emphasis, configurable themes, and paging through large diffs. Preserve raw diff mode for piping and handle binary files, renames, and CRLF input without corrupting output. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh app-delta exits 0",
         "Unified and side-by-side modes render identical diff semantics with correct line numbers and hunk headers.",
@@ -577,11 +579,12 @@
         "Navigation keys move between files and hunks, and q exits cleanly while preserving terminal state.",
         "Binary diffs, renames, and CRLF files are detected and rendered without crashes or mangled output."
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-051",
@@ -609,15 +612,16 @@
       "is_hardening": true,
       "slice": 2,
       "title": "vector_canvas Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
-      "goal": "Read existing apps/vector_canvas/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "goal": "Read existing apps/vector_canvas/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh vector_canvas exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-053",
@@ -639,7 +643,7 @@
       "id": "app-054",
       "app": "app-duf",
       "title": "Parallel disk-usage analyzer with treemap-style TUI and depth-limited summaries",
-      "goal": "Recursively walk directories with a bounded worker pool to compute apparent and allocated sizes, aggregating results into a tree that the TUI renders as proportional bars. Handle permission-denied paths, symlink cycles, sparse files and hard-link deduplication without aborting the scan. Support depth limits, glob excludes and a non-interactive JSON mode for scripting.",
+      "goal": "Recursively walk directories with a bounded worker pool to compute apparent and allocated sizes, aggregating results into a tree that the TUI renders as proportional bars. Handle permission-denied paths, symlink cycles, sparse files and hard-link deduplication without aborting the scan. Support depth limits, glob excludes and a non-interactive JSON mode for scripting. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh app-duf exits 0",
         "Reports per-directory apparent and disk sizes matching du -sb within one block on a fixture tree",
@@ -647,11 +651,12 @@
         "Interactive TUI supports sort toggle, depth drill-down and quit without terminal corruption",
         "--json emits a stable schema validated against a golden fixture"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-055",
@@ -805,15 +810,16 @@
       "priority": "continuous",
       "slice": 3,
       "title": "api_tester Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
-      "goal": "Read existing apps/api_tester/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "goal": "Read existing apps/api_tester/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh api_tester exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-065",
@@ -926,6 +932,63 @@
       "timeout_min": 120,
       "attempts": 0,
       "reopened_count": 0
+    },
+    {
+      "id": "app-072",
+      "app": "app-httpd",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "app-httpd Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/app-httpd/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh app-httpd exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-073",
+      "app": "app-kv",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "app-kv Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/app-kv/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh app-kv exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-074",
+      "app": "app-ssg",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "app-ssg Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/app-ssg/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh app-ssg exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-075",
+      "app": "app-fzf",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "app-fzf Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/app-fzf/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh app-fzf exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
-  ]
+  ],
+  "harden_cursor": 4
 }
