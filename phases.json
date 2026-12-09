@@ -3,8 +3,8 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 16,
-  "completed": 47,
+  "pending": 17,
+  "completed": 48,
   "phases": [
     {
       "id": "app-001",
@@ -792,10 +792,10 @@
       "accept": [
         "ops-core/verify.sh spreadsheet exits 0"
       ],
-      "status": "in_progress",
+      "status": "completed",
       "timeout_min": 120,
-      "claimed_by": "worker-4",
-      "claimed_at": "2026-12-09T01:03:52Z"
+      "attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-066",
@@ -821,6 +821,20 @@
       "goal": "Read existing apps/markdown_ide/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
       "accept": [
         "ops-core/verify.sh markdown_ide exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-068",
+      "app": "spreadsheet",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 4,
+      "title": "spreadsheet Slice 4 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/spreadsheet/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh spreadsheet exits 0"
       ],
       "status": "pending",
       "timeout_min": 120
