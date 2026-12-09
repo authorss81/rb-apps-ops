@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 16,
+  "pending": 20,
   "completed": 47,
   "phases": [
     {
@@ -716,10 +716,8 @@
       "accept": [
         "ops-core/verify.sh sysmon exits 0"
       ],
-      "status": "in_progress",
-      "timeout_min": 120,
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-09T00:37:50Z"
+      "status": "pending",
+      "timeout_min": 120
     },
     {
       "id": "app-061",
@@ -732,10 +730,8 @@
       "accept": [
         "ops-core/verify.sh todo_cli exits 0"
       ],
-      "status": "in_progress",
-      "timeout_min": 120,
-      "claimed_by": "worker-2",
-      "claimed_at": "2026-12-09T00:19:43Z"
+      "status": "pending",
+      "timeout_min": 120
     },
     {
       "id": "app-062",
@@ -748,10 +744,8 @@
       "accept": [
         "ops-core/verify.sh csv_inspector exits 0"
       ],
-      "status": "in_progress",
-      "timeout_min": 120,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-09T00:19:09Z"
+      "status": "pending",
+      "timeout_min": 120
     },
     {
       "id": "app-063",
@@ -806,10 +800,8 @@
       "accept": [
         "ops-core/verify.sh vector_canvas exits 0"
       ],
-      "status": "in_progress",
-      "timeout_min": 120,
-      "claimed_by": "worker-4",
-      "claimed_at": "2026-12-09T00:49:10Z"
+      "status": "pending",
+      "timeout_min": 120
     },
     {
       "id": "app-067",
