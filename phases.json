@@ -3,8 +3,8 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 16,
-  "completed": 50,
+  "pending": 17,
+  "completed": 51,
   "phases": [
     {
       "id": "app-001",
@@ -732,10 +732,10 @@
       "accept": [
         "ops-core/verify.sh todo_cli exits 0"
       ],
-      "status": "in_progress",
+      "status": "completed",
       "timeout_min": 120,
-      "claimed_by": "worker-2",
-      "claimed_at": "2026-12-09T01:03:46Z"
+      "attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-062",
@@ -869,6 +869,20 @@
       "goal": "fix stale-password recovery rollback, bound and linearize import/audit work, cap backup/copy reads, and replace the false duplicate-label test; then re-run `rb test`.",
       "accept": [
         "ops-core/verify.sh pass_manager exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-071",
+      "app": "todo_cli",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 4,
+      "title": "todo_cli Slice 4 Hardening: <concise next-slice goal>`.",
+      "goal": "<concise next-slice goal>`.",
+      "accept": [
+        "ops-core/verify.sh todo_cli exits 0"
       ],
       "status": "pending",
       "timeout_min": 120
