@@ -183,7 +183,16 @@ jobs:
                 "permission": {
                   "edit": "deny",
                   "write": "deny",
-                  "bash": "deny"
+                  "bash": "deny",
+                  "task": "deny",
+                  "webfetch": "deny",
+                  "websearch": "deny",
+                  "external_directory": "deny",
+                  "todowrite": "deny",
+                  "skill": "deny",
+                  "lsp": "deny",
+                  "question": "deny",
+                  "doom_loop": "deny"
                 }
               }
             },
@@ -3163,6 +3172,7 @@ jobs:
           path: |
             logs/
             work-worker-*.patch
+          retention-days: 14
           if-no-files-found: ignore
 
   retrigger:
@@ -3175,6 +3185,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_PAT || secrets.RB_ECOSYSTEM_TOKEN || secrets.REDBLUE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
+          [ ! -f phases/.stop ] || { echo "phases/.stop present; skipping retrigger."; exit 0; }
           PENDING=$(jq '[.phases[] | select(.status == "pending")] | length' phases.json 2>/dev/null || echo 0)
           LOW_WATERMARK=4
           [ "$LOW_WATERMARK" -lt 2 ] && LOW_WATERMARK=2
@@ -3184,8 +3195,13 @@ jobs:
             gh workflow run auditor.yml -R "$GITHUB_REPOSITORY" || echo "::warning::Auditor dispatch failed."
           fi
           if [ "$PENDING" -gt 0 ] && [ "${{ needs.prepare.outputs.worker_count }}" != "0" ]; then
+            ACTIVE_RUNS=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/worker.yml/runs?per_page=10" --jq '[.workflow_runs[] | select(.status == "in_progress" or .status == "queued")] | length' 2>/dev/null || echo 0)
+            if [ "${ACTIVE_RUNS:-0}" -gt 1 ]; then
+              echo "Another worker.yml run is already queued/in_progress ($ACTIVE_RUNS); skipping duplicate retrigger."
+              exit 0
+            fi
             if [ "${{ needs.execute.result }}" != "success" ]; then
-              sleep 30
+              sleep 300
             else
               sleep 5
             fi
