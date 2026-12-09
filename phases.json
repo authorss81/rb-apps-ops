@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 8,
+  "pending": 9,
   "completed": 58,
   "phases": [
     {
@@ -579,10 +579,11 @@
         "Navigation keys move between files and hunks, and q exits cleanly while preserving terminal state.",
         "Binary diffs, renames, and CRLF files are detected and rendered without crashes or mangled output."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "claimed_by": "worker-2",
-      "claimed_at": "2026-12-09T14:34:27Z"
+      "attempts": 1,
+      "deferred_attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-051",
