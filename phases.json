@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 3,
+  "pending": 19,
   "completed": 58,
   "phases": [
     {
@@ -598,12 +598,12 @@
         "Sorting and filtering by process, connection, or host works during live capture.",
         "Missing capture permissions and interface changes produce clear errors or automatic recovery."
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 2
     },
     {
       "id": "app-052",
@@ -668,7 +668,7 @@
       "id": "app-055",
       "app": "app-fzf",
       "title": "Streaming fuzzy finder with multi-select, preview pane and configurable key bindings",
-      "goal": "Read candidates from stdin or a directory walker and score them with a subsequence fuzzy matcher that streams results as the query changes. Implement an alternate-screen TUI with multi-select, preview command execution, configurable key bindings and exit codes that encode match/no-match/error. Remain responsive on inputs of 100k+ lines by debouncing and incremental filtering.",
+      "goal": "Read candidates from stdin or a directory walker and score them with a subsequence fuzzy matcher that streams results as the query changes. Implement an alternate-screen TUI with multi-select, preview command execution, configurable key bindings and exit codes that encode match/no-match/error. Remain responsive on inputs of 100k+ lines by debouncing and incremental filtering. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh app-fzf exits 0",
         "Fuzzy matching returns deterministic ranked results for a fixed corpus and query set",
@@ -676,17 +676,18 @@
         "Preview pane updates on cursor move and cleans up child processes on quit",
         "Handles 100k-line stdin within 500ms first paint on CI hardware"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-056",
       "app": "app-vegeta",
       "title": "HTTP load-testing CLI with constant-rate attacks, latency histograms and report export",
-      "goal": "Generate HTTP requests at a fixed target rate using a leaky-bucket scheduler, recording latency, status codes and bytes for each response. Aggregate into percentile histograms and support text, JSON and CSV reports plus binary result persistence for replotting. Handle connection reuse, timeouts, context cancellation and non-2xx responses without dropping samples.",
+      "goal": "Generate HTTP requests at a fixed target rate using a leaky-bucket scheduler, recording latency, status codes and bytes for each response. Aggregate into percentile histograms and support text, JSON and CSV reports plus binary result persistence for replotting. Handle connection reuse, timeouts, context cancellation and non-2xx responses without dropping samples. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh app-vegeta exits 0",
         "Constant-rate attack sustains configured RPS within 5% against a local echo server",
@@ -694,17 +695,18 @@
         "Binary results can be re-read and re-encoded to identical text/JSON reports",
         "Ctrl-C stops the attack, flushes partial results and exits with a documented code"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-057",
       "app": "app-xsv",
       "title": "Columnar CSV toolkit for slicing, joining, indexing and frequency tables",
-      "goal": "Parse CSV with configurable delimiters and headers into an indexed columnar representation supporting select, slice, search, join and frequency subcommands. Use memory-mapped indexes for repeated queries and stream large inputs where an index is unnecessary. Preserve quoting and type inference while reporting malformed rows with line numbers instead of panicking.",
+      "goal": "Parse CSV with configurable delimiters and headers into an indexed columnar representation supporting select, slice, search, join and frequency subcommands. Use memory-mapped indexes for repeated queries and stream large inputs where an index is unnecessary. Preserve quoting and type inference while reporting malformed rows with line numbers instead of panicking. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh app-xsv exits 0",
         "select and slice produce byte-identical output to xsv on a golden dataset",
@@ -712,11 +714,12 @@
         "Malformed CSV yields a non-zero exit and a line-numbered diagnostic",
         "Indexed frequency query on a 1M-row file completes under 2s"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-058",
@@ -1031,12 +1034,12 @@
       "accept": [
         "ops-core/verify.sh app-hexyl exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 2
     },
     {
       "id": "app-077",
@@ -1049,12 +1052,12 @@
       "accept": [
         "ops-core/verify.sh app-markdown exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 2
     },
     {
       "id": "app-078",
@@ -1067,12 +1070,12 @@
       "accept": [
         "ops-core/verify.sh app-git exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 2
     },
     {
       "id": "app-079",
@@ -1085,12 +1088,12 @@
       "accept": [
         "ops-core/verify.sh app-lsp exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 2
     },
     {
       "id": "app-080",
@@ -1099,15 +1102,16 @@
       "priority": "continuous",
       "slice": 3,
       "title": "app-markdown Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
-      "goal": "Read existing apps/app-markdown/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "goal": "Read existing apps/app-markdown/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh app-markdown exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-081",
@@ -1116,15 +1120,16 @@
       "priority": "continuous",
       "slice": 3,
       "title": "app-git Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
-      "goal": "Read existing apps/app-git/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "goal": "Read existing apps/app-git/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh app-git exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-082",
@@ -1133,15 +1138,16 @@
       "priority": "continuous",
       "slice": 3,
       "title": "app-lsp Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
-      "goal": "Read existing apps/app-lsp/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "goal": "Read existing apps/app-lsp/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh app-lsp exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "needs_human_requeued": 1
     },
     {
       "id": "app-083",
@@ -1150,16 +1156,73 @@
       "priority": "continuous",
       "slice": 2,
       "title": "rb-redis Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/rb-redis/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
+      "accept": [
+        "ops-core/verify.sh rb-redis exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120,
+      "attempts": 0,
+      "deferred_attempts": 0,
+      "reopened_count": 0,
+      "needs_human_requeued": 1
+    },
+    {
+      "id": "app-084",
+      "app": "rb-redis",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "rb-redis Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
       "goal": "Read existing apps/rb-redis/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
       "accept": [
         "ops-core/verify.sh rb-redis exits 0"
       ],
-      "status": "needs_human",
-      "timeout_min": 120,
-      "attempts": 3,
-      "deferred_attempts": 0,
-      "reopened_count": 0
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-085",
+      "app": "rb-express",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "rb-express Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/rb-express/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh rb-express exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-086",
+      "app": "rb-proxy",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "rb-proxy Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/rb-proxy/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh rb-proxy exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-087",
+      "app": "rb-auth",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "rb-auth Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/rb-auth/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh rb-auth exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
   ],
-  "harden_cursor": 12
+  "harden_cursor": 16
 }
