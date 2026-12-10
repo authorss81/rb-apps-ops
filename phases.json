@@ -657,14 +657,12 @@
         "Interactive TUI supports sort toggle, depth drill-down and quit without terminal corruption",
         "--json emits a stable schema validated against a golden fixture"
       ],
-      "status": "in_progress",
+      "status": "needs_human",
       "timeout_min": 120,
-      "attempts": 2,
+      "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1,
-      "claimed_by": "worker-4",
-      "claimed_at": "2026-12-10T02:33:01Z"
+      "needs_human_requeued": 1
     },
     {
       "id": "app-055",
