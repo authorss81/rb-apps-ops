@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 8,
+  "pending": 9,
   "completed": 58,
   "phases": [
     {
@@ -600,14 +600,12 @@
         "Sorting and filtering by process, connection, or host works during live capture.",
         "Missing capture permissions and interface changes produce clear errors or automatic recovery."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 1,
+      "attempts": 2,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1,
-      "claimed_by": "worker-2",
-      "claimed_at": "2026-12-10T01:20:45Z"
+      "needs_human_requeued": 1
     },
     {
       "id": "app-052",
