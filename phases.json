@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 7,
+  "pending": 6,
   "completed": 58,
   "phases": [
     {
@@ -651,12 +651,14 @@
         "Interactive TUI supports sort toggle, depth drill-down and quit without terminal corruption",
         "--json emits a stable schema validated against a golden fixture"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "claimed_by": "worker-4",
+      "claimed_at": "2026-12-10T11:47:22Z"
     },
     {
       "id": "app-055",
