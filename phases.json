@@ -672,13 +672,11 @@
         "Preview pane updates on cursor move and cleans up child processes on quit",
         "Handles 100k-line stdin within 500ms first paint on CI hardware"
       ],
-      "status": "in_progress",
+      "status": "needs_human",
       "timeout_min": 120,
-      "attempts": 2,
+      "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-10T04:03:33Z"
+      "reopened_count": 0
     },
     {
       "id": "app-056",
