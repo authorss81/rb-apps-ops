@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 14,
+  "pending": 22,
   "completed": 58,
   "phases": [
     {
@@ -632,12 +632,12 @@
       "accept": [
         "ops-core/verify.sh markdown_ide exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 2
     },
     {
       "id": "app-054",
@@ -1100,12 +1100,12 @@
       "accept": [
         "ops-core/verify.sh app-markdown exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 2
     },
     {
       "id": "app-081",
@@ -1118,12 +1118,12 @@
       "accept": [
         "ops-core/verify.sh app-git exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 2
     },
     {
       "id": "app-082",
@@ -1136,12 +1136,12 @@
       "accept": [
         "ops-core/verify.sh app-lsp exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 2
     },
     {
       "id": "app-083",
@@ -1229,7 +1229,63 @@
       "attempts": 1,
       "deferred_attempts": 0,
       "reopened_count": 0
+    },
+    {
+      "id": "app-088",
+      "app": "rb-proxy",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "rb-proxy Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/rb-proxy/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh rb-proxy exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-089",
+      "app": "rb-auth",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "rb-auth Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/rb-auth/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh rb-auth exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-090",
+      "app": "rb-express",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "rb-express Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/rb-express/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh rb-express exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-091",
+      "app": "btop-rb",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "btop-rb Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/btop-rb/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh btop-rb exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
   ],
-  "harden_cursor": 16
+  "harden_cursor": 20
 }
