@@ -1454,13 +1454,11 @@
       "accept": [
         "ops-core/verify.sh app-miniserve exits 0"
       ],
-      "status": "in_progress",
+      "status": "needs_human",
       "timeout_min": 120,
-      "attempts": 2,
+      "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-11T11:43:44Z"
+      "reopened_count": 0
     },
     {
       "id": "app-099",
