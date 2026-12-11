@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 29,
+  "pending": 28,
   "completed": 58,
   "phases": [
     {
@@ -677,12 +677,14 @@
         "Preview pane updates on cursor move and cleans up child processes on quit",
         "Handles 100k-line stdin within 500ms first paint on CI hardware"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 2,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "claimed_by": "worker-1",
+      "claimed_at": "2026-12-11T11:07:21Z"
     },
     {
       "id": "app-056",
