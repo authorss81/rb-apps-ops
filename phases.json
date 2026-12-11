@@ -1530,13 +1530,11 @@
         "Hard-linked files are counted once per configured policy and sparse files do not inflate allocated size.",
         "Permission-denied directories appear as explicit error nodes without aborting the scan."
       ],
-      "status": "in_progress",
+      "status": "needs_human",
       "timeout_min": 53,
-      "attempts": 2,
+      "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-11T15:53:38Z"
+      "reopened_count": 0
     },
     {
       "id": "app-103",
