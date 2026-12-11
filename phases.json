@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 18,
+  "pending": 17,
   "completed": 58,
   "phases": [
     {
@@ -1601,11 +1601,13 @@
         "Unknown extensions fall back to plain diff styling and still preserve correct line numbers.",
         "A multi-megabyte diff streams with bounded memory and no dropped hunks."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 56,
       "attempts": 1,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2026-12-11T22:54:26Z"
     },
     {
       "id": "app-107",
