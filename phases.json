@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 3,
+  "pending": 5,
   "completed": 58,
   "phases": [
     {
@@ -746,14 +746,12 @@
         "Truncated UDP responses retry over TCP and succeed",
         "NXDOMAIN and SERVFAIL produce distinct non-zero exits and clear stderr messages"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1,
-      "claimed_by": "worker-4",
-      "claimed_at": "2026-12-11T09:59:41Z"
+      "needs_human_requeued": 1
     },
     {
       "id": "app-060",
@@ -1302,14 +1300,12 @@
       "accept": [
         "ops-core/verify.sh btop-rb exits 0"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 2,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-11T09:47:02Z"
+      "needs_human_requeued": 1
     },
     {
       "id": "app-092",
