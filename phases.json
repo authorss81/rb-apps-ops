@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 1,
+  "pending": 2,
   "completed": 58,
   "phases": [
     {
@@ -693,14 +693,12 @@
         "Binary results can be re-read and re-encoded to identical text/JSON reports",
         "Ctrl-C stops the attack, flushes partial results and exits with a documented code"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 0,
+      "attempts": 1,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1,
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-11T00:27:29Z"
+      "needs_human_requeued": 1
     },
     {
       "id": "app-057",
