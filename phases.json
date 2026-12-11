@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 25,
+  "pending": 26,
   "completed": 58,
   "phases": [
     {
@@ -1508,13 +1508,11 @@
         "Binary files are skipped by default, reported with `--binary`, and searched with `--text`.",
         "Parallel runs with different thread counts produce byte-identical ordered output when `--sort path` is used."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 1,
+      "attempts": 2,
       "deferred_attempts": 0,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-11T13:52:42Z"
+      "reopened_count": 0
     },
     {
       "id": "app-102",
