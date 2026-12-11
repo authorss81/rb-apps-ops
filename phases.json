@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 1,
+  "pending": 31,
   "completed": 58,
   "phases": [
     {
@@ -460,12 +460,13 @@
         "Interrupted uploads resume or fail cleanly without corrupting repository indexes",
         "check and prune detect tampered packs, key mismatches, and concurrent lock holders"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-044",
@@ -492,12 +493,13 @@
       "accept": [
         "ops-core/verify.sh spreadsheet exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-046",
@@ -579,12 +581,13 @@
         "Navigation keys move between files and hunks, and q exits cleanly while preserving terminal state.",
         "Binary diffs, renames, and CRLF files are detected and rendered without crashes or mangled output."
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-051",
@@ -598,12 +601,13 @@
         "Sorting and filtering by process, connection, or host works during live capture.",
         "Missing capture permissions and interface changes produce clear errors or automatic recovery."
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-052",
@@ -615,12 +619,13 @@
       "accept": [
         "ops-core/verify.sh vector_canvas exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-053",
@@ -632,12 +637,13 @@
       "accept": [
         "ops-core/verify.sh markdown_ide exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-054",
@@ -651,12 +657,13 @@
         "Interactive TUI supports sort toggle, depth drill-down and quit without terminal corruption",
         "--json emits a stable schema validated against a golden fixture"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-055",
@@ -689,12 +696,13 @@
         "Binary results can be re-read and re-encoded to identical text/JSON reports",
         "Ctrl-C stops the attack, flushes partial results and exits with a documented code"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-057",
@@ -708,12 +716,13 @@
         "Malformed CSV yields a non-zero exit and a line-numbered diagnostic",
         "Indexed frequency query on a 1M-row file completes under 2s"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-058",
@@ -727,12 +736,13 @@
         "Non-UTF8 and binary inputs render without panics or invalid escapes",
         "--no-color output is stable and diff-clean under cmp"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-059",
@@ -830,12 +840,13 @@
       "accept": [
         "ops-core/verify.sh api_tester exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-065",
@@ -960,12 +971,13 @@
       "accept": [
         "ops-core/verify.sh app-httpd exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-073",
@@ -978,12 +990,13 @@
       "accept": [
         "ops-core/verify.sh app-kv exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-074",
@@ -996,12 +1009,13 @@
       "accept": [
         "ops-core/verify.sh app-ssg exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-075",
@@ -1014,12 +1028,13 @@
       "accept": [
         "ops-core/verify.sh app-fzf exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-076",
@@ -1032,12 +1047,13 @@
       "accept": [
         "ops-core/verify.sh app-hexyl exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-077",
@@ -1050,12 +1066,13 @@
       "accept": [
         "ops-core/verify.sh app-markdown exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-078",
@@ -1068,12 +1085,13 @@
       "accept": [
         "ops-core/verify.sh app-git exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-079",
@@ -1086,12 +1104,13 @@
       "accept": [
         "ops-core/verify.sh app-lsp exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-080",
@@ -1104,12 +1123,13 @@
       "accept": [
         "ops-core/verify.sh app-markdown exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-081",
@@ -1122,12 +1142,13 @@
       "accept": [
         "ops-core/verify.sh app-git exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-082",
@@ -1140,12 +1161,13 @@
       "accept": [
         "ops-core/verify.sh app-lsp exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-083",
@@ -1158,12 +1180,13 @@
       "accept": [
         "ops-core/verify.sh rb-redis exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 2
+      "needs_human_requeued": 2,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-084",
@@ -1176,12 +1199,13 @@
       "accept": [
         "ops-core/verify.sh rb-redis exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-085",
@@ -1194,12 +1218,13 @@
       "accept": [
         "ops-core/verify.sh rb-express exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-086",
@@ -1212,12 +1237,13 @@
       "accept": [
         "ops-core/verify.sh rb-proxy exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-087",
@@ -1230,12 +1256,13 @@
       "accept": [
         "ops-core/verify.sh rb-auth exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-088",
@@ -1248,12 +1275,13 @@
       "accept": [
         "ops-core/verify.sh rb-proxy exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-089",
@@ -1266,12 +1294,13 @@
       "accept": [
         "ops-core/verify.sh rb-auth exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-090",
@@ -1284,12 +1313,13 @@
       "accept": [
         "ops-core/verify.sh rb-express exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-091",
@@ -1302,12 +1332,13 @@
       "accept": [
         "ops-core/verify.sh btop-rb exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "needs_human_requeued": 1
+      "needs_human_requeued": 1,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-092",
@@ -1320,11 +1351,12 @@
       "accept": [
         "ops-core/verify.sh btop-rb exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-093",
@@ -1337,11 +1369,12 @@
       "accept": [
         "ops-core/verify.sh app-lazygit exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-094",
@@ -1354,11 +1387,12 @@
       "accept": [
         "ops-core/verify.sh app-hyperfine exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
     },
     {
       "id": "app-095",
@@ -1371,12 +1405,460 @@
       "accept": [
         "ops-core/verify.sh app-miniserve exits 0"
       ],
-      "status": "needs_human",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "retired_reason": "needs_human attempts exhausted; awaiting targeted audit phase"
+    },
+    {
+      "id": "app-096",
+      "app": "app-lazygit",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "app-lazygit Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/app-lazygit/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh app-lazygit exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-097",
+      "app": "app-hyperfine",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "app-hyperfine Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/app-hyperfine/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh app-hyperfine exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-098",
+      "app": "app-miniserve",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 3,
+      "title": "app-miniserve Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Read existing apps/app-miniserve/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests.",
+      "accept": [
+        "ops-core/verify.sh app-miniserve exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-099",
+      "app": "app-fd",
+      "title": "app-fd Slice 1: Parallel gitignore-aware filesystem search CLI",
+      "goal": "Implement a streaming, parallel directory walker that honors `.gitignore`, global ignore rules, and explicit `--hidden`/`--no-ignore` overrides. Use a bounded worker pool to preserve deterministic output ordering when `--sort`, while streaming unsorted results without buffering the whole tree. Handle permission-denied entries, symlink loops, broken links, and search roots that disappear mid-walk without aborting the run.",
+      "accept": [
+        "ops-core/verify.sh app-fd exits 0",
+        "Searching a fixture tree with nested `.gitignore` files excludes ignored paths unless `--no-ignore` or `--hidden` is passed.",
+        "Symlink cycles are detected and reported once per cycle without unbounded recursion or hangs.",
+        "`--sort path` produces identical ordered output across repeated runs and worker counts.",
+        "A root deleted during traversal exits nonzero with a clear diagnostic while still emitting already-found matches."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-100",
+      "app": "app-bat",
+      "title": "app-bat Slice 1: Syntax-highlighted streaming pager with theme detection",
+      "goal": "Build a pager-compatible file viewer that streams stdin or files, detects syntax by extension and shebang, and degrades to plain output when no theme or terminal capability is available. Preserve ANSI sequences only on TTYs, honor `NO_COLOR`/`--color`, and keep line numbers, headers, and git-change markers aligned for CRLF, binary, and very long lines. Bound memory by rendering incrementally rather than loading entire large files.",
+      "accept": [
+        "ops-core/verify.sh app-bat exits 0",
+        "Piping a 200 MiB log through stdin renders incrementally with peak memory below a fixed cap and no truncation.",
+        "Binary input is detected and summarized rather than emitted raw unless `--force` is set.",
+        "`NO_COLOR=1` disables all ANSI styling while preserving line numbers and headers.",
+        "Unreadable files and missing syntax definitions produce a nonzero exit code with a precise error message."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-101",
+      "app": "app-ripgrep",
+      "title": "app-ripgrep Slice 1: Parallel regex search with binary and ignore handling",
+      "goal": "Implement recursive, multithreaded regex search over files with gitignore-aware filtering, smart-case matching, and configurable context lines. Separate match scanning from output assembly so worker results can be ordered by file and offset without retaining all matches in memory. Correctly classify binary files, invalid UTF-8, CRLF boundaries, and unreadable directories while respecting `--max-count` and `--files-with-matches` short-circuits.",
+      "accept": [
+        "ops-core/verify.sh app-ripgrep exits 0",
+        "Regex matches across CRLF and invalid UTF-8 files match the same logical lines as a byte-oriented reference run.",
+        "`--max-count` stops scanning each file after the requested number of matching lines.",
+        "Binary files are skipped by default, reported with `--binary`, and searched with `--text`.",
+        "Parallel runs with different thread counts produce byte-identical ordered output when `--sort path` is used."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-102",
+      "app": "app-dust",
+      "title": "app-dust Slice 1: Interactive disk usage tree with depth and size filters",
+      "goal": "Create a TUI and non-interactive mode that walks directory trees, computes apparent and allocated sizes, and renders a proportional bar tree with configurable depth, filters, and reverse sorting. Keep traversal responsive by streaming partial results and bounding concurrency for slow filesystems. Handle hard links, sparse files, permission errors, and mount-point boundaries consistently between the TUI and JSON output.",
+      "accept": [
+        "ops-core/verify.sh app-dust exits 0",
+        "Non-interactive output for a fixture tree matches expected sizes within documented apparent-size semantics.",
+        "TUI navigation expands and collapses nodes without rescanning unchanged subtrees.",
+        "Hard-linked files are counted once per configured policy and sparse files do not inflate allocated size.",
+        "Permission-denied directories appear as explicit error nodes without aborting the scan."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-103",
+      "app": "app-hyperfine",
+      "title": "app-hyperfine Slice 1: Statistical command benchmark harness with warmup",
+      "goal": "Build a benchmark runner that executes commands repeatedly with configurable warmup, minimum runs, and time limits, while capturing wall-clock statistics and outlier-resistant summaries. Isolate each run's environment, support setup/cleanup hooks, and stream progress without interleaving child stdout with the report. Detect shell failures, signal-terminated commands, and commands that never exit under the configured timeout.",
+      "accept": [
+        "ops-core/verify.sh app-hyperfine exits 0",
+        "Reported mean, median, standard deviation, and min/max match values recomputed from recorded per-run durations.",
+        "A command killed by timeout is counted as a failed run and causes a nonzero overall exit unless `--ignore-failure` is set.",
+        "Setup and cleanup hooks run exactly once per benchmark and their failures abort before measurement.",
+        "JSON export contains every run duration and the exact command configuration used."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-104",
+      "app": "app-gron",
+      "title": "app-gron Slice 1: JSON-to-greppable assignment stream converter",
+      "goal": "Flatten arbitrary JSON into deterministic assignment statements with stable path quoting and reversible array indices. Stream objects and arrays depth-first without loading the full document, while preserving large-number text, nulls, and duplicate keys with explicit diagnostics. Provide an inverse mode that reconstructs equivalent JSON and rejects ambiguous paths cleanly.",
+      "accept": [
+        "ops-core/verify.sh app-gron exits 0",
+        "Round-tripping a nested JSON fixture through flatten and unflatten yields semantically equivalent JSON.",
+        "Very large integers and decimals retain their original textual representation.",
+        "Duplicate object keys produce a warning and a deterministic last-wins or documented policy.",
+        "Malformed JSON exits nonzero with line and column context and emits no partial assignment stream."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-105",
+      "app": "app-fzf",
+      "title": "app-fzf Slice 1: Streaming fuzzy selector with preview protocol",
+      "goal": "Implement a terminal fuzzy selector that reads newline-delimited candidates from stdin, supports incremental filtering, multi-select, and a preview command driven by a placeholder protocol. Keep the UI responsive during high-volume input by coalescing redraws and bounding candidate memory with a configurable history limit. Handle non-TTY stdin, interrupted previews, terminal resize, and control characters in candidates without corrupting screen state.",
+      "accept": [
+        "ops-core/verify.sh app-fzf exits 0",
+        "Typing a query narrows candidates by fuzzy score and Enter returns the selected line(s) on stdout.",
+        "Preview commands receive the focused candidate via `{}` and stale preview output never overwrites a newer selection.",
+        "Non-TTY stdin processes all candidates and exits without attempting terminal control sequences.",
+        "Terminal resize during preview redraws without leaving artifacts or hanging the preview process."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-106",
+      "app": "app-delta",
+      "title": "app-delta Slice 1: Syntax-aware side-by-side diff renderer",
+      "goal": "Build a unified-diff consumer that renders inline and side-by-side views with language-aware highlighting, configurable line numbers, and graceful fallback for unknown file types. Parse git diff headers, renames, binary patches, and combined diffs without losing hunk context. Stream large diffs through a bounded renderer so memory stays proportional to the visible viewport rather than total patch size.",
+      "accept": [
+        "ops-core/verify.sh app-delta exits 0",
+        "Inline and side-by-side modes render the same added, removed, and context line counts for a fixture patch.",
+        "Rename-only and binary diffs are summarized without parsing them as text hunks.",
+        "Unknown extensions fall back to plain diff styling and still preserve correct line numbers.",
+        "A multi-megabyte diff streams with bounded memory and no dropped hunks."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-107",
+      "app": "app-caddy-lite",
+      "title": "app-caddy-lite Slice 1: Static file server with declarative route config",
+      "goal": "Implement a single-process HTTP server with a small Caddyfile-like declarative config for host, path, reverse-proxy, and static-file routes. Serve files with correct MIME detection, byte-range requests, conditional GETs, and safe path normalization that rejects traversal and symlink escapes outside configured roots. Support graceful shutdown, access logging, and deterministic route precedence for overlapping matchers.",
+      "accept": [
+        "ops-core/verify.sh app-caddy-lite exits 0",
+        "Static requests honor `Range`, `If-Modified-Since`, and `If-None-Match` with correct 206/304 responses.",
+        "Encoded traversal attempts such as `..%2f` and absolute symlink targets cannot escape the configured root.",
+        "Overlapping route matchers resolve in documented precedence order and are covered by integration tests.",
+        "SIGTERM drains in-flight requests before exit and runs on a configurable timeout."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-108",
+      "app": "app-miller",
+      "title": "app-miller Slice 1: Streaming CSV/JSON record processor with chainable verbs",
+      "goal": "Create a streaming record pipeline that reads CSV, TSV, and JSON, applies composable verbs such as select, sort, cut, and put, and writes CSV or JSON with stable field ordering. Preserve field types through numeric inference and explicit type annotations while keeping memory bounded for non-sorting verbs. Handle ragged CSV rows, embedded delimiters and newlines, duplicate headers, and malformed JSON records with actionable per-record errors.",
+      "accept": [
+        "ops-core/verify.sh app-miller exits 0",
+        "Chained `cut` and `sort` verbs on a fixture CSV produce byte-identical expected output in CSV and JSON.",
+        "Quoted fields containing delimiters, newlines, and doubled quotes round-trip without corruption.",
+        "Ragged rows are rejected or padded according to a documented flag and reported with record numbers.",
+        "Non-sorting pipelines process input incrementally with bounded memory on a large streaming input."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-109",
+      "app": "app-httpie",
+      "title": "HTTPie-style CLI client with request templating and response formatting",
+      "goal": "Build a command-line HTTP client that parses concise request DSL (method, URL, headers, query params, JSON fields) and renders colorized responses. Architecture separates a parser, a transport layer using streaming sockets, and pluggable formatters for JSON/HTML/raw output. Handle redirects, timeouts, auth, multipart uploads, and malformed header input without panicking.",
+      "accept": [
+        "ops-core/verify.sh app-httpie exits 0",
+        "Parses `method url key=value header:value` DSL into a structured request and rejects invalid syntax with exit code 2",
+        "Sends GET/POST/PUT/DELETE with headers and body, following redirects up to a configurable limit",
+        "Pretty-prints JSON responses and falls back to raw output for non-JSON content",
+        "Supports `--timeout`, `--auth`, and `-f/--form` flags with deterministic error messages"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-110",
+      "app": "app-ncdu",
+      "title": "Interactive disk-usage TUI with incremental scanning and deletion",
+      "goal": "Implement a curses-style TUI that scans a directory tree and presents sizes sorted by usage with drill-down navigation. Architecture uses a background scanner feeding a bounded queue so the UI stays responsive on large trees. Handle permission-denied entries, symlink loops, and terminal resize events gracefully.",
+      "accept": [
+        "ops-core/verify.sh app-ncdu exits 0",
+        "Scans a directory concurrently and displays per-entry sizes sorted descending with percentage bars",
+        "Navigates into directories with arrow keys and supports `--one-file-system` to avoid crossing mounts",
+        "Deletes a selected file or directory after confirmation and rescans the parent",
+        "Reports unreadable paths as warnings without aborting the scan"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-111",
+      "app": "app-hexyl",
+      "title": "Colorized hex viewer with byte-panel layout and offset navigation",
+      "goal": "Create an xxd-like hex dump tool that renders offset, hex bytes, and ASCII gutter with ANSI color classes per byte category. Architecture streams input in fixed-size chunks with `--skip`/`--length` windowing and a pager integration path. Handle binary, empty, and very large files plus stdin input without excessive memory use.",
+      "accept": [
+        "ops-core/verify.sh app-hexyl exits 0",
+        "Dumps file bytes in 16-byte rows with offset, hex columns, and printable ASCII gutter",
+        "Applies distinct colors for null, whitespace, printable, and non-printable bytes",
+        "Honors `--skip N` and `--length M` byte windows and reads from stdin when no path is given",
+        "Streams output in constant memory for files larger than available RAM"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-112",
+      "app": "app-watch",
+      "title": "Periodic command runner with diff highlighting and clean terminal restore",
+      "goal": "Build a watch clone that re-runs a command at a fixed interval and repaints the screen with diff-highlighted output. Architecture uses a scheduler loop, alternate-screen handling, and signal-safe teardown to restore the terminal on Ctrl-C. Handle long-running commands, non-zero exits, terminal resize, and `-n`/`-d`/`-t` flags correctly.",
+      "accept": [
+        "ops-core/verify.sh app-watch exits 0",
+        "Repeats a command every N seconds and updates the screen in place using the alternate screen buffer",
+        "Highlights lines that changed since the previous run when diff mode is enabled",
+        "Restores cursor, screen, and signal handlers on SIGINT/SIGTERM and on normal exit",
+        "Supports `-n`, `-d`, `-t`, and `--precise` flags with validated numeric arguments"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-113",
+      "app": "app-entr",
+      "title": "File change watcher that reruns commands on modification",
+      "goal": "Implement a watcher that monitors a list of files from stdin and executes a command whenever any changes. Architecture uses inotify/kqueue-style event polling with debouncing and a child-process supervisor that forwards signals. Handle deleted/recreated files, rapid bursts of writes, and command failure without spinning or leaking processes.",
+      "accept": [
+        "ops-core/verify.sh app-entr exits 0",
+        "Reads newline-delimited paths from stdin and reruns the command on each modification event",
+        "Debounces rapid consecutive writes into a single execution within a configurable window",
+        "Survives file deletion and recreation by re-adding watches automatically",
+        "Forwards SIGINT/SIGTERM to the child and exits cleanly without orphan processes"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-114",
+      "app": "app-rsync-lite",
+      "title": "Incremental file synchronizer with checksum and dry-run modes",
+      "goal": "Build a simplified rsync that copies changed files between source and destination trees using size and mtime, with optional checksum verification. Architecture walks source and destination in parallel, builds an operation plan, then applies copies/deletes with preserved permissions. Handle trailing-slash semantics, exclude patterns, symlinks, and interrupted transfers with resumable state.",
+      "accept": [
+        "ops-core/verify.sh app-rsync-lite exits 0",
+        "Copies only files whose size or mtime differ, with `-c` forcing checksum comparison",
+        "Supports trailing-slash source semantics and `--exclude` glob patterns matching the reference behavior",
+        "Provides `--dry-run` listing planned copies and deletions without modifying the destination",
+        "Preserves file mode and reports a per-run summary of transferred bytes and file counts"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-115",
+      "app": "app-aria2-lite",
+      "title": "Multi-connection segmented downloader with resume support",
+      "goal": "Create a downloader that splits a file into byte ranges fetched over concurrent connections and reassembles them. Architecture uses a range planner, a worker pool with retry/backoff, and a sidecar state file for resumption. Handle servers without range support, HTTP errors, redirects, and partial-write crashes without corrupting output.",
+      "accept": [
+        "ops-core/verify.sh app-aria2-lite exits 0",
+        "Downloads a file using N concurrent range requests and assembles segments in correct order",
+        "Resumes an interrupted download from persisted per-segment offsets",
+        "Falls back to a single-connection download when the server ignores Range headers",
+        "Retries transient failures with bounded exponential backoff and reports final status"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-116",
+      "app": "app-wrk",
+      "title": "HTTP benchmarking tool with latency distribution reporting",
+      "goal": "Implement a load generator that drives configurable connections and threads against a URL and reports throughput and latency percentiles. Architecture uses a duration-bounded scheduler, keep-alive connection pools, and a lock-free latency histogram. Handle connection errors, non-2xx responses, and scripted request headers without skewing results.",
+      "accept": [
+        "ops-core/verify.sh app-wrk exits 0",
+        "Runs a timed benchmark with configurable thread and connection counts against a target URL",
+        "Reports requests/sec, transfer/sec, and latency percentiles (p50/p90/p99) and error counts",
+        "Maintains keep-alive connections and excludes setup failures from latency samples",
+        "Validates `-t`, `-c`, and `-d` arguments and exits nonzero on invalid input"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-117",
+      "app": "app-jq-lite",
+      "title": "Streaming JSON query processor with filters and formatting modes",
+      "goal": "Build a JSON processor supporting a core filter subset: field access, array indexing, `.[]` iteration, `select`, `map`, and pipe chaining. Architecture tokenizes and parses the filter into an AST, evaluates it lazily over streamed documents, and emits compact or pretty JSON. Handle malformed JSON, missing fields, null propagation, and multiple input documents cleanly.",
+      "accept": [
+        "ops-core/verify.sh app-jq-lite exits 0",
+        "Evaluates chained filters like `.items[] | select(.active) | .name` over JSON input",
+        "Supports compact (`-c`) and pretty output plus raw string output (`-r`)",
+        "Reports parse and evaluation errors with the offending input and exits nonzero",
+        "Processes newline-delimited JSON streams without loading all documents into memory"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-118",
+      "app": "app-ranger",
+      "title": "Terminal file manager with three-pane navigation and preview",
+      "goal": "Deliver a keyboard-driven TUI file manager with parent/current/preview columns and vim-like navigation. Architecture separates the filesystem model, a renderer, and an input dispatcher with a preview worker for text and directory contents. Handle permission errors, hidden files, terminal resizing, and file operations (copy, move, delete) safely.",
+      "accept": [
+        "ops-core/verify.sh app-ranger exits 0",
+        "Renders three panes showing parent directory, current directory, and entry preview",
+        "Navigates with vim keys, toggles hidden files, and updates the preview pane on selection change",
+        "Performs copy, move, and delete operations with confirmation and error reporting",
+        "Handles unreadable directories and terminal resize events without crashing"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-119",
+      "app": "app-bandwhich",
+      "title": "Terminal bandwidth monitor with per-process and per-connection live throughput",
+      "goal": "Implement a cross-platform TUI that samples /proc/net/tcp, /proc/net/udp and socket inode tables to attribute traffic to processes and remote endpoints. Maintain a bounded LRU of connections, refresh at a configurable interval, and degrade gracefully when /proc entries vanish or permissions are insufficient. Provide sortable views, byte/packet counters and a headless snapshot mode for scripting.",
+      "accept": [
+        "ops-core/verify.sh app-bandwhich exits 0",
+        "TUI refreshes without flicker at 1s default and tolerates disappearing sockets between scans",
+        "Per-process and per-connection byte totals reconcile with kernel counters within a documented tolerance",
+        "Headless `--snapshot json` emits a stable schema and exits 0 when no sockets are visible",
+        "Missing /proc access prints a clear diagnostic and non-zero exit instead of panicking"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-120",
+      "app": "app-procs",
+      "title": "Colorized process viewer with configurable columns and tree/forest mode",
+      "goal": "Build a process listing tool that reads /proc for pid, ppid, state, RSS, CPU time and command line, with user-defined column selection and sorting. Support tree mode driven by ppid with cycle protection for reparented or zombie processes, plus a watch mode that diffs successive snapshots. Keep numeric fields clamped and handle truncated or unreadable cmdlines safely.",
+      "accept": [
+        "ops-core/verify.sh app-procs exits 0",
+        "Custom `--columns` and `--sort` parse and render without off-by-one alignment errors",
+        "Tree mode detects ppid cycles and still terminates printing every reachable process",
+        "Watch mode updates in place and handles process exit between snapshots without crashing",
+        "Snapshot output is deterministic and unit tested against synthetic /proc fixtures"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-121",
+      "app": "app-sd",
+      "title": "Safe streaming find-and-replace with literal and regex modes",
+      "goal": "Implement a replacement CLI that reads files or stdin, applies literal or regex substitutions, and writes atomically via temp-file plus rename to avoid partial writes. Enforce a maximum input size, preserve line endings and mode bits, and support dry-run diff preview. Regex compilation errors must be reported with line context and no file mutation.",
+      "accept": [
+        "ops-core/verify.sh app-sd exits 0",
+        "Literal and regex replacements match expected fixtures including multiline and CRLF inputs",
+        "Atomic write leaves the original intact when the process is interrupted mid-copy",
+        "`--dry-run` prints a unified diff and never modifies target files",
+        "Invalid patterns exit non-zero with a useful message and zero files changed"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-122",
+      "app": "app-glow",
+      "title": "Terminal markdown reader with pager, TOC and syntax highlighting",
+      "goal": "Render markdown files or stdin to a styled terminal view with headings, tables, code fences and relative link display. Stream large documents through a pager, build a table of contents navigable by key or `--toc`, and strip unsafe OSC/control sequences from untrusted input. Support `--width` wrapping, `--style` themes and a plain non-TTY fallback.",
+      "accept": [
+        "ops-core/verify.sh app-glow exits 0",
+        "Headings, tables and fenced code render correctly at widths 40, 80 and 120",
+        "Untrusted markdown containing ANSI/OSC escapes cannot inject terminal controls",
+        "`--toc` and pager navigation work on a 5MB document without loading all of it into memory",
+        "Non-TTY output is plain text and exits 0 with identical extracted text"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-123",
+      "app": "app-pastel",
+      "title": "Color conversion, manipulation and palette CLI with perceptual gradients",
+      "goal": "Provide subcommands to convert between hex, RGB, HSL and Lab, adjust lightness/saturation, compute contrast ratios and generate perceptually smooth gradients. Validate and clamp all channel inputs, reject malformed color strings uniformly, and keep numeric output stable across locales. Include a `pick` mode that samples colors from an image format subset without external deps.",
+      "accept": [
+        "ops-core/verify.sh app-pastel exits 0",
+        "Round-trip conversions preserve sRGB values within 1 unit across documented formats",
+        "Invalid color tokens produce a single error format and non-zero exit",
+        "Gradient generation is monotonic in perceptual lightness and covered by golden tests",
+        "Contrast ratio math matches WCAG reference vectors to two decimals"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-124",
+      "app": "app-ntfy",
+      "title": "Lightweight HTTP pub-sub notification server with topics and SSE streaming",
+      "goal": "Implement an HTTP server exposing publish, subscribe and topic listing endpoints, delivering messages via Server-Sent Events with per-topic fan-out and bounded subscriber queues. Enforce auth tokens, message size limits and topic name validation, and persist recent messages to a capped on-disk cache. Slow consumers must be dropped or truncated without blocking publishers.",
+      "accept": [
+        "ops-core/verify.sh app-ntfy exits 0",
+        "Publish then subscribe delivers the message to all connected SSE clients under concurrency",
+        "Oversized or invalid topic publishes return 4xx and never enqueue",
+        "A stalled subscriber is evicted within a documented bound while other clients keep receiving",
+        "Restart replays cached messages up to the configured cap and TTL"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-125",
+      "app": "app-just",
+      "title": "Recipe runner that parses justfiles with dependencies, args and dry-run",
+      "goal": "Parse a justfile subset with recipes, parameters, dependencies and variables, then execute commands through the shell with ordered dependency resolution and cycle detection. Support `--dry-run`, `--list`, and recipe argument validation, and propagate child exit codes accurately. Missing recipes, unknown variables and duplicate names must fail before any command runs.",
+      "accept": [
+        "ops-core/verify.sh app-just exits 0",
+        "Dependency DAG executes in topological order and detects cycles without running commands",
+        "Parameter arity and default values are validated with clear per-recipe errors",
+        "`--dry-run` prints resolved commands and side effects are observed to be absent",
+        "Child exit code and signal status are propagated as the runner exit status"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
   ],
-  "harden_cursor": 24
+  "harden_cursor": 27
 }
