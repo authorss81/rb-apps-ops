@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 19,
+  "pending": 18,
   "completed": 58,
   "phases": [
     {
@@ -1674,8 +1674,10 @@
         "Deletes a selected file or directory after confirmation and rescans the parent",
         "Reports unreadable paths as warnings without aborting the scan"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 80,
+      "claimed_by": "worker-4",
+      "claimed_at": "2026-12-11T21:16:53Z"
     },
     {
       "id": "app-111",
