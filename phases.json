@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 18,
+  "pending": 19,
   "completed": 58,
   "phases": [
     {
@@ -1654,10 +1654,11 @@
         "Pretty-prints JSON responses and falls back to raw output for non-JSON content",
         "Supports `--timeout`, `--auth`, and `-f/--form` flags with deterministic error messages"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-11T18:58:36Z"
+      "attempts": 1,
+      "deferred_attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-110",
