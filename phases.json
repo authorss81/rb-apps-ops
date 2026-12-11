@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 26,
+  "pending": 25,
   "completed": 58,
   "phases": [
     {
@@ -1546,11 +1546,13 @@
         "Setup and cleanup hooks run exactly once per benchmark and their failures abort before measurement.",
         "JSON export contains every run duration and the exact command configuration used."
       ],
-      "status": "pending",
-      "timeout_min": 120,
+      "status": "in_progress",
+      "timeout_min": 113,
       "attempts": 1,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2026-12-11T14:53:05Z"
     },
     {
       "id": "app-104",
