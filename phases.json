@@ -1545,13 +1545,11 @@
         "Setup and cleanup hooks run exactly once per benchmark and their failures abort before measurement.",
         "JSON export contains every run duration and the exact command configuration used."
       ],
-      "status": "in_progress",
+      "status": "needs_human",
       "timeout_min": 113,
-      "attempts": 2,
+      "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-11T16:57:53Z"
+      "reopened_count": 0
     },
     {
       "id": "app-104",
