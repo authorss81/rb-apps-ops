@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 11,
+  "pending": 12,
   "completed": 58,
   "phases": [
     {
@@ -1946,6 +1946,20 @@
       "goal": "Make `ops-core/verify.sh rb-redis` exit 0. The nightly sweep failed with:\n  - nightly sweep: app fails its own suite; reproduce with ops-core/verify.sh\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
       "accept": [
         "ops-core/verify.sh rb-redis exits 0",
+        "Every existing tests/ file for the target passes unchanged"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-fix-127",
+      "app": "app-miniserve",
+      "is_fix": true,
+      "priority": "fix",
+      "title": "Fix failing suite: app-miniserve",
+      "goal": "Make `ops-core/verify.sh app-miniserve` exit 0. The nightly sweep failed with:\n  - FAILED parse GET request headers query and absolute targets\n  - RuntimeError: Cannot compare non-numbers --> 592:9\n  - FAILED parse content length in bytes and chunked bodies\n  - RuntimeError: Cannot compare non-numbers --> 592:9\n  - FAILED request smuggling defenses reject ambiguous framing\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "accept": [
+        "ops-core/verify.sh app-miniserve exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
       "status": "pending",
