@@ -1,8 +1,5 @@
-# AGENTS.md - authorss81/rb-apps-ops
+# AGENTS.md - authorss81/rb-apps
 
-Orchestrator directives for `authorss81/rb-apps-ops` targeting `authorss81/rb-apps`.
-
-1. **18-Worker Cap / 2 Reserved CI Slots**: Never configure `max-parallel` above 18 in `.github/workflows/`.
-2. **Zero UTF-8 BOMs**: `phases.json` and all `.sh`/`.yml` files must remain BOM-free UTF-8 with LF line endings.
-3. **Single-Target Delta Gates**: Verify only modified components with `ops-core/verify.sh`.
-4. **Honest Status Reporting**: Never mark a phase `"completed"` unless `ops-core/verify.sh` returns exit code `0`.
+1. All applications live under `apps/<app_name>/{README.md, src/, tests/}` in idiomatic pure Redblue (`.rb`).
+2. Every app must include deterministic tests in `apps/<app_name>/tests/` passing `rb test`.
+3. Missing core language features must be logged as `[BLOCKED_BY_CORE]` in `docs/OUT_OF_SCOPE_FINDINGS_LEDGER.md`.
