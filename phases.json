@@ -856,7 +856,8 @@
       "needs_human_requeued": 2,
       "requeued_at": "2026-12-12T01:23:16Z",
       "claimed_by": "worker-1",
-      "claimed_at": "2026-12-12T06:37:40Z"
+      "claimed_at": "2026-12-12T06:37:40Z",
+      "note": "wip branch recovered from the interrupted 06:24 run artifact"
     },
     {
       "id": "app-065",
@@ -1006,7 +1007,8 @@
       "deferred_attempts": 5,
       "reopened_count": 0,
       "needs_human_requeued": 2,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "note": "wip branch recovered from the interrupted 06:24 run artifact (partial)"
     },
     {
       "id": "app-074",
@@ -1611,7 +1613,8 @@
       "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "note": "wip branch recovered from the interrupted 06:24 run artifact"
     },
     {
       "id": "app-106",
