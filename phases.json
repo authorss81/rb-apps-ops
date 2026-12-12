@@ -1724,13 +1724,11 @@
         "Survives file deletion and recreation by re-adding watches automatically",
         "Forwards SIGINT/SIGTERM to the child and exits cleanly without orphan processes"
       ],
-      "status": "in_progress",
+      "status": "needs_human",
       "timeout_min": 120,
-      "attempts": 2,
+      "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-12T01:02:41Z"
+      "reopened_count": 0
     },
     {
       "id": "app-114",
