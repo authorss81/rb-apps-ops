@@ -1,10 +1,7 @@
-# authorss81/rb-apps-ops
+# Redblue Applications (`authorss81/rb-apps`)
 
-Autonomous orchestrator for [`authorss81/rb-apps`](https://github.com/authorss81/rb-apps) (Redblue Practical Apps (Personal Quota Safe <=4 Workers)).
+Canonical practical CLI/TUI & core application incubator built natively in **Redblue** (disjoint from backend servers in `rb-apps-org`).
 
-## Workflows
-- `.github/workflows/worker.yml`: Up to 18 parallel OpenCode workers (2 reserved CI slots), executing `ops-core/dispatch.sh`.
-- `.github/workflows/auditor.yml`: Automated domain gap auditor replenishing `phases.json`.
-- `.github/workflows/nightly_sweep.yml`: Resumable 6-hour single-target delta sweep with cursor checkpointing.
-- `.github/workflows/smoke_test.yml` & `smoke_parallel.yml`: Preflight validation for secrets, `phases.json`, and `rb` release tooling.
-- `.github/workflows/triage_evaluator.yml`: Automated compiler regression vs. downstream obsolescence attribution.
+## Applications
+- `sysmon`, `todo_cli`, `csv_inspector`, `pass_manager`, `api_tester`, `spreadsheet`, `vector_canvas`, `markdown_ide`
+- `app-httpd`, `app-markdown`, `app-kv`, `app-ssg`, `app-git`, `app-lsp`
