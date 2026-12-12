@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 124,
+  "pending": 123,
   "completed": 58,
   "phases": [
     {
@@ -2107,11 +2107,13 @@
         "Unknown extensions fall back to plain output without error.",
         "Binary files are detected and refused unless `--text` is passed."
       ],
-      "status": "pending",
-      "timeout_min": 72,
+      "status": "in_progress",
+      "timeout_min": 68,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2026-12-12T20:57:40Z"
     },
     {
       "id": "app-133",
