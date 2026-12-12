@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 13,
+  "pending": 14,
   "completed": 58,
   "phases": [
     {
@@ -1706,10 +1706,11 @@
         "Restores cursor, screen, and signal handlers on SIGINT/SIGTERM and on normal exit",
         "Supports `-n`, `-d`, `-t`, and `--precise` flags with validated numeric arguments"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "claimed_by": "worker-2",
-      "claimed_at": "2026-12-12T00:42:22Z"
+      "attempts": 1,
+      "deferred_attempts": 0,
+      "reopened_count": 0
     },
     {
       "id": "app-113",
