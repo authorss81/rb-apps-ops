@@ -1709,13 +1709,11 @@
         "Restores cursor, screen, and signal handlers on SIGINT/SIGTERM and on normal exit",
         "Supports `-n`, `-d`, `-t`, and `--precise` flags with validated numeric arguments"
       ],
-      "status": "in_progress",
+      "status": "needs_human",
       "timeout_min": 120,
-      "attempts": 2,
+      "attempts": 3,
       "deferred_attempts": 0,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-12T01:10:04Z"
+      "reopened_count": 0
     },
     {
       "id": "app-113",
