@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 94,
+  "pending": 124,
   "completed": 58,
   "phases": [
     {
@@ -2492,7 +2492,444 @@
       ],
       "status": "pending",
       "timeout_min": 120
+    },
+    {
+      "id": "app-159",
+      "app": "app-k9s",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "app-k9s Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Add slice 2 coverage for 'app-k9s'. Existing modules: []. Existing tests: []. Read those files, then add at least one new edge-case/failure test per public module that is not already covered, plus the implementation fixes those tests demand. Never delete a working function or test.",
+      "accept": [
+        "ops-core/verify.sh app-k9s exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-160",
+      "app": "app-tldr",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "app-tldr Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Add slice 2 coverage for 'app-tldr'. Existing modules: []. Existing tests: []. Read those files, then add at least one new edge-case/failure test per public module that is not already covered, plus the implementation fixes those tests demand. Never delete a working function or test.",
+      "accept": [
+        "ops-core/verify.sh app-tldr exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-161",
+      "app": "app-ttyd",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "app-ttyd Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Add slice 2 coverage for 'app-ttyd'. Existing modules: []. Existing tests: []. Read those files, then add at least one new edge-case/failure test per public module that is not already covered, plus the implementation fixes those tests demand. Never delete a working function or test.",
+      "accept": [
+        "ops-core/verify.sh app-ttyd exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-162",
+      "app": "app-jq",
+      "title": "JSON Query & Transformation CLI with streaming filter pipelines",
+      "goal": "Implement a jq-compatible JSON query CLI in Ruby with a Pratt parser for filters (pipes, select, map, reduce, path expressions), streaming NDJSON input, and deterministic compact/pretty/raw output. Handle deep nesting, numeric overflow, invalid UTF-8, and deeply recursive documents with bounded stack growth.",
+      "accept": [
+        "ops-core/verify.sh app-jq exits 0",
+        "Filter parser supports pipes, select, map, reduce, and object construction with golden-output tests.",
+        "NDJSON mode streams arbitrarily large inputs with constant memory and stable ordering.",
+        "Invalid JSON or UTF-8 exits non-zero with a precise line/column diagnostic.",
+        "Deeply nested (10k+) documents fail cleanly or succeed without stack overflow."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-163",
+      "app": "app-fzf",
+      "title": "Terminal fuzzy finder with async preview and multi-select",
+      "goal": "Build an fzf-like TUI that reads newline-delimited candidates from stdin or files, with fuzzy scoring, incremental filtering, ANSI-safe rendering, and multi-select bindings. Support --query, --preview, and --bind flags, degrade gracefully when stdin is a TTY, and keep frame latency low for 100k candidates.",
+      "accept": [
+        "ops-core/verify.sh app-fzf exits 0",
+        "Fuzzy scorer matches nested subsequences and ranks results deterministically.",
+        "100k-candidate feed redraws under 16ms per frame on the reference machine.",
+        "Multi-select outputs selected lines in selection order to stdout.",
+        "TTY-less invocation falls back to non-interactive filtering without hanging."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-164",
+      "app": "app-httpie",
+      "title": "Human-friendly HTTP client with request DSL and formatting",
+      "goal": "Port HTTPie's expressive request DSL (key=value, Header:value, @file) to a Ruby CLI supporting JSON, form, multipart, redirects, auth, and timed retries. Enforce strict URL validation, redact secrets in verbose logs, and handle chunked/streaming responses with bounded memory.",
+      "accept": [
+        "ops-core/verify.sh app-httpie exits 0",
+        "DSL parses fields, headers, file bodies, and nested JSON keys with unit tests.",
+        "Redirects, retries, and timeouts are configurable and observable in --verbose output.",
+        "Authorization tokens and passwords are redacted from all logs.",
+        "Streaming responses of 1 GB process without exceeding a fixed memory ceiling."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-165",
+      "app": "app-ripgrep",
+      "title": "Recursive regex code search with gitignore-aware traversal",
+      "goal": "Implement a ripgrep-style search CLI with parallel directory walking, .gitignore/.ignore honoring, binary detection, context lines, and JSON output. Include safe regex compilation, path canonicalization, symlink loop protection, and deterministic result ordering.",
+      "accept": [
+        "ops-core/verify.sh app-ripgrep exits 0",
+        "Traversal honors .gitignore, .ignore, and explicit --glob filters.",
+        "Binary files are skipped by default and reported under --binary.",
+        "Symlink loops terminate without infinite recursion.",
+        "JSON output validates against a documented schema with stable field ordering."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-166",
+      "app": "app-delta",
+      "title": "Syntax-highlighted side-by-side diff pager",
+      "goal": "Port delta's git diff beautifier to a Ruby CLI that parses unified diffs, renders two-column views with line numbers and theme-aware highlighting, and supports --stat, --color-only, and pager fallback. Handle CRLF, binary blobs, huge hunks, and terminal width changes without crashes.",
+      "accept": [
+        "ops-core/verify.sh app-delta exits 0",
+        "Unified diffs render side-by-side with correct line-number alignment.",
+        "CRLF and no-newline-at-EOF markers are preserved and displayed.",
+        "Binary blob changes are summarized rather than dumped.",
+        "Width changes during paging reflow without corrupting output."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-167",
+      "app": "app-gh",
+      "title": "GitHub CLI subset for issues, PRs, and workflow status",
+      "goal": "Build a gh-compatible CLI covering auth token resolution, issue/PR listing and creation, and workflow run status via REST/GraphQL with pagination. Enforce rate-limit backoff, structured error mapping, and token redaction, while supporting --json field selection and non-interactive mode.",
+      "accept": [
+        "ops-core/verify.sh app-gh exits 0",
+        "Token resolution checks environment, config file, and prompt in documented order.",
+        "Paginated list commands retrieve all pages under --limit.",
+        "Rate-limit responses trigger bounded exponential backoff.",
+        "--json emits only requested fields and never leaks tokens."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-168",
+      "app": "app-miniserve",
+      "title": "Directory static file server with ranges and auth",
+      "goal": "Implement a miniserve-like HTTP server serving directories with index generation, byte-range requests, conditional GET (ETag/If-Modified-Since), and optional basic auth. Guard path traversal, symlink escapes, and slowloris clients with timeouts and bounded concurrency.",
+      "accept": [
+        "ops-core/verify.sh app-miniserve exits 0",
+        "Single and multipart byte ranges return 206 with correct Content-Range.",
+        "Encoded ../ and symlink escapes are rejected with 403.",
+        "ETag/If-Modified-Since yield correct 304 responses.",
+        "Slow clients are dropped after configured header/body timeouts."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-169",
+      "app": "app-duf",
+      "title": "Disk usage TUI with sortable mount table and JSON export",
+      "goal": "Port duf's mount-aware disk usage viewer to a Ruby TUI that enumerates filesystems, colors usage thresholds, filters by type, and exports JSON/CSV. Handle unreadable mounts, pseudo-filesystems, statvfs failures, and terminal resize without crashing.",
+      "accept": [
+        "ops-core/verify.sh app-duf exits 0",
+        "Mount enumeration skips or marks unreadable/pseudo filesystems safely.",
+        "Sorting and type filtering update the table without stale rows.",
+        "JSON and CSV exports round-trip expected columns and units.",
+        "Terminal resize during rendering never raises or corrupts the display."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-170",
+      "app": "app-glow",
+      "title": "Markdown renderer with terminal theming and pager",
+      "goal": "Build a glow-style Markdown reader that renders headings, tables, code fences, links, and task lists to ANSI with configurable width and theme. Support stdin, file, and URL sources, safe link handling, and plain-text fallback when the terminal is too narrow.",
+      "accept": [
+        "ops-core/verify.sh app-glow exits 0",
+        "Tables, fenced code, and nested lists render correctly at widths 40-200.",
+        "Themes apply consistently and honor NO_COLOR.",
+        "Remote sources validate schemes and fail clearly on fetch errors.",
+        "Narrow terminals fall back to plain text without panics."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-171",
+      "app": "app-lazygit",
+      "title": "Keyboard-driven Git TUI for staging, commits, and branches",
+      "goal": "Port lazygit's core panels (status, files, branches, commits) into a Ruby TUI with staged/unstaged staging, commit creation, branch checkout, and conflict detection. Ensure all git invocations are argument-safe, handle detached HEAD and rebase-in-progress states, and never lose user changes on crash.",
+      "accept": [
+        "ops-core/verify.sh app-lazygit exits 0",
+        "Stage/unstage and commit operations invoke git without shell interpolation.",
+        "Detached HEAD and mid-rebase states surface clear, non-destructive UI states.",
+        "Conflict detection blocks accidental commits until resolved.",
+        "Crash-safety test confirms working-tree changes survive abrupt exit."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-172",
+      "app": "app-bat",
+      "title": "app-bat: syntax-highlighted cat with line ranges and git markers",
+      "goal": "Build a cat clone that highlights UTF-8 text by language, shows line numbers, and marks git-added/removed lines. Support --line-range, --style, and --color=auto/always/never, with paging only for interactive TTYs. Fall back safely for binary or non-UTF8 input and preserve broken-pipe and exit-code semantics.",
+      "accept": [
+        "ops-core/verify.sh app-bat exits 0",
+        "Renders numbered, syntax-highlighted output for UTF-8 text and falls back to a binary-safe view without crashing.",
+        "Honors --line-range, --style, and --color modes including NO_COLOR and non-TTY stdout.",
+        "Streams stdin and large files with bounded memory while preserving broken-pipe behavior and exit codes."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-173",
+      "app": "app-fd",
+      "title": "app-fd: parallel gitignore-aware filesystem finder",
+      "goal": "Implement a fast filesystem finder using parallel directory traversal with regex or glob matching and smart-case. Respect .gitignore, hidden-file flags, depth limits, and symlink policy, and support batched --exec without shell injection. Provide deterministic ordering when sorting is requested.",
+      "accept": [
+        "ops-core/verify.sh app-fd exits 0",
+        "Finds entries by regex or glob with smart-case while respecting .gitignore and hidden-file flags.",
+        "Traverses directories in parallel with bounded workers and deterministic ordering under sort options.",
+        "Executes --exec commands in batches, propagates child failures, and avoids shell injection."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-174",
+      "app": "app-hyperfine",
+      "title": "app-hyperfine: statistical CLI benchmark harness",
+      "goal": "Benchmark shell commands with configurable warmup, run counts, parameter sweeps, and shell selection. Collect timing samples, detect outliers, and report mean, standard deviation, min, and max without contaminating results on failures or timeouts. Export stable JSON and Markdown summaries.",
+      "accept": [
+        "ops-core/verify.sh app-hyperfine exits 0",
+        "Runs commands after warmup and reports mean, stddev, min, max, and outlier counts for configured runs.",
+        "Supports parameter lists and shell selection while isolating each run and capturing exit status.",
+        "Exports JSON and Markdown with a stable schema and fails cleanly for failing or timed-out commands."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-175",
+      "app": "app-hexyl",
+      "title": "app-hexyl: colorized hex viewer with offset windows",
+      "goal": "Produce a colorized hex and ASCII panel view with configurable width, offset, length, and repeated-line squeezing. Read regular files, stdin pipes, and non-seekable streams while handling short reads and skipped offsets correctly. Never emit raw control bytes into the terminal and report I/O errors with nonzero exit codes.",
+      "accept": [
+        "ops-core/verify.sh app-hexyl exits 0",
+        "Displays colorized hex/ASCII panels with configurable width, offset, length, and squeeze behavior.",
+        "Reads files, stdin pipes, and non-seekable streams while skipping offsets and handling short reads.",
+        "Avoids emitting terminal control bytes and exits nonzero on I/O errors."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-176",
+      "app": "app-procs",
+      "title": "app-procs: process table TUI with tree and watch modes",
+      "goal": "Provide a cross-platform process table with sortable columns, filtering, collapsible tree view, and watch-mode refresh. Support sending signals by PID and degrade gracefully when /proc fields are missing or permissions are denied. Ensure watch mode does not leak handles or duplicate rows.",
+      "accept": [
+        "ops-core/verify.sh app-procs exits 0",
+        "Lists processes with sortable columns, filtering, and a collapsible tree view.",
+        "Refreshes in watch mode without leaking handles or duplicating rows.",
+        "Sends signals safely by PID and degrades gracefully when fields or permissions are unavailable."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-177",
+      "app": "app-ncdu",
+      "title": "app-ncdu: interactive disk usage browser with snapshots",
+      "goal": "Scan directory trees and render an interactive size-sorted browser with drill-down and rescan. Support JSON export/import snapshots, exclude patterns, apparent-vs-disk usage, and hardlink deduplication. Continue past permission-denied entries without double-counting space.",
+      "accept": [
+        "ops-core/verify.sh app-ncdu exits 0",
+        "Scans directories and renders an interactive size-sorted browser with drill-down navigation.",
+        "Exports and imports JSON snapshots while applying exclude patterns and hardlink deduplication.",
+        "Survives permission-denied entries and refreshes without double-counting disk usage."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-178",
+      "app": "app-gitui",
+      "title": "app-gitui: terminal git status, staging, and log browser",
+      "goal": "Build a keyboard-driven TUI for status, diffs, branches, and log with asynchronous refresh. Stage, unstage, commit, and check out branches while keeping the index consistent under conflicts or concurrent changes. Surface detached HEAD and repository errors without corrupting state.",
+      "accept": [
+        "ops-core/verify.sh app-gitui exits 0",
+        "Shows status, diffs, branches, and log in a keyboard-driven TUI with async refresh.",
+        "Stages, unstages, commits, and checks out branches while preserving index consistency.",
+        "Handles conflicts, detached HEAD, and concurrent index changes with clear errors."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-179",
+      "app": "app-traefik",
+      "title": "app-traefik: dynamic file-provider reverse proxy",
+      "goal": "Implement an HTTP/HTTPS reverse proxy with router rules, load balancing, health checks, and TLS termination sourced from a file-based dynamic config provider. Hot-reload routing and TLS settings without dropping active connections. Expose health and metrics endpoints and reject malformed or unsafe routes.",
+      "accept": [
+        "ops-core/verify.sh app-traefik exits 0",
+        "Routes requests from file-provider rules to backends with load balancing and health checks.",
+        "Hot-reloads routing and TLS config without dropping active connections.",
+        "Serves health and metrics endpoints and rejects malformed or unsafe route definitions."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-180",
+      "app": "app-garnet",
+      "title": "app-garnet: RESP-compatible in-memory key-value server",
+      "goal": "Serve a subset of Redis RESP over TCP including strings, hashes, expiry, and pub/sub for concurrent clients. Implement lazy and active TTL expiration with bounded memory accounting and strict protocol parsing bounds. Persist an append-only log that replays safely and shuts down without corruption.",
+      "accept": [
+        "ops-core/verify.sh app-garnet exits 0",
+        "Speaks RESP over TCP and supports GET/SET/DEL, hashes, expiry, and pub/sub for multiple clients.",
+        "Expires keys lazily and actively with bounded memory accounting.",
+        "Persists and replays an append-only log and shuts down without corrupting state."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-181",
+      "app": "app-filebrowser",
+      "title": "app-filebrowser: multi-user web file manager with share links",
+      "goal": "Provide an authenticated web UI and API for browsing, uploading, downloading, renaming, moving, and deleting files. Enforce per-user root scopes and share links while blocking path traversal and symlink escapes. Stream large files with range support and serialize concurrent mutations safely.",
+      "accept": [
+        "ops-core/verify.sh app-filebrowser exits 0",
+        "Serves an authenticated web UI/API for browse, upload, download, rename, move, and delete.",
+        "Enforces per-user root scopes and blocks path traversal, symlink escapes, and unsafe shares.",
+        "Streams large files with range support and serializes concurrent mutations safely."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-182",
+      "app": "app-just",
+      "title": "just Task Runner Slice 1: Recipe parser, dependency graph & shell execution",
+      "goal": "Implement a recipe-based task runner that parses justfiles with variables, expressions, aliases, and dependency ordering, then executes recipes through the platform shell with per-recipe working directories and environment overrides. Detect dependency cycles, undefined recipes, and duplicate recipe names before execution. Preserve exit codes and stream child stdout/stderr without interleaving corruption.",
+      "accept": [
+        "ops-core/verify.sh app-just exits 0",
+        "Parses a justfile with variables, aliases, and recursive dependencies and lists recipes via --list",
+        "Rejects cyclic or missing dependencies with a non-zero exit and actionable diagnostic",
+        "Runs recipes in declared order with correct env overrides and propagates child exit status",
+        "Handles arguments, quoted strings, and comments without shell-injection regressions"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-183",
+      "app": "app-dust",
+      "title": "dust Disk Usage Slice 1: Parallel tree scan, size aggregation & depth-limited TUI",
+      "goal": "Build a parallel directory walker that aggregates apparent and disk-allocated sizes, supports depth limits and filesystem boundaries, and renders a colorized bar-chart TUI with keyboard navigation. Handle permission-denied, symlink loops, and files removed mid-scan without aborting. Provide machine-readable output for scripting.",
+      "accept": [
+        "ops-core/verify.sh app-dust exits 0",
+        "Reports top-N largest entries with correct aggregate sizes and percentages",
+        "Respects --depth, --ignore, and one-filesystem flags during traversal",
+        "Skips unreadable directories and disappearing files while continuing the scan",
+        "Renders a navigable TUI and exits cleanly on q/Ctrl-C"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-184",
+      "app": "app-bandwhich",
+      "title": "bandwhich Network Monitor Slice 1: Per-process bandwidth sampling & TUI",
+      "goal": "Sample network usage from /proc/net and map sockets to processes, maintaining rolling per-process and per-connection byte counters. Render a responsive TUI with sortable columns and handle short-lived sockets, permission gaps, and interface changes. Offer a non-TUI snapshot mode.",
+      "accept": [
+        "ops-core/verify.sh app-bandwhich exits 0",
+        "Attributes bytes to processes and remote endpoints using /proc socket inodes",
+        "Updates rolling rates at a configurable interval without unbounded memory growth",
+        "Tolerates missing permissions and vanished processes without crashing",
+        "Produces a deterministic snapshot format for tests"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-185",
+      "app": "app-croc",
+      "title": "croc File Transfer Slice 1: PAKE handshake, relay protocol & resumable transfer",
+      "goal": "Implement a sender/receiver CLI with a code-phrase PAKE handshake, relay-backed connection establishment, and chunked encrypted file transfer supporting resume and multiple files. Validate checksums, bound memory, and clean up partial files on failure. Support both direct LAN and relay paths with clear progress reporting.",
+      "accept": [
+        "ops-core/verify.sh app-croc exits 0",
+        "Sender and receiver complete a code-phrase handshake and exchange files with integrity verification",
+        "Interrupted transfers resume from the last acknowledged chunk without corruption",
+        "Rejects wrong codes and oversized or tampered chunks with a non-zero exit",
+        "Cleans up temporary files and never buffers whole files in memory"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-186",
+      "app": "app-dive",
+      "title": "dive Image Inspector Slice 1: Layer diff parsing, efficiency scoring & TUI",
+      "goal": "Parse container image manifests and layer tarballs to compute per-layer file additions, modifications, and deletions plus wasted-space efficiency metrics. Provide a two-pane TUI for layer and file browsing with filtering, and a CI-friendly pass/fail mode. Handle compressed layers, whiteouts, and malformed archives gracefully.",
+      "accept": [
+        "ops-core/verify.sh app-dive exits 0",
+        "Computes layer-by-layer diffs including whiteout deletions and reports efficiency score",
+        "TUI navigates layers and files with filter and detail panes",
+        "CI mode enforces configurable wasted-space and efficiency thresholds",
+        "Rejects corrupt or unsupported layer formats with actionable errors"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-187",
+      "app": "app-gron",
+      "title": "gron JSON Flattener Slice 1: Path assignment output & ungron reconstruction",
+      "goal": "Convert JSON documents into greppable absolute-path assignment statements and reconstruct equivalent JSON from those statements. Preserve types, nulls, arrays, and unicode ordering deterministically, with streaming input support for large documents. Provide colorized output and strict/lenient parsing modes.",
+      "accept": [
+        "ops-core/verify.sh app-gron exits 0",
+        "Flattens nested objects and arrays into stable path=value lines",
+        "Round-trips flattened output back to semantically identical JSON",
+        "Streams large inputs without loading the entire document into memory",
+        "Handles invalid JSON with precise line/column diagnostics"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-188",
+      "app": "app-watchexec",
+      "title": "watchexec File Watcher Slice 1: Debounced filesystem events & command restart",
+      "goal": "Watch directory trees for filesystem changes, debounce bursts of events, and restart a managed child command with proper signal escalation and environment metadata. Support glob ignores, poll fallback, and event filtering. Prevent zombie processes and lost signals on rapid change storms.",
+      "accept": [
+        "ops-core/verify.sh app-watchexec exits 0",
+        "Debounces rapid file events into a single command restart",
+        "Sends SIGTERM then escalates to SIGKILL on child shutdown timeout",
+        "Honors ignore globs and only watches requested paths",
+        "Exposes change metadata via environment variables to the child"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
   ],
-  "harden_cursor": 30
+  "harden_cursor": 33
 }
