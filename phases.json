@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 63,
+  "pending": 64,
   "completed": 58,
   "phases": [
     {
@@ -848,16 +848,14 @@
       "accept": [
         "ops-core/verify.sh api_tester exits 0"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 0,
-      "deferred_attempts": 1,
+      "deferred_attempts": 2,
       "reopened_count": 0,
       "needs_human_requeued": 2,
       "requeued_at": "2026-12-12T01:23:16Z",
-      "note": "wip branch recovered from the interrupted 06:24 run artifact",
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-12T12:01:06Z"
+      "note": "wip branch recovered from the interrupted 06:24 run artifact"
     },
     {
       "id": "app-065",
