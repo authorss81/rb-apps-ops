@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 11,
+  "pending": 10,
   "completed": 58,
   "phases": [
     {
@@ -1837,11 +1837,13 @@
         "Headless `--snapshot json` emits a stable schema and exits 0 when no sockets are visible",
         "Missing /proc access prints a clear diagnostic and non-zero exit instead of panicking"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 1,
       "deferred_attempts": 0,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2026-12-12T01:12:43Z"
     },
     {
       "id": "app-120",
