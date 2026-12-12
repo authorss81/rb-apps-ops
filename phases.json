@@ -1655,7 +1655,7 @@
       "id": "app-108",
       "app": "app-miller",
       "title": "app-miller Slice 1: Streaming CSV/JSON record processor with chainable verbs",
-      "goal": "Create a streaming record pipeline that reads CSV, TSV, and JSON, applies composable verbs such as select, sort, cut, and put, and writes CSV or JSON with stable field ordering. Preserve field types through numeric inference and explicit type annotations while keeping memory bounded for non-sorting verbs. Handle ragged CSV rows, embedded delimiters and newlines, duplicate headers, and malformed JSON records with actionable per-record errors.",
+      "goal": "Known failing sweep assertions (fix these first):\n  - \u001b[31m1. put adds computed fields updates existing fields and chains\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: Values not equal: Text(\"total,label\\n5,n5\\n9,n9\") vs Text(\"total,label\\n5,55\\n9,99\")\n  - Expected: Text(\"total,label\\n5,n5\\n9,n9\")\n  - Actual: Text(\"total,label\\n5,55\\n9,99\")\nOriginal goal: Create a streaming record pipeline that reads CSV, TSV, and JSON, applies composable verbs such as select, sort, cut, and put, and writes CSV or JSON with stable field ordering. Preserve field types through numeric inference and explicit type annotations while keeping memory bounded for non-sorting verbs. Handle ragged CSV rows, embedded delimiters and newlines, duplicate headers, and malformed JSON records with actionable per-record errors.",
       "accept": [
         "ops-core/verify.sh app-miller exits 0",
         "Chained `cut` and `sort` verbs on a fixture CSV produce byte-identical expected output in CSV and JSON.",
