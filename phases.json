@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 10,
+  "pending": 11,
   "completed": 58,
   "phases": [
     {
@@ -1933,6 +1933,20 @@
         "Parameter arity and default values are validated with clear per-recipe errors",
         "`--dry-run` prints resolved commands and side effects are observed to be absent",
         "Child exit code and signal status are propagated as the runner exit status"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-fix-126",
+      "app": "rb-redis",
+      "is_fix": true,
+      "priority": "fix",
+      "title": "Fix failing suite: rb-redis",
+      "goal": "Make `ops-core/verify.sh rb-redis` exit 0. The nightly sweep failed with:\n  - nightly sweep: app fails its own suite; reproduce with ops-core/verify.sh\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "accept": [
+        "ops-core/verify.sh rb-redis exits 0",
+        "Every existing tests/ file for the target passes unchanged"
       ],
       "status": "pending",
       "timeout_min": 120
