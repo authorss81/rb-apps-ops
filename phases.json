@@ -581,13 +581,15 @@
         "Navigation keys move between files and hunks, and q exits cleanly while preserving terminal state.",
         "Binary diffs, renames, and CRLF files are detected and rendered without crashes or mangled output."
       ],
-      "status": "pending",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
       "needs_human_requeued": 2,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "duplicate_of": "app-106",
+      "note": "duplicate of app-106: the same app already has a concrete pending phase, and two workers on one apps/<app>/ tree collide on push"
     },
     {
       "id": "app-051",
@@ -601,13 +603,15 @@
         "Sorting and filtering by process, connection, or host works during live capture.",
         "Missing capture permissions and interface changes produce clear errors or automatic recovery."
       ],
-      "status": "pending",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
       "needs_human_requeued": 2,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "duplicate_of": "app-119",
+      "note": "duplicate of app-119: the same app already has a concrete pending phase, and two workers on one apps/<app>/ tree collide on push"
     },
     {
       "id": "app-052",
@@ -677,13 +681,15 @@
         "Preview pane updates on cursor move and cleans up child processes on quit",
         "Handles 100k-line stdin within 500ms first paint on CI hardware"
       ],
-      "status": "pending",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
       "needs_human_requeued": 2,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "duplicate_of": "app-105",
+      "note": "duplicate of app-105: the same app already has a concrete pending phase, and two workers on one apps/<app>/ tree collide on push"
     },
     {
       "id": "app-056",
@@ -737,13 +743,15 @@
         "Non-UTF8 and binary inputs render without panics or invalid escapes",
         "--no-color output is stable and diff-clean under cmp"
       ],
-      "status": "pending",
+      "status": "blocked_permanent",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 0,
       "reopened_count": 0,
       "needs_human_requeued": 1,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "duplicate_of": "app-111",
+      "note": "duplicate of app-111: the same app already has a concrete pending phase, and two workers on one apps/<app>/ tree collide on push"
     },
     {
       "id": "app-059",
