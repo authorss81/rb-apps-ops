@@ -1,0 +1,3459 @@
+// app-restic: an encrypted, deduplicated backup CLI with local and remote
+// repositories.
+//
+// The design follows the proven restic model: content-defined chunking,
+// content-addressed chunk ids, per-repository master keys protected by a
+// password-derived key, authenticated encryption for every stored object, and
+// append-only snapshots that reference deduplicated chunks.
+//
+// Redblue has no mkdir API, so a local repository can be opened either as an
+// existing directory (keys are written inside it) or as a flat file prefix
+// (keys are written as PREFIX-KEY).  The prefix form lets tests and callers
+// create a repository without creating a directory first.
+module AppRestic
+
+    constant FORMAT_VERSION to 1
+    constant CONFIG_KEY to "config"
+    constant INDEX_KEY to "index"
+    constant SNAPSHOTS_KEY to "snapshots"
+    constant CHECK_PLAINTEXT to "app-restic:check:v1"
+    constant CHECK_NONCE to "00112233445566778899aabbccddeeff"
+    constant STREAM_LABEL to "app-restic:stream:"
+    constant TAG_LABEL to "app-restic:tag:"
+    constant DEFAULT_ITERATIONS to 2048
+    constant DEFAULT_HOST to "localhost"
+    constant HASH_MODULUS to 4294967296
+    constant HASH_WINDOW to 48
+    constant HASH_MULTIPLIER to 2654435761
+    constant INDEX_PENDING_KEY to "index.pending"
+    constant SNAPSHOTS_PENDING_KEY to "snapshots.pending"
+    constant LOCK_KEY to "lock"
+    constant PACK_PREFIX to "pack-"
+    constant UPLOAD_META_PREFIX to "upload-meta-"
+    constant UPLOAD_PART_PREFIX to "upload-part-"
+    constant DEFAULT_PACK_SIZE to 8192
+    constant DEFAULT_PART_SIZE to 4096
+    constant DEFAULT_LOCK_STALE_SECONDS to 86400
+    constant MAX_ITERATIONS to 2048
+    constant MIN_HASH_ITERATIONS to 1
+    constant MAX_SOURCE_DEPTH to 32
+    constant MIN_CHUNK_MIN to 64
+    constant MAX_CHUNK_MAX to 1048576
+    constant MAX_UPLOAD_PARTS to 100000
+    constant MAX_UPLOAD_PART_SIZE to 67108864
+    constant HEX_DIGITS to "0123456789abcdef"
+
+    // ---- Process and identity helpers -------------------------------------
+
+    to current_pid()
+        try
+            set cp_stat to files.read("/proc/self/stat")
+            set cp_parts to split(cp_stat, " ")
+            give back floor(to_number(cp_parts[0]))
+        catch cp_error
+            give back 0
+        end
+    end
+
+    to process_alive(pa_pid)
+        set pa_value to floor(pa_pid)
+        if pa_value < 1 then
+            give back no
+        end
+        if pa_value is current_pid() then
+            give back yes
+        end
+        try
+            give back files.exists("/proc/" + to_text(pa_value))
+        catch pa_error
+            give back yes
+        end
+    end
+
+    to current_host()
+        try
+            set ch_name to trim(files.read("/proc/sys/kernel/hostname"))
+            if ch_name is not "" then
+                give back ch_name
+            end
+        catch ch_error
+            set ch_name to DEFAULT_HOST
+        end
+        give back DEFAULT_HOST
+    end
+
+    to current_owner()
+        give back "pid:" + to_text(current_pid())
+    end
+
+    to number_value(nv_value, nv_default)
+        if nv_value is nothing then
+            give back nv_default
+        end
+        if is_text(nv_value) then
+            try
+                give back to_number(nv_value)
+            catch nv_error
+                give back nv_default
+            end
+        end
+        give back nv_value
+    end
+
+    to is_hex_text(iht_value, iht_length)
+        if not is_text(iht_value) then
+            give back no
+        end
+        if length(iht_value) is not iht_length then
+            give back no
+        end
+        set iht_i to 0
+        while iht_i < length(iht_value)
+            if contains(HEX_DIGITS, text.slice(iht_value, iht_i, 1)) is no then
+                give back no
+            end
+            set iht_i to iht_i + 1
+        end
+        give back yes
+    end
+
+    to is_hex_string(ihs_value)
+        if not is_text(ihs_value) then
+            give back no
+        end
+        if length(ihs_value) < 2 or length(ihs_value) % 2 is not 0 then
+            give back no
+        end
+        set ihs_i to 0
+        while ihs_i < length(ihs_value)
+            if contains(HEX_DIGITS, text.slice(ihs_value, ihs_i, 1)) is no then
+                give back no
+            end
+            set ihs_i to ihs_i + 1
+        end
+        give back yes
+    end
+
+    to is_valid_id(ivi_value)
+        give back is_hex_text(ivi_value, 64)
+    end
+
+    to safe_id_text(sit_value)
+        if is_valid_id(sit_value) then
+            give back sit_value
+        end
+        give back hash.sha256("app-restic:invalid-id:" + json.stringify(sit_value))
+    end
+
+    to is_safe_component(isc_value)
+        if not is_text(isc_value) then
+            give back no
+        end
+        if isc_value is "" or isc_value is "." or isc_value is ".." then
+            give back no
+        end
+        if length(isc_value) > 128 then
+            give back no
+        end
+        if contains(isc_value, "/") or contains(isc_value, "\\") or contains(isc_value, "..") then
+            give back no
+        end
+        give back yes
+    end
+
+    to is_pack_key(ipk_value)
+        if not is_text(ipk_value) then
+            give back no
+        end
+        if starts_with(ipk_value, PACK_PREFIX) is no then
+            give back no
+        end
+        give back is_valid_id(text.slice(ipk_value, length(PACK_PREFIX), length(ipk_value) - length(PACK_PREFIX)))
+    end
+
+    to valid_chunk_record(vcr_chunk)
+        if not is_record(vcr_chunk) then
+            give back no
+        end
+        if is_valid_id(vcr_chunk.id) is no then
+            give back no
+        end
+        if is_number(vcr_chunk.size) is no then
+            give back no
+        end
+        if floor(vcr_chunk.size) < 0 then
+            give back no
+        end
+        give back yes
+    end
+
+    to valid_pack_record(vpr_pack)
+        if not is_record(vpr_pack) then
+            give back no
+        end
+        if is_valid_id(vpr_pack.id) is no then
+            give back no
+        end
+        if vpr_pack.key is not nothing and is_pack_key(vpr_pack.key) is no then
+            give back no
+        end
+        if vpr_pack.size is not nothing then
+            if is_number(vpr_pack.size) is no or floor(vpr_pack.size) < 0 then
+                give back no
+            end
+        end
+        if vpr_pack.chunks is not nothing then
+            if not is_list(vpr_pack.chunks) then
+                give back no
+            end
+            for each vpr_id in vpr_pack.chunks
+                if is_valid_id(vpr_id) is no then
+                    give back no
+                end
+            end
+        end
+        give back yes
+    end
+
+    // ---- Byte and cryptographic helpers -----------------------------------
+
+    to xor_byte(xb_a, xb_b)
+        set xb_result to 0
+        set xb_bit to 1
+        set xb_i to 0
+        while xb_i < 8
+            set xb_abit to xb_a % 2
+            set xb_bbit to xb_b % 2
+            if xb_abit is not xb_bbit then
+                set xb_result to xb_result + xb_bit
+            end
+            set xb_a to floor(xb_a / 2)
+            set xb_b to floor(xb_b / 2)
+            set xb_bit to xb_bit * 2
+            set xb_i to xb_i + 1
+        end
+        give back xb_result
+    end
+
+    to equal_bytes(eb_left, eb_right)
+        set eb_diff to 0
+        if length(eb_left) is not length(eb_right) then
+            set eb_diff to 1
+        end
+        set eb_count to length(eb_left)
+        if length(eb_right) < eb_count then
+            set eb_count to length(eb_right)
+        end
+        set eb_i to 0
+        while eb_i < eb_count
+            if eb_left[eb_i] is not eb_right[eb_i] then
+                set eb_diff to eb_diff + 1
+            end
+            set eb_i to eb_i + 1
+        end
+        give back eb_diff is 0
+    end
+
+    to byte_slice(bs_items, bs_start, bs_count)
+        set bs_out to []
+        set bs_i to bs_start
+        set bs_stop to bs_start + bs_count
+        while bs_i < bs_stop and bs_i < length(bs_items)
+            append("bs_out", bs_items[bs_i])
+            set bs_i to bs_i + 1
+        end
+        give back bs_out
+    end
+
+    to hmac_bytes(hm_key, hm_message)
+        set hm_k to hm_key
+        if length(hm_k) > 64 then
+            set hm_k to hex.decode(hash.sha256(hm_k))
+        end
+        while length(hm_k) < 64
+            append("hm_k", 0)
+        end
+        set hm_ipad to []
+        set hm_opad to []
+        set hm_i to 0
+        while hm_i < 64
+            append("hm_ipad", xor_byte(hm_k[hm_i], 54))
+            append("hm_opad", xor_byte(hm_k[hm_i], 92))
+            set hm_i to hm_i + 1
+        end
+        set hm_inner to hex.decode(hash.sha256(chain(hm_ipad, hm_message)))
+        give back hex.decode(hash.sha256(chain(hm_opad, hm_inner)))
+    end
+
+    to hmac_hex(hh_key, hh_message)
+        give back hex.encode(hmac_bytes(hh_key, hh_message))
+    end
+
+    to counter_bytes(cb_counter)
+        give back [floor(cb_counter / 16777216) % 256, floor(cb_counter / 65536) % 256, floor(cb_counter / 256) % 256, cb_counter % 256]
+    end
+
+    to xor_keystream(xk_key, xk_nonce, xk_data)
+        set xk_out to []
+        set xk_label to bytes.from_text(STREAM_LABEL)
+        set xk_counter to 0
+        set xk_offset to 0
+        while xk_offset < length(xk_data)
+            set xk_block to hmac_bytes(xk_key, chain(xk_label, xk_nonce, counter_bytes(xk_counter)))
+            set xk_i to 0
+            while xk_i < length(xk_block) and xk_offset < length(xk_data)
+                append("xk_out", xor_byte(xk_data[xk_offset], xk_block[xk_i]))
+                set xk_offset to xk_offset + 1
+                set xk_i to xk_i + 1
+            end
+            set xk_counter to xk_counter + 1
+        end
+        give back xk_out
+    end
+
+    to xor_bytes_result(xbr_left, xbr_right)
+        set xbr_out to []
+        set xbr_i to 0
+        while xbr_i < length(xbr_left)
+            append("xbr_out", xor_byte(xbr_left[xbr_i], xbr_right[xbr_i]))
+            set xbr_i to xbr_i + 1
+        end
+        give back xbr_out
+    end
+
+    to derive_key(dk_password, dk_salt_hex, dk_iterations)
+        set dk_password_bytes to bytes.from_text(dk_password)
+        set dk_block to chain(hex.decode(dk_salt_hex), [0, 0, 0, 1])
+        set dk_u to hmac_bytes(dk_password_bytes, dk_block)
+        set dk_result to dk_u
+        set dk_rounds to floor(dk_iterations)
+        if dk_rounds < MIN_HASH_ITERATIONS then
+            set dk_rounds to MIN_HASH_ITERATIONS
+        end
+        if dk_rounds > MAX_ITERATIONS then
+            set dk_rounds to MAX_ITERATIONS
+        end
+        set dk_i to 1
+        while dk_i < dk_rounds
+            set dk_u to hmac_bytes(dk_password_bytes, dk_u)
+            set dk_result to xor_bytes_result(dk_result, dk_u)
+            set dk_i to dk_i + 1
+        end
+        give back hex.encode(dk_result)
+    end
+
+    to subkey_text(skt_master_hex, skt_label)
+        give back hash.sha256(bytes.from_text(skt_master_hex + ":" + skt_label))
+    end
+
+    to auth_tag(at_key, at_nonce, at_ciphertext)
+        set at_label to bytes.from_text(TAG_LABEL)
+        give back hmac_bytes(at_key, chain(at_label, at_nonce, at_ciphertext))
+    end
+
+    to seal_bytes_with_nonce(sbw_master_hex, sbw_data, sbw_nonce_hex)
+        set sbw_enc_key to hex.decode(subkey_text(sbw_master_hex, "enc"))
+        set sbw_mac_key to hex.decode(subkey_text(sbw_master_hex, "mac"))
+        set sbw_nonce to hex.decode(sbw_nonce_hex)
+        set sbw_ciphertext to xor_keystream(sbw_enc_key, sbw_nonce, sbw_data)
+        set sbw_tag to auth_tag(sbw_mac_key, sbw_nonce, sbw_ciphertext)
+        give back base64.encode(chain(chain(sbw_nonce, sbw_ciphertext), sbw_tag))
+    end
+
+    to open_bytes(ob_master_hex, ob_token)
+        set ob_raw to []
+        try
+            set ob_raw to base64.decode(ob_token)
+        catch ob_decode_error
+            give back {ok: no, value: [], error: "token is not valid base64"}
+        end
+        if length(ob_raw) < 48 then
+            give back {ok: no, value: [], error: "token is too short"}
+        end
+        set ob_nonce to byte_slice(ob_raw, 0, 16)
+        set ob_ciphertext to byte_slice(ob_raw, 16, length(ob_raw) - 48)
+        set ob_tag to byte_slice(ob_raw, length(ob_raw) - 32, 32)
+        set ob_mac_key to hex.decode(subkey_text(ob_master_hex, "mac"))
+        set ob_expected to auth_tag(ob_mac_key, ob_nonce, ob_ciphertext)
+        if equal_bytes(ob_tag, ob_expected) is no then
+            give back {ok: no, value: [], error: "authentication failed"}
+        end
+        set ob_enc_key to hex.decode(subkey_text(ob_master_hex, "enc"))
+        give back {ok: yes, value: xor_keystream(ob_enc_key, ob_nonce, ob_ciphertext), error: nothing}
+    end
+
+    to slice_hex(sh_value, sh_start, sh_count)
+        set sh_stop to sh_start + sh_count
+        if sh_stop > length(sh_value) then
+            set sh_stop to length(sh_value)
+        end
+        if sh_start >= length(sh_value) then
+            give back ""
+        end
+        give back text.slice(sh_value, sh_start, sh_stop - sh_start)
+    end
+
+    to seal_with_nonce(swm_master_hex, swm_text, swm_nonce_hex)
+        give back seal_bytes_with_nonce(swm_master_hex, bytes.from_text(swm_text), swm_nonce_hex)
+    end
+
+    to seal(se_master_hex, se_text)
+        give back seal_with_nonce(se_master_hex, se_text, slice_hex(hash.sha256(se_text), 0, 32))
+    end
+
+    to open(op_master_hex, op_token)
+        set op_opened to open_bytes(op_master_hex, op_token)
+        if op_opened.ok is no then
+            give back {ok: no, value: nothing, error: op_opened.error}
+        end
+        set op_text to ""
+        try
+            set op_text to bytes.text(op_opened.value)
+        catch op_text_error
+            give back {ok: no, value: nothing, error: "plaintext is not valid text"}
+        end
+        give back {ok: yes, value: op_text, error: nothing}
+    end
+
+    to random_hex(rh_count)
+        set rh_out to ""
+        while length(rh_out) < rh_count
+            set rh_out to rh_out + hash.sha256(uuid.generate())
+        end
+        give back text.slice(rh_out, 0, rh_count)
+    end
+
+    to fresh_nonce()
+        give back random_hex(32)
+    end
+
+    // ---- Content-defined chunking ----------------------------------------
+
+    to positive_mod(pm_value, pm_modulus)
+        set pm_result to pm_value % pm_modulus
+        if pm_result < 0 then
+            set pm_result to pm_result + pm_modulus
+        end
+        give back pm_result
+    end
+
+    to chunk_table_value(ctv_index)
+        give back positive_mod(ctv_index * HASH_MULTIPLIER + 40503, HASH_MODULUS)
+    end
+
+    to chunk_bytes(cbk_data, cbk_min, cbk_max, cbk_divisor)
+        if cbk_min < 1 then
+            set cbk_min to 1
+        end
+        if cbk_max < cbk_min then
+            set cbk_max to cbk_min
+        end
+        if cbk_divisor < 1 then
+            set cbk_divisor to 1
+        end
+        set cbk_chunks to []
+        set cbk_total to length(cbk_data)
+        set cbk_start to 0
+        while cbk_start < cbk_total
+            set cbk_pos to cbk_start
+            set cbk_hash to 0
+            while cbk_pos < cbk_total
+                if cbk_pos - cbk_start >= HASH_WINDOW then
+                    set cbk_out_index to cbk_pos - HASH_WINDOW
+                    set cbk_hash to positive_mod(cbk_hash - chunk_table_value(cbk_data[cbk_out_index]) + HASH_MODULUS, HASH_MODULUS)
+                end
+                set cbk_hash to positive_mod(cbk_hash + chunk_table_value(cbk_data[cbk_pos]), HASH_MODULUS)
+                set cbk_pos to cbk_pos + 1
+                set cbk_len to cbk_pos - cbk_start
+                if cbk_len >= cbk_min then
+                    if positive_mod(cbk_hash, cbk_divisor) is 0 then
+                        break
+                    end
+                    if cbk_len >= cbk_max then
+                        break
+                    end
+                end
+            end
+            set cbk_slice to byte_slice(cbk_data, cbk_start, cbk_pos - cbk_start)
+            append("cbk_chunks", {offset: cbk_start, size: cbk_pos - cbk_start, id: hash.sha256(cbk_slice), data: cbk_slice})
+            set cbk_start to cbk_pos
+        end
+        give back cbk_chunks
+    end
+
+    to chunk_text(ctk_text, ctk_min, ctk_max, ctk_divisor)
+        give back chunk_bytes(bytes.from_text(ctk_text), ctk_min, ctk_max, ctk_divisor)
+    end
+
+    to chunk_nonce(cn_id)
+        give back slice_hex(hash.sha256("app-restic:chunk:" + cn_id), 0, 32)
+    end
+
+    to snapshot_nonce(sn_id)
+        give back slice_hex(hash.sha256("app-restic:snapshot:" + sn_id), 0, 32)
+    end
+
+    to default_chunker()
+        give back {min: 512, max: 4096, divisor: 1024, window: HASH_WINDOW}
+    end
+
+    to normalize_chunker(nc_chunker)
+        if nc_chunker is nothing then
+            give back {ok: yes, chunker: default_chunker(), message: ""}
+        end
+        if not is_record(nc_chunker) then
+            give back {ok: no, chunker: default_chunker(), message: "Repository chunker is malformed."}
+        end
+        if is_number(nc_chunker.min) is no or is_number(nc_chunker.max) is no or is_number(nc_chunker.divisor) is no then
+            give back {ok: no, chunker: default_chunker(), message: "Repository chunker fields must be numbers."}
+        end
+        set nc_min to floor(nc_chunker.min)
+        set nc_max to floor(nc_chunker.max)
+        set nc_divisor to floor(nc_chunker.divisor)
+        if nc_min < MIN_CHUNK_MIN then
+            set nc_min to MIN_CHUNK_MIN
+        end
+        if nc_max < nc_min then
+            set nc_max to nc_min
+        end
+        if nc_max > MAX_CHUNK_MAX then
+            set nc_max to MAX_CHUNK_MAX
+        end
+        if nc_min > nc_max then
+            set nc_min to nc_max
+        end
+        if nc_divisor < 1 then
+            set nc_divisor to 1
+        end
+        give back {ok: yes, chunker: {min: nc_min, max: nc_max, divisor: nc_divisor, window: HASH_WINDOW}, message: ""}
+    end
+
+    // ---- Store backends ---------------------------------------------------
+
+    to is_directory(isd_path)
+        if not is_text(isd_path) then
+            give back no
+        end
+        if not files.exists(isd_path) then
+            give back no
+        end
+        try
+            path.list(isd_path)
+            give back yes
+        catch isd_error
+            give back no
+        end
+    end
+
+    to store_open(so_uri)
+        if not is_text(so_uri) then
+            give back {ok: no, store: nothing, message: "Repository URI must be text."}
+        end
+        set so_clean to trim(so_uri)
+        if so_clean is "" then
+            give back {ok: no, store: nothing, message: "Repository URI must not be empty."}
+        end
+        set so_lower to lowercase(so_clean)
+        if starts_with(so_lower, "remote:") then
+            give back {ok: yes, store: {kind: "remote", base: text.slice(so_clean, 7, length(so_clean) - 7), mirror: nothing, root: "", list_dir: "", list_prefix: ""}, message: ""}
+        end
+        if starts_with(so_lower, "s3://") then
+            set so_s3_rest to text.slice(so_clean, 5, length(so_clean) - 5)
+            set so_s3_parts to split(so_s3_rest, "/")
+            if length(so_s3_parts) < 1 or so_s3_parts[0] is "" then
+                give back {ok: no, store: nothing, message: "S3 URI needs a bucket name."}
+            end
+            set so_s3_base to "https://" + so_s3_parts[0] + ".s3.amazonaws.com"
+            if length(so_s3_parts) > 1 then
+                set so_s3_key to join(skip(so_s3_parts, 1), "/")
+                if so_s3_key is not "" then
+                    set so_s3_base to so_s3_base + "/" + so_s3_key
+                end
+            end
+            give back {ok: yes, store: {kind: "remote", base: so_s3_base, mirror: nothing, root: "", list_dir: "", list_prefix: ""}, message: ""}
+        end
+        if starts_with(so_lower, "s3+http://") then
+            give back {ok: yes, store: {kind: "remote", base: "http://" + text.slice(so_clean, 10, length(so_clean) - 10), mirror: nothing, root: "", list_dir: "", list_prefix: ""}, message: ""}
+        end
+        if starts_with(so_lower, "s3+https://") then
+            give back {ok: yes, store: {kind: "remote", base: "https://" + text.slice(so_clean, 11, length(so_clean) - 11), mirror: nothing, root: "", list_dir: "", list_prefix: ""}, message: ""}
+        end
+        if starts_with(so_lower, "http://") or starts_with(so_lower, "https://") then
+            give back {ok: yes, store: {kind: "remote", base: so_clean, mirror: nothing, root: "", list_dir: "", list_prefix: ""}, message: ""}
+        end
+        if starts_with(so_lower, "local:") then
+            set so_clean to text.slice(so_clean, 6, length(so_clean) - 6)
+        end
+        if is_directory(so_clean) then
+            give back {ok: yes, store: {kind: "local", base: so_clean, mirror: nothing, root: so_clean, list_dir: so_clean, list_prefix: ""}, message: ""}
+        end
+        set so_parent to path.parent(so_clean)
+        if so_parent is nothing then
+            set so_parent to "."
+        end
+        give back {ok: yes, store: {kind: "local", base: so_clean, mirror: nothing, root: so_clean, list_dir: so_parent, list_prefix: to_text(path.filename(so_clean)) + "-"}, message: ""}
+    end
+
+    to open_remote_store(ors_base, ors_mirror_uri)
+        set ors_store to {kind: "remote", base: ors_base, mirror: nothing, root: "", list_dir: "", list_prefix: ""}
+        if ors_mirror_uri is not nothing and ors_mirror_uri is not "" then
+            set ors_mirror to store_open(ors_mirror_uri)
+            if ors_mirror.ok is yes then
+                set ors_store.mirror to ors_mirror.store
+            end
+        end
+        give back {ok: yes, store: ors_store, message: ""}
+    end
+
+    to store_key_path(skp_store, skp_key)
+        if skp_store.root is "" then
+            give back skp_key
+        end
+        if skp_store.list_prefix is "" then
+            give back to_text(path.join(skp_store.root, skp_key))
+        end
+        give back skp_store.root + "-" + skp_key
+    end
+
+    to remote_url(ru_base, ru_key)
+        if ends_with(ru_base, "/") then
+            give back ru_base + ru_key
+        end
+        give back ru_base + "/" + ru_key
+    end
+
+    to store_get(sg_store, sg_key)
+        if sg_store.kind is "remote" then
+            if sg_store.mirror is not nothing then
+                give back store_get(sg_store.mirror, sg_key)
+            end
+            try
+                set sg_body to network.get(remote_url(sg_store.base, sg_key))
+                if sg_body is "" then
+                    give back {ok: yes, found: no, text: "", message: ""}
+                end
+                give back {ok: yes, found: yes, text: sg_body, message: ""}
+            catch sg_error
+                give back {ok: no, found: no, text: "", message: "Remote read failed for " + sg_key + "."}
+            end
+        end
+        if is_safe_component(sg_key) is no then
+            give back {ok: no, found: no, text: "", message: "Repository key is not a safe local object name."}
+        end
+        set sg_path to store_key_path(sg_store, sg_key)
+        if files.exists(sg_path) is no then
+            give back {ok: yes, found: no, text: "", message: ""}
+        end
+        try
+            give back {ok: yes, found: yes, text: files.read(sg_path), message: ""}
+        catch sg_read_error
+            give back {ok: no, found: no, text: "", message: "Cannot read " + sg_path + "."}
+        end
+    end
+
+    to store_put(sp_store, sp_key, sp_text)
+        if sp_store.kind is "remote" then
+            if sp_store.mirror is not nothing then
+                give back store_put(sp_store.mirror, sp_key, sp_text)
+            end
+            try
+                network.post(remote_url(sp_store.base, sp_key), sp_text)
+                give back {ok: yes, message: ""}
+            catch sp_remote_error
+                give back {ok: no, message: "Remote write failed for " + sp_key + "."}
+            end
+        end
+        if is_safe_component(sp_key) is no then
+            give back {ok: no, message: "Repository key is not a safe local object name."}
+        end
+        set sp_path to store_key_path(sp_store, sp_key)
+        try
+            files.write(sp_path, sp_text)
+            give back {ok: yes, message: ""}
+        catch sp_write_error
+            give back {ok: no, message: "Cannot write " + sp_path + "."}
+        end
+    end
+
+    to store_delete(sd_store, sd_key)
+        if sd_store.kind is "remote" then
+            if sd_store.mirror is not nothing then
+                give back store_delete(sd_store.mirror, sd_key)
+            end
+            try
+                network.post(remote_url(sd_store.base, "delete/" + sd_key), "")
+                give back {ok: yes, removed: yes, message: ""}
+            catch sd_remote_error
+                give back {ok: no, removed: no, message: "Remote delete failed for " + sd_key + "."}
+            end
+        end
+        if is_safe_component(sd_key) is no then
+            give back {ok: no, removed: no, message: "Repository key is not a safe local object name."}
+        end
+        set sd_path to store_key_path(sd_store, sd_key)
+        if files.exists(sd_path) is no then
+            give back {ok: yes, removed: no, message: ""}
+        end
+        try
+            files.delete(sd_path)
+            give back {ok: yes, removed: yes, message: ""}
+        catch sd_delete_error
+            give back {ok: no, removed: no, message: "Cannot delete " + sd_path + "."}
+        end
+    end
+
+    to store_put_atomic(spa_store, spa_key, spa_text)
+        set spa_tmp_key to spa_key + ".pending-" + random_hex(8)
+        if spa_store.kind is "remote" then
+            set spa_first to store_put(spa_store, spa_tmp_key, spa_text)
+            if spa_first.ok is no then
+                give back spa_first
+            end
+            set spa_second to store_put(spa_store, spa_key, spa_text)
+            store_delete(spa_store, spa_tmp_key)
+            give back spa_second
+        end
+        if is_safe_component(spa_key) is no then
+            give back {ok: no, message: "Repository key is not a safe local object name."}
+        end
+        set spa_path to store_key_path(spa_store, spa_key)
+        set spa_tmp_path to store_key_path(spa_store, spa_tmp_key)
+        try
+            files.write(spa_tmp_path, spa_text)
+            files.rename(spa_tmp_path, spa_path)
+            give back {ok: yes, message: ""}
+        catch spa_atomic_error
+            try
+                files.delete(spa_tmp_path)
+            catch spa_cleanup_error
+                store_delete(spa_store, spa_tmp_key)
+            end
+            give back store_put(spa_store, spa_key, spa_text)
+        end
+    end
+
+    to store_has(sh_store, sh_key)
+        set sh_result to store_get(sh_store, sh_key)
+        give back sh_result.ok is yes and sh_result.found is yes
+    end
+
+    to store_list(sl_store, sl_prefix)
+        if sl_store.kind is "remote" then
+            if sl_store.mirror is not nothing then
+                return store_list(sl_store.mirror, sl_prefix)
+            end
+            give back {ok: no, keys: [], message: "Remote stores cannot be listed without a manifest."}
+        end
+        set sl_names to []
+        try
+            set sl_names to path.list(sl_store.list_dir)
+        catch sl_list_error
+            give back {ok: no, keys: [], message: "Cannot list " + sl_store.list_dir + "."}
+        end
+        set sl_keys to []
+        for each sl_name in sort(sl_names)
+            set sl_keep to no
+            set sl_key to sl_name
+            if sl_store.list_prefix is "" then
+                set sl_keep to yes
+            else if starts_with(sl_name, sl_store.list_prefix) then
+                set sl_keep to yes
+                set sl_key to text.slice(sl_name, length(sl_store.list_prefix), length(sl_name) - length(sl_store.list_prefix))
+            end
+            if sl_keep is yes and starts_with(sl_key, sl_prefix) then
+                append("sl_keys", sl_key)
+            end
+        end
+        give back {ok: yes, keys: sl_keys, message: ""}
+    end
+
+    to store_clear(sc_store)
+        set sc_listed to store_list(sc_store, "")
+        if sc_listed.ok is no then
+            give back {ok: no, removed: 0, message: sc_listed.message}
+        end
+        set sc_removed to 0
+        for each sc_key in sc_listed.keys
+            set sc_deleted to store_delete(sc_store, sc_key)
+            if sc_deleted.ok is yes and sc_deleted.removed is yes then
+                set sc_removed to sc_removed + 1
+            end
+        end
+        give back {ok: yes, removed: sc_removed, message: ""}
+    end
+
+    // ---- Repository metadata and lifecycle --------------------------------
+
+    to index_generation(ig_index)
+        if ig_index is nothing then
+            give back 0
+        end
+        if not is_record(ig_index) then
+            give back 0
+        end
+        if ig_index.generation is nothing then
+            give back 0
+        end
+        give back ig_index.generation
+    end
+
+    to index_packs(ip_index)
+        if ip_index is nothing then
+            give back []
+        end
+        if not is_record(ip_index) then
+            give back []
+        end
+        if not is_list(ip_index.packs) then
+            give back []
+        end
+        give back ip_index.packs
+    end
+
+    to index_payload(ipd_index)
+        set ipd_chunks to []
+        if is_record(ipd_index) and is_list(ipd_index.chunks) then
+            set ipd_chunks to ipd_index.chunks
+        end
+        give back {version: FORMAT_VERSION, generation: index_generation(ipd_index), chunks: ipd_chunks, packs: index_packs(ipd_index)}
+    end
+
+    to index_digest(idg_index)
+        give back hash.sha256(json.stringify(index_payload(idg_index)))
+    end
+
+    to index_mac(im_index, im_master)
+        if not is_text(im_master) or length(im_master) < 2 then
+            give back ""
+        end
+        give back hmac_hex(hex.decode(im_master), bytes.from_text("app-restic:index-mac:" + json.stringify(index_payload(im_index))))
+    end
+
+    to index_normalized(in_index)
+        set in_chunks to []
+        if is_record(in_index) and is_list(in_index.chunks) then
+            set in_chunks to in_index.chunks
+        end
+        set in_base to {version: FORMAT_VERSION, generation: index_generation(in_index), chunks: in_chunks, packs: index_packs(in_index), checksum: "", mac: ""}
+        set in_base.checksum to index_digest(in_base)
+        give back in_base
+    end
+
+    to index_with_mac(iwm_index, iwm_master)
+        set iwm_out to index_normalized(iwm_index)
+        set iwm_out.mac to index_mac(iwm_out, iwm_master)
+        give back iwm_out
+    end
+
+    to empty_index()
+        give back index_normalized({version: FORMAT_VERSION, generation: 0, chunks: [], packs: []})
+    end
+
+    to snapshots_digest(sdg_ids)
+        give back hash.sha256(json.stringify({version: FORMAT_VERSION, ids: sdg_ids}))
+    end
+
+    to snapshots_mac(sm_ids, sm_master)
+        if not is_text(sm_master) or length(sm_master) < 2 then
+            give back ""
+        end
+        give back hmac_hex(hex.decode(sm_master), bytes.from_text("app-restic:snapshots-mac:" + json.stringify({version: FORMAT_VERSION, ids: sm_ids})))
+    end
+
+    to snapshots_normalized(sn_ids)
+        set sn_list to []
+        if is_list(sn_ids) then
+            set sn_list to sn_ids
+        end
+        give back {version: FORMAT_VERSION, ids: sn_list, checksum: snapshots_digest(sn_list), mac: ""}
+    end
+
+    to snapshots_with_mac(swm_ids, swm_master)
+        set swm_out to snapshots_normalized(swm_ids)
+        set swm_out.mac to snapshots_mac(swm_out.ids, swm_master)
+        give back swm_out
+    end
+
+    to empty_snapshots()
+        give back snapshots_normalized([])
+    end
+
+    to config_payload(cp_config)
+        give back {version: cp_config.version, repo_id: cp_config.repo_id, key_id: cp_config.key_id, salt: cp_config.salt, iterations: cp_config.iterations, key: cp_config.key, check: cp_config.check, chunker: cp_config.chunker, created: cp_config.created}
+    end
+
+    to config_mac(cm_config, cm_master)
+        if not is_text(cm_master) or length(cm_master) < 2 then
+            give back ""
+        end
+        give back hmac_hex(hex.decode(cm_master), bytes.from_text("app-restic:config-mac:" + json.stringify(config_payload(cm_config))))
+    end
+
+    to option_get(og_options, og_name, og_default)
+        if og_options is nothing then
+            give back og_default
+        end
+        if not is_record(og_options) then
+            give back og_default
+        end
+        set og_value to nothing
+        if og_name is "salt" then
+            set og_value to og_options.salt
+        else if og_name is "iterations" then
+            set og_value to og_options.iterations
+        else if og_name is "master_key" then
+            set og_value to og_options.master_key
+        else if og_name is "chunker" then
+            set og_value to og_options.chunker
+        else if og_name is "created" then
+            set og_value to og_options.created
+        else if og_name is "excludes" then
+            set og_value to og_options.excludes
+        else if og_name is "min" then
+            set og_value to og_options.min
+        else if og_name is "max" then
+            set og_value to og_options.max
+        else if og_name is "divisor" then
+            set og_value to og_options.divisor
+        else if og_name is "dry_run" then
+            set og_value to og_options.dry_run
+        else if og_name is "time" then
+            set og_value to og_options.time
+        else if og_name is "parent" then
+            set og_value to og_options.parent
+        else if og_name is "host" then
+            set og_value to og_options.host
+        else if og_name is "tags" then
+            set og_value to og_options.tags
+        else if og_name is "flat" then
+            set og_value to og_options.flat
+        else if og_name is "keep_file" then
+            set og_value to og_options.keep_file
+        else if og_name is "pack_size" then
+            set og_value to og_options.pack_size
+        else if og_name is "part_size" then
+            set og_value to og_options.part_size
+        else if og_name is "upload_id" then
+            set og_value to og_options.upload_id
+        else if og_name is "owner" then
+            set og_value to og_options.owner
+        else if og_name is "stale_seconds" then
+            set og_value to og_options.stale_seconds
+        else if og_name is "force" then
+            set og_value to og_options.force
+        else if og_name is "metadata" then
+            set og_value to og_options.metadata
+        else if og_name is "defer_delete" then
+            set og_value to og_options.defer_delete
+        else if og_name is "note" then
+            set og_value to og_options.note
+        end
+        if og_value is nothing then
+            give back og_default
+        end
+        give back og_value
+    end
+
+    to init_repo(ir_store, ir_password, ir_options)
+        if not is_text(ir_password) then
+            give back {ok: no, repo: nothing, code: "invalid_argument", message: "Password must be text."}
+        end
+        if store_has(ir_store, CONFIG_KEY) then
+            give back {ok: no, repo: nothing, code: "already_exists", message: "Repository already exists."}
+        end
+        set ir_salt to option_get(ir_options, "salt", random_hex(32))
+        if is_hex_string(ir_salt) is no then
+            give back {ok: no, repo: nothing, code: "invalid_argument", message: "Salt must be an even-length hexadecimal string."}
+        end
+        set ir_iterations_raw to option_get(ir_options, "iterations", DEFAULT_ITERATIONS)
+        if is_number(ir_iterations_raw) is no then
+            give back {ok: no, repo: nothing, code: "invalid_argument", message: "Iterations must be a number."}
+        end
+        set ir_iterations to floor(ir_iterations_raw)
+        if ir_iterations < MIN_HASH_ITERATIONS then
+            set ir_iterations to MIN_HASH_ITERATIONS
+        end
+        if ir_iterations > MAX_ITERATIONS then
+            set ir_iterations to MAX_ITERATIONS
+        end
+        set ir_master to option_get(ir_options, "master_key", random_hex(64))
+        if is_hex_string(ir_master) is no then
+            give back {ok: no, repo: nothing, code: "invalid_argument", message: "Master key must be an even-length hexadecimal string."}
+        end
+        set ir_chunker_checked to normalize_chunker(option_get(ir_options, "chunker", default_chunker()))
+        if ir_chunker_checked.ok is no then
+            give back {ok: no, repo: nothing, code: "invalid_argument", message: ir_chunker_checked.message}
+        end
+        set ir_chunker to ir_chunker_checked.chunker
+        set ir_created to option_get(ir_options, "created", time.now().seconds)
+        set ir_kek to derive_key(ir_password, ir_salt, ir_iterations)
+        set ir_key_nonce to slice_hex(hash.sha256("app-restic:config:" + ir_salt), 0, 32)
+        set ir_config to {version: FORMAT_VERSION, repo_id: slice_hex(hash.sha256("app-restic:repo:" + ir_salt + ":" + ir_master), 0, 32), key_id: slice_hex(hash.sha256("app-restic:key:" + ir_master), 0, 32), salt: ir_salt, iterations: ir_iterations, key: seal_with_nonce(ir_kek, ir_master, ir_key_nonce), check: seal_with_nonce(ir_kek, CHECK_PLAINTEXT, CHECK_NONCE), chunker: ir_chunker, created: ir_created}
+        set ir_config.mac to config_mac(ir_config, ir_master)
+        set ir_index to index_with_mac(empty_index(), ir_master)
+        set ir_snapshots to snapshots_with_mac([], ir_master)
+        set ir_index_written to store_put_atomic(ir_store, INDEX_KEY, json.stringify(ir_index))
+        if ir_index_written.ok is no then
+            give back {ok: no, repo: nothing, code: "write_failed", message: ir_index_written.message}
+        end
+        set ir_snapshots_written to store_put_atomic(ir_store, SNAPSHOTS_KEY, json.stringify(ir_snapshots))
+        if ir_snapshots_written.ok is no then
+            give back {ok: no, repo: nothing, code: "write_failed", message: ir_snapshots_written.message}
+        end
+        set ir_config_written to store_put_atomic(ir_store, CONFIG_KEY, json.stringify(ir_config))
+        if ir_config_written.ok is no then
+            give back {ok: no, repo: nothing, code: "write_failed", message: ir_config_written.message}
+        end
+        give back {ok: yes, repo: {store: ir_store, config: ir_config, master_key: ir_master, index: ir_index, snapshots: ir_snapshots}, code: "", message: ""}
+    end
+
+    to list_add_unique(lau_list, lau_value)
+        for each lau_item in lau_list
+            if lau_item is lau_value then
+                give back lau_list
+            end
+        end
+        give back push(lau_list, lau_value)
+    end
+
+    to list_contains(lc_list, lc_value)
+        for each lc_item in lc_list
+            if lc_item is lc_value then
+                give back yes
+            end
+        end
+        give back no
+    end
+
+    to load_index(li_repo)
+        set li_read to store_get(li_repo.store, INDEX_KEY)
+        if li_read.ok is no or li_read.found is no then
+            give back {ok: no, index: empty_index(), code: "index_missing", message: "Repository index is missing."}
+        end
+        set li_parsed to nothing
+        try
+            set li_parsed to json.parse(li_read.text)
+        catch li_parse_error
+            give back {ok: no, index: empty_index(), code: "index_corrupt", message: "Repository index is not valid JSON."}
+        end
+        if not is_record(li_parsed) then
+            give back {ok: no, index: empty_index(), code: "index_corrupt", message: "Repository index is malformed."}
+        end
+        if li_parsed.version is not FORMAT_VERSION then
+            give back {ok: no, index: empty_index(), code: "index_version", message: "Unsupported index version."}
+        end
+        if not is_list(li_parsed.chunks) then
+            give back {ok: no, index: empty_index(), code: "index_corrupt", message: "Repository index has no chunk list."}
+        end
+        if li_parsed.packs is not nothing and not is_list(li_parsed.packs) then
+            give back {ok: no, index: empty_index(), code: "index_corrupt", message: "Repository index has a malformed pack list."}
+        end
+        if li_parsed.checksum is not nothing and li_parsed.checksum is not "" then
+            if li_parsed.checksum is not index_digest(li_parsed) then
+                give back {ok: no, index: empty_index(), code: "index_tampered", message: "Repository index checksum does not match its contents."}
+            end
+        end
+        set li_bad_entry to no
+        set li_seen_chunks to []
+        for each li_chunk in li_parsed.chunks
+            if valid_chunk_record(li_chunk) is no then
+                set li_bad_entry to yes
+            else if list_contains(li_seen_chunks, li_chunk.id) then
+                set li_bad_entry to yes
+            else
+                set li_seen_chunks to push(li_seen_chunks, li_chunk.id)
+            end
+        end
+        set li_seen_packs to []
+        for each li_pack in index_packs(li_parsed)
+            if valid_pack_record(li_pack) is no then
+                set li_bad_entry to yes
+            else if list_contains(li_seen_packs, li_pack.id) then
+                set li_bad_entry to yes
+            else
+                set li_seen_packs to push(li_seen_packs, li_pack.id)
+            end
+        end
+        if li_bad_entry is yes then
+            give back {ok: no, index: empty_index(), code: "index_corrupt", message: "Repository index contains an invalid chunk or pack entry (malformed or duplicate)."}
+        end
+        if is_text(li_repo.master_key) and length(li_repo.master_key) >= 2 then
+            if li_parsed.mac is not index_mac(li_parsed, li_repo.master_key) then
+                give back {ok: no, index: empty_index(), code: "index_tampered", message: "Repository index authentication code does not match its contents."}
+            end
+        end
+        give back {ok: yes, index: index_with_mac(li_parsed, li_repo.master_key), code: "", message: ""}
+    end
+
+    to load_snapshots(ls_repo)
+        set ls_read to store_get(ls_repo.store, SNAPSHOTS_KEY)
+        if ls_read.ok is no or ls_read.found is no then
+            give back {ok: no, snapshots: empty_snapshots(), code: "snapshots_missing", message: "Snapshot list is missing."}
+        end
+        set ls_parsed to nothing
+        try
+            set ls_parsed to json.parse(ls_read.text)
+        catch ls_parse_error
+            give back {ok: no, snapshots: empty_snapshots(), code: "snapshots_corrupt", message: "Snapshot list is not valid JSON."}
+        end
+        if not is_record(ls_parsed) or not is_list(ls_parsed.ids) then
+            give back {ok: no, snapshots: empty_snapshots(), code: "snapshots_corrupt", message: "Snapshot list is malformed."}
+        end
+        if ls_parsed.checksum is not nothing and ls_parsed.checksum is not "" then
+            if ls_parsed.checksum is not snapshots_digest(ls_parsed.ids) then
+                give back {ok: no, snapshots: empty_snapshots(), code: "snapshots_tampered", message: "Snapshot list checksum does not match its contents."}
+            end
+        end
+        set ls_bad_entry to no
+        set ls_seen to []
+        for each ls_id in ls_parsed.ids
+            if is_valid_id(ls_id) is no then
+                set ls_bad_entry to yes
+            else if list_contains(ls_seen, ls_id) then
+                set ls_bad_entry to yes
+            else
+                set ls_seen to push(ls_seen, ls_id)
+            end
+        end
+        if ls_bad_entry is yes then
+            give back {ok: no, snapshots: empty_snapshots(), code: "snapshots_corrupt", message: "Snapshot list contains an invalid or duplicate snapshot id."}
+        end
+        if is_text(ls_repo.master_key) and length(ls_repo.master_key) >= 2 then
+            if ls_parsed.mac is not snapshots_mac(ls_parsed.ids, ls_repo.master_key) then
+                give back {ok: no, snapshots: empty_snapshots(), code: "snapshots_tampered", message: "Snapshot list authentication code does not match its contents."}
+            end
+        end
+        give back {ok: yes, snapshots: snapshots_with_mac(ls_parsed.ids, ls_repo.master_key), code: "", message: ""}
+    end
+
+    to commit_index(ci_repo)
+        set ci_base to {version: FORMAT_VERSION, generation: index_generation(ci_repo.index) + 1, chunks: index_payload(ci_repo.index).chunks, packs: index_packs(ci_repo.index)}
+        set ci_norm to index_with_mac(ci_base, ci_repo.master_key)
+        set ci_text to json.stringify(ci_norm)
+        set ci_pending to store_put_atomic(ci_repo.store, INDEX_PENDING_KEY, ci_text)
+        if ci_pending.ok is no then
+            give back {ok: no, code: "index_write_failed", message: ci_pending.message}
+        end
+        set ci_written to store_put_atomic(ci_repo.store, INDEX_KEY, ci_text)
+        if ci_written.ok is no then
+            give back {ok: no, code: "index_write_failed", message: ci_written.message}
+        end
+        store_delete(ci_repo.store, INDEX_PENDING_KEY)
+        set ci_repo.index to ci_norm
+        give back {ok: yes, generation: ci_norm.generation, code: "", message: ""}
+    end
+
+    to save_index(si_repo)
+        give back commit_index(si_repo)
+    end
+
+    to commit_snapshots(cs_repo)
+        set cs_norm to snapshots_with_mac(cs_repo.snapshots.ids, cs_repo.master_key)
+        set cs_text to json.stringify(cs_norm)
+        set cs_pending to store_put_atomic(cs_repo.store, SNAPSHOTS_PENDING_KEY, cs_text)
+        if cs_pending.ok is no then
+            give back {ok: no, code: "snapshots_write_failed", message: cs_pending.message}
+        end
+        set cs_written to store_put_atomic(cs_repo.store, SNAPSHOTS_KEY, cs_text)
+        if cs_written.ok is no then
+            give back {ok: no, code: "snapshots_write_failed", message: cs_written.message}
+        end
+        store_delete(cs_repo.store, SNAPSHOTS_PENDING_KEY)
+        set cs_repo.snapshots to cs_norm
+        give back {ok: yes, code: "", message: ""}
+    end
+
+    to save_snapshots(ss_repo)
+        give back commit_snapshots(ss_repo)
+    end
+
+    to open_repo(opr_store, opr_password)
+        set opr_read to store_get(opr_store, CONFIG_KEY)
+        if opr_read.ok is no then
+            give back {ok: no, repo: nothing, code: "config_unreadable", message: opr_read.message}
+        end
+        if opr_read.found is no then
+            give back {ok: no, repo: nothing, code: "repo_missing", message: "Repository not found. Run init first."}
+        end
+        set opr_config to nothing
+        try
+            set opr_config to json.parse(opr_read.text)
+        catch opr_parse_error
+            give back {ok: no, repo: nothing, code: "config_corrupt", message: "Repository config is not valid JSON."}
+        end
+        if not is_record(opr_config) then
+            give back {ok: no, repo: nothing, code: "config_corrupt", message: "Repository config is malformed."}
+        end
+        if opr_config.version is not FORMAT_VERSION then
+            give back {ok: no, repo: nothing, code: "repo_version", message: "Unsupported repository version."}
+        end
+        if is_hex_string(opr_config.salt) is no then
+            give back {ok: no, repo: nothing, code: "config_corrupt", message: "Repository salt is malformed."}
+        end
+        if is_number(opr_config.iterations) is no then
+            give back {ok: no, repo: nothing, code: "config_corrupt", message: "Repository iterations must be a number."}
+        end
+        if floor(opr_config.iterations) < MIN_HASH_ITERATIONS or floor(opr_config.iterations) > MAX_ITERATIONS then
+            give back {ok: no, repo: nothing, code: "config_corrupt", message: "Repository iterations are outside the supported range."}
+        end
+        if not is_text(opr_config.key) or not is_text(opr_config.check) then
+            give back {ok: no, repo: nothing, code: "config_corrupt", message: "Repository key material is malformed."}
+        end
+        if opr_config.repo_id is not nothing and opr_config.repo_id is not "" and is_hex_text(opr_config.repo_id, 32) is no then
+            give back {ok: no, repo: nothing, code: "config_corrupt", message: "Repository id is malformed."}
+        end
+        set opr_kek to derive_key(opr_password, opr_config.salt, floor(opr_config.iterations))
+        set opr_opened to open(opr_kek, opr_config.key)
+        if opr_opened.ok is no then
+            give back {ok: no, repo: nothing, code: "password_mismatch", message: "Wrong password or corrupted repository."}
+        end
+        set opr_check to open(opr_kek, opr_config.check)
+        if opr_check.ok is no or opr_check.value is not CHECK_PLAINTEXT then
+            give back {ok: no, repo: nothing, code: "key_mismatch", message: "Repository key check failed (key mismatch or tampering)."}
+        end
+        if opr_config.key_id is not nothing and opr_config.key_id is not "" then
+            set opr_actual_key_id to slice_hex(hash.sha256("app-restic:key:" + opr_opened.value), 0, 32)
+            if opr_actual_key_id is not opr_config.key_id then
+                give back {ok: no, repo: nothing, code: "key_mismatch", message: "Repository master key does not match config key id (key mismatch)."}
+            end
+        end
+        if opr_config.mac is not config_mac(opr_config, opr_opened.value) then
+            give back {ok: no, repo: nothing, code: "config_tampered", message: "Repository config authentication code does not match its contents."}
+        end
+        set opr_chunker_checked to normalize_chunker(opr_config.chunker)
+        if opr_chunker_checked.ok is no then
+            give back {ok: no, repo: nothing, code: "config_corrupt", message: opr_chunker_checked.message}
+        end
+        set opr_config.chunker to opr_chunker_checked.chunker
+        set opr_loaded_index to load_index({store: opr_store, config: opr_config, master_key: opr_opened.value, index: empty_index(), snapshots: empty_snapshots()})
+        if opr_loaded_index.ok is no then
+            give back {ok: no, repo: nothing, code: opr_loaded_index.code, message: opr_loaded_index.message}
+        end
+        set opr_loaded_snapshots to load_snapshots({store: opr_store, config: opr_config, master_key: opr_opened.value, index: opr_loaded_index.index, snapshots: empty_snapshots()})
+        if opr_loaded_snapshots.ok is no then
+            give back {ok: no, repo: nothing, code: opr_loaded_snapshots.code, message: opr_loaded_snapshots.message}
+        end
+        give back {ok: yes, repo: {store: opr_store, config: opr_config, master_key: opr_opened.value, index: opr_loaded_index.index, snapshots: opr_loaded_snapshots.snapshots}, code: "", message: ""}
+    end
+
+    to remove_repo(rr_store)
+        give back store_clear(rr_store)
+    end
+
+    // ---- Chunk index helpers ----------------------------------------------
+
+    to index_find(ixf_index, ixf_id)
+        for each ixf_chunk in index_payload(ixf_index).chunks
+            if ixf_chunk.id is ixf_id then
+                give back {found: yes, chunk: ixf_chunk}
+            end
+        end
+        give back {found: no, chunk: nothing}
+    end
+
+    to index_add(ixa_index, ixa_id, ixa_size)
+        if index_find(ixa_index, ixa_id).found is yes then
+            give back ixa_index
+        end
+        give back {version: FORMAT_VERSION, generation: index_generation(ixa_index), chunks: push(index_payload(ixa_index).chunks, {id: ixa_id, size: ixa_size}), packs: index_packs(ixa_index), checksum: ""}
+    end
+
+    to index_remove(ixr_index, ixr_id)
+        set ixr_chunks to []
+        for each ixr_chunk in index_payload(ixr_index).chunks
+            if ixr_chunk.id is not ixr_id then
+                append("ixr_chunks", ixr_chunk)
+            end
+        end
+        give back {version: FORMAT_VERSION, generation: index_generation(ixr_index), chunks: ixr_chunks, packs: index_packs(ixr_index), checksum: ""}
+    end
+
+    to index_find_pack(ifp_index, ifp_id)
+        for each ifp_pack in index_packs(ifp_index)
+            if ifp_pack.id is ifp_id then
+                give back {found: yes, pack: ifp_pack}
+            end
+        end
+        give back {found: no, pack: nothing}
+    end
+
+    to index_add_pack(iap_index, iap_pack)
+        if index_find_pack(iap_index, iap_pack.id).found is yes then
+            give back iap_index
+        end
+        give back {version: FORMAT_VERSION, generation: index_generation(iap_index), chunks: index_payload(iap_index).chunks, packs: push(index_packs(iap_index), iap_pack), checksum: ""}
+    end
+
+    to chunk_key(ck_id)
+        give back "chunk-" + safe_id_text(ck_id)
+    end
+
+    to chunk_object_valid(cov_store, cov_master, cov_chunk)
+        if not is_record(cov_chunk) or is_valid_id(cov_chunk.id) is no then
+            give back no
+        end
+        set cov_read to store_get(cov_store, chunk_key(cov_chunk.id))
+        if cov_read.ok is no or cov_read.found is no then
+            give back no
+        end
+        set cov_opened to open_bytes(cov_master, cov_read.text)
+        if cov_opened.ok is no then
+            give back no
+        end
+        if hash.sha256(cov_opened.value) is not cov_chunk.id then
+            give back no
+        end
+        if length(cov_opened.value) is not cov_chunk.size then
+            give back no
+        end
+        give back yes
+    end
+
+    to snapshot_key(sk_id)
+        give back "snapshot-" + safe_id_text(sk_id)
+    end
+
+    to pack_key(pk_id)
+        give back PACK_PREFIX + safe_id_text(pk_id)
+    end
+
+    // ---- Encrypted pack assembly ------------------------------------------
+
+    to build_pack(bp_master, bp_chunks)
+        set bp_entries to []
+        set bp_ids to []
+        for each bp_chunk in bp_chunks
+            set bp_data to nothing
+            if bp_chunk.sealed is not nothing then
+                set bp_data to bp_chunk.sealed
+            else
+                set bp_data to seal_bytes_with_nonce(bp_master, bp_chunk.data, chunk_nonce(bp_chunk.id))
+            end
+            append("bp_entries", {id: bp_chunk.id, size: bp_chunk.size, data: bp_data})
+            append("bp_ids", bp_chunk.id)
+        end
+        set bp_stub to {version: FORMAT_VERSION, chunks: bp_entries}
+        set bp_id to hash.sha256(json.stringify(bp_stub))
+        set bp_text to json.stringify({version: FORMAT_VERSION, id: bp_id, chunks: bp_entries})
+        give back {id: bp_id, key: pack_key(bp_id), text: bp_text, ids: bp_ids, bytes: length(bytes.from_text(bp_text))}
+    end
+
+    to parse_pack(pp_text, pp_expected)
+        set pp_parsed to nothing
+        try
+            set pp_parsed to json.parse(pp_text)
+        catch pp_parse_error
+            give back {ok: no, code: "pack_corrupt", pack: nothing, message: "Pack is not valid JSON."}
+        end
+        if not is_record(pp_parsed) or not is_list(pp_parsed.chunks) then
+            give back {ok: no, code: "partial_pack", pack: nothing, message: "Pack is incomplete or malformed."}
+        end
+        set pp_bad_entry to no
+        for each pp_entry in pp_parsed.chunks
+            if not is_record(pp_entry) then
+                set pp_bad_entry to yes
+            else if is_valid_id(pp_entry.id) is no then
+                set pp_bad_entry to yes
+            else if is_number(pp_entry.size) is no or floor(pp_entry.size) < 0 then
+                set pp_bad_entry to yes
+            else if not is_text(pp_entry.data) then
+                set pp_bad_entry to yes
+            end
+        end
+        if pp_bad_entry is yes then
+            give back {ok: no, code: "partial_pack", pack: nothing, message: "Pack contains a malformed chunk entry."}
+        end
+        set pp_digest to hash.sha256(json.stringify({version: pp_parsed.version, chunks: pp_parsed.chunks}))
+        if pp_parsed.id is not pp_digest then
+            give back {ok: no, code: "tampered_pack", pack: pp_parsed, message: "Pack checksum does not match its contents."}
+        end
+        if pp_expected is not "" and pp_expected is not pp_parsed.id then
+            give back {ok: no, code: "tampered_pack", pack: pp_parsed, message: "Pack id does not match the index."}
+        end
+        give back {ok: yes, code: "", pack: pp_parsed, message: ""}
+    end
+
+    to load_pack(lp_repo, lp_id)
+        set lp_read to store_get(lp_repo.store, pack_key(lp_id))
+        if lp_read.ok is no or lp_read.found is no then
+            give back {ok: no, code: "pack_missing", pack: nothing, message: "Missing pack " + lp_id + "."}
+        end
+        give back parse_pack(lp_read.text, lp_id)
+    end
+
+    to verify_pack(lp_repo, lp_pack_record)
+        set vp_loaded to load_pack(lp_repo, lp_pack_record.id)
+        if vp_loaded.ok is no then
+            give back {ok: no, code: vp_loaded.code, chunks: 0, errors: [vp_loaded.message]}
+        end
+        set vp_errors to []
+        set vp_count to 0
+        set vp_ids to []
+        for each vp_entry in vp_loaded.pack.chunks
+            set vp_opened to open_bytes(lp_repo.master_key, vp_entry.data)
+            if vp_opened.ok is no then
+                append("vp_errors", "Key mismatch or tampering in pack " + lp_pack_record.id + " chunk " + vp_entry.id + ".")
+            else if hash.sha256(vp_opened.value) is not vp_entry.id then
+                append("vp_errors", "Tampered chunk " + vp_entry.id + " inside pack " + lp_pack_record.id + ".")
+            else if length(vp_opened.value) is not vp_entry.size then
+                append("vp_errors", "Chunk size mismatch for " + vp_entry.id + " inside pack " + lp_pack_record.id + ".")
+            else
+                set vp_count to vp_count + 1
+                set vp_ids to push(vp_ids, vp_entry.id)
+            end
+        end
+        if is_record(lp_pack_record) and is_list(lp_pack_record.chunks) then
+            for each vp_expected_id in lp_pack_record.chunks
+                if list_contains(vp_ids, vp_expected_id) is no then
+                    append("vp_errors", "Pack " + lp_pack_record.id + " is missing index chunk " + vp_expected_id + ".")
+                end
+            end
+            for each vp_actual_id in vp_ids
+                if list_contains(lp_pack_record.chunks, vp_actual_id) is no then
+                    append("vp_errors", "Pack " + lp_pack_record.id + " contains chunk " + vp_actual_id + " that is not in the index.")
+                end
+            end
+        end
+        give back {ok: length(vp_errors) is 0, code: "", chunks: vp_count, errors: vp_errors}
+    end
+
+    // ---- Resumable upload journal -----------------------------------------
+
+    to upload_meta_key(umk_id)
+        if is_safe_component(umk_id) then
+            give back UPLOAD_META_PREFIX + umk_id
+        end
+        give back UPLOAD_META_PREFIX + hash.sha256("app-restic:invalid-upload:" + json.stringify(umk_id))
+    end
+
+    to upload_part_key(upk_id, upk_index)
+        set upk_safe to hash.sha256("app-restic:invalid-upload:" + json.stringify(upk_id))
+        if is_safe_component(upk_id) then
+            set upk_safe to upk_id
+        end
+        set upk_index_text to "invalid"
+        if is_number(upk_index) and floor(upk_index) >= 0 then
+            set upk_index_text to to_text(floor(upk_index))
+        end
+        give back UPLOAD_PART_PREFIX + upk_safe + "-" + upk_index_text
+    end
+
+    to upload_part_count(upc_total, upc_size)
+        set upc_part to floor(upc_size)
+        if upc_part < 1 then
+            set upc_part to 1
+        end
+        set upc_count to floor((upc_total + upc_part - 1) / upc_part)
+        if upc_count < 1 then
+            set upc_count to 1
+        end
+        give back upc_count
+    end
+
+    to upload_part_text(upt_text, upt_index, upt_size)
+        set upt_start to upt_index * upt_size
+        if upt_start >= length(upt_text) then
+            give back ""
+        end
+        set upt_count to upt_size
+        if upt_start + upt_count > length(upt_text) then
+            set upt_count to length(upt_text) - upt_start
+        end
+        give back text.slice(upt_text, upt_start, upt_count)
+    end
+
+    to upload_parts_meta(upm_text, upm_size)
+        set upm_parts to []
+        set upm_count to upload_part_count(length(upm_text), upm_size)
+        set upm_i to 0
+        while upm_i < upm_count
+            set upm_part_text to upload_part_text(upm_text, upm_i, upm_size)
+            append("upm_parts", {index: upm_i, size: length(upm_part_text), hash: hash.sha256(upm_part_text)})
+            set upm_i to upm_i + 1
+        end
+        give back upm_parts
+    end
+
+    to valid_upload_record(vur_upload)
+        if not is_record(vur_upload) then
+            give back no
+        end
+        if not is_list(vur_upload.parts) then
+            give back no
+        end
+        if length(vur_upload.parts) > MAX_UPLOAD_PARTS then
+            give back no
+        end
+        if is_number(vur_upload.part_size) is no then
+            give back no
+        end
+        if floor(vur_upload.part_size) < 1 or floor(vur_upload.part_size) > MAX_UPLOAD_PART_SIZE then
+            give back no
+        end
+        if is_number(vur_upload.total_parts) is no then
+            give back no
+        end
+        if floor(vur_upload.total_parts) is not length(vur_upload.parts) then
+            give back no
+        end
+        if is_pack_key(vur_upload.pack_key) is no then
+            give back no
+        end
+        if is_hex_text(vur_upload.checksum, 64) is no then
+            give back no
+        end
+        set vur_seen to []
+        for each vur_part in vur_upload.parts
+            if not is_record(vur_part) then
+                give back no
+            end
+            if is_number(vur_part.index) is no then
+                give back no
+            end
+            set vur_index to floor(vur_part.index)
+            if vur_index < 0 or vur_index >= length(vur_upload.parts) then
+                give back no
+            end
+            if is_number(vur_part.size) is no or floor(vur_part.size) < 0 then
+                give back no
+            end
+            if is_hex_text(vur_part.hash, 64) is no then
+                give back no
+            end
+            if list_contains(vur_seen, vur_index) then
+                give back no
+            end
+            set vur_seen to push(vur_seen, vur_index)
+        end
+        give back yes
+    end
+
+    to upload_load(ul_store, ul_id)
+        if is_safe_component(ul_id) is no then
+            give back {ok: no, code: "upload_invalid", upload: nothing, message: "Upload id is malformed."}
+        end
+        set ul_read to store_get(ul_store, upload_meta_key(ul_id))
+        if ul_read.ok is no or ul_read.found is no then
+            give back {ok: no, code: "upload_missing", upload: nothing, message: "Upload " + ul_id + " is not pending."}
+        end
+        set ul_parsed to nothing
+        try
+            set ul_parsed to json.parse(ul_read.text)
+        catch ul_parse_error
+            give back {ok: no, code: "upload_corrupt", upload: nothing, message: "Upload journal " + ul_id + " is not valid JSON."}
+        end
+        if valid_upload_record(ul_parsed) is no then
+            give back {ok: no, code: "upload_corrupt", upload: nothing, message: "Upload journal " + ul_id + " is malformed."}
+        end
+        give back {ok: yes, code: "", upload: ul_parsed, message: ""}
+    end
+
+    to upload_begin(ub_store, ub_id, ub_pack_key, ub_text, ub_part_size)
+        if is_safe_component(ub_id) is no then
+            give back {ok: no, code: "invalid_argument", upload: nothing, message: "Upload id is malformed."}
+        end
+        if is_pack_key(ub_pack_key) is no then
+            give back {ok: no, code: "invalid_argument", upload: nothing, message: "Upload pack key is malformed."}
+        end
+        if not is_text(ub_text) or is_number(ub_part_size) is no then
+            give back {ok: no, code: "invalid_argument", upload: nothing, message: "Upload text or part size is malformed."}
+        end
+        set ub_size to floor(ub_part_size)
+        if ub_size < 1 then
+            set ub_size to 1
+        end
+        if ub_size > MAX_UPLOAD_PART_SIZE then
+            set ub_size to MAX_UPLOAD_PART_SIZE
+        end
+        set ub_manifest to {version: FORMAT_VERSION, id: ub_id, pack_key: ub_pack_key, total_length: length(ub_text), total_bytes: length(bytes.from_text(ub_text)), part_size: ub_size, total_parts: upload_part_count(length(ub_text), ub_size), checksum: hash.sha256(ub_text), status: "pending", created: time.now().seconds, parts: upload_parts_meta(ub_text, ub_size)}
+        set ub_written to store_put_atomic(ub_store, upload_meta_key(ub_id), json.stringify(ub_manifest))
+        if ub_written.ok is no then
+            give back {ok: no, code: "upload_write_failed", upload: ub_manifest, message: ub_written.message}
+        end
+        give back {ok: yes, code: "", upload: ub_manifest, message: ""}
+    end
+
+    to upload_status(us_store, us_id)
+        set us_loaded to upload_load(us_store, us_id)
+        if us_loaded.ok is no then
+            give back {ok: no, code: us_loaded.code, upload: nothing, present: 0, missing: [], message: us_loaded.message}
+        end
+        set us_present to 0
+        set us_missing to []
+        set us_bad to []
+        for each us_part in us_loaded.upload.parts
+            set us_read to store_get(us_store, upload_part_key(us_id, us_part.index))
+            if us_read.ok is no or us_read.found is no then
+                append("us_missing", us_part.index)
+            else if hash.sha256(us_read.text) is not us_part.hash then
+                append("us_bad", us_part.index)
+                append("us_missing", us_part.index)
+            else
+                set us_present to us_present + 1
+            end
+        end
+        give back {ok: yes, code: "", upload: us_loaded.upload, present: us_present, missing: us_missing, bad: us_bad, message: ""}
+    end
+
+    to upload_write_part(uwp_store, uwp_id, uwp_index, uwp_text)
+        if is_number(uwp_index) is no then
+            give back {ok: no, wrote: no, code: "invalid_argument", message: "Upload part index must be a number."}
+        end
+        set uwp_loaded to upload_load(uwp_store, uwp_id)
+        if uwp_loaded.ok is no then
+            give back {ok: no, wrote: no, code: uwp_loaded.code, message: uwp_loaded.message}
+        end
+        set uwp_part to nothing
+        for each uwp_candidate in uwp_loaded.upload.parts
+            if floor(uwp_candidate.index) is floor(uwp_index) then
+                set uwp_part to uwp_candidate
+            end
+        end
+        if uwp_part is nothing then
+            give back {ok: no, wrote: no, code: "upload_part_missing", message: "Upload " + uwp_id + " has no part " + to_text(uwp_index) + "."}
+        end
+        set uwp_data to upload_part_text(uwp_text, uwp_part.index, uwp_loaded.upload.part_size)
+        set uwp_key to upload_part_key(uwp_id, uwp_part.index)
+        set uwp_existing to store_get(uwp_store, uwp_key)
+        if uwp_existing.ok is yes and uwp_existing.found is yes and hash.sha256(uwp_existing.text) is uwp_part.hash then
+            give back {ok: yes, wrote: no, code: "", message: ""}
+        end
+        set uwp_written to store_put_atomic(uwp_store, uwp_key, uwp_data)
+        if uwp_written.ok is no then
+            give back {ok: no, wrote: no, code: "upload_write_failed", message: uwp_written.message}
+        end
+        give back {ok: yes, wrote: yes, code: "", message: ""}
+    end
+
+    to upload_finish(uf_store, uf_id)
+        set uf_loaded to upload_load(uf_store, uf_id)
+        if uf_loaded.ok is no then
+            give back {ok: no, code: uf_loaded.code, upload: nothing, message: uf_loaded.message}
+        end
+        set uf_text to ""
+        set uf_missing to []
+        for each uf_part in uf_loaded.upload.parts
+            set uf_read to store_get(uf_store, upload_part_key(uf_id, uf_part.index))
+            if uf_read.ok is no or uf_read.found is no then
+                append("uf_missing", uf_part.index)
+            else if hash.sha256(uf_read.text) is not uf_part.hash then
+                append("uf_missing", uf_part.index)
+            else
+                set uf_text to uf_text + uf_read.text
+            end
+        end
+        if length(uf_missing) > 0 then
+            give back {ok: no, code: "partial_upload", upload: uf_loaded.upload, missing: uf_missing, message: "Upload " + uf_id + " is incomplete; " + to_text(length(uf_missing)) + " part(s) missing."}
+        end
+        if hash.sha256(uf_text) is not uf_loaded.upload.checksum then
+            give back {ok: no, code: "upload_corrupt", upload: uf_loaded.upload, missing: [], message: "Upload " + uf_id + " checksum does not match its parts."}
+        end
+        set uf_written to store_put_atomic(uf_store, uf_loaded.upload.pack_key, uf_text)
+        if uf_written.ok is no then
+            give back {ok: no, code: "upload_write_failed", upload: uf_loaded.upload, missing: [], message: uf_written.message}
+        end
+        for each uf_part in uf_loaded.upload.parts
+            store_delete(uf_store, upload_part_key(uf_id, uf_part.index))
+        end
+        store_delete(uf_store, upload_meta_key(uf_id))
+        give back {ok: yes, code: "", upload: uf_loaded.upload, pack_key: uf_loaded.upload.pack_key, message: ""}
+    end
+
+    to upload_abort(ua_store, ua_id)
+        if is_safe_component(ua_id) is no then
+            give back {ok: no, code: "invalid_argument", message: "Upload id is malformed."}
+        end
+        set ua_loaded to upload_load(ua_store, ua_id)
+        if ua_loaded.ok is yes then
+            for each ua_part in ua_loaded.upload.parts
+                store_delete(ua_store, upload_part_key(ua_id, ua_part.index))
+            end
+        end
+        store_delete(ua_store, upload_meta_key(ua_id))
+        give back {ok: yes, code: "", message: ""}
+    end
+
+    to upload_pack_resumable(upr_store, upr_pack_key, upr_text, upr_part_size, upr_id)
+        if is_pack_key(upr_pack_key) is no or not is_text(upr_text) or is_number(upr_part_size) is no then
+            give back {ok: no, code: "invalid_argument", upload: nothing, resumed: 0, message: "Resumable upload arguments are malformed."}
+        end
+        set upr_size to floor(upr_part_size)
+        if upr_size < 1 then
+            set upr_size to 1
+        end
+        if upr_size > MAX_UPLOAD_PART_SIZE then
+            set upr_size to MAX_UPLOAD_PART_SIZE
+        end
+        set upr_upload_id to upr_id
+        if upr_upload_id is "" then
+            set upr_upload_id to slice_hex(hash.sha256("app-restic:upload:" + upr_pack_key + ":" + hash.sha256(upr_text)), 0, 32)
+        end
+        set upr_loaded to upload_load(upr_store, upr_upload_id)
+        if upr_loaded.ok is yes then
+            if upr_loaded.upload.pack_key is not upr_pack_key or upr_loaded.upload.checksum is not hash.sha256(upr_text) then
+                give back {ok: no, code: "upload_conflict", upload: upr_loaded.upload, resumed: 0, message: "Upload id " + upr_upload_id + " belongs to different content."}
+            end
+            set upr_manifest to upr_loaded.upload
+        else
+            set upr_started to upload_begin(upr_store, upr_upload_id, upr_pack_key, upr_text, upr_size)
+            if upr_started.ok is no then
+                give back {ok: no, code: upr_started.code, upload: upr_started.upload, resumed: 0, message: upr_started.message}
+            end
+            set upr_manifest to upr_started.upload
+        end
+        set upr_resumed to 0
+        for each upr_part in upr_manifest.parts
+            set upr_existing to store_get(upr_store, upload_part_key(upr_upload_id, upr_part.index))
+            if upr_existing.ok is yes and upr_existing.found is yes and hash.sha256(upr_existing.text) is upr_part.hash then
+                set upr_resumed to upr_resumed + 1
+            else
+                set upr_data to upload_part_text(upr_text, upr_part.index, upr_manifest.part_size)
+                set upr_written to store_put_atomic(upr_store, upload_part_key(upr_upload_id, upr_part.index), upr_data)
+                if upr_written.ok is no then
+                    give back {ok: no, code: "upload_failed", upload: upr_manifest, resumed: upr_resumed, message: upr_written.message}
+                end
+            end
+        end
+        set upr_finished to upload_finish(upr_store, upr_upload_id)
+        if upr_finished.ok is no then
+            give back {ok: no, code: upr_finished.code, upload: upr_finished.upload, resumed: upr_resumed, message: upr_finished.message}
+        end
+        give back {ok: yes, code: "", upload: upr_finished.upload, resumed: upr_resumed, pack_key: upr_pack_key, message: ""}
+    end
+
+    to write_pack(wp_store, wp_master, wp_chunks, wp_options)
+        if length(wp_chunks) is 0 then
+            give back {ok: yes, code: "", pack: nothing, dedup: yes, resumed: 0, message: ""}
+        end
+        set wp_built to build_pack(wp_master, wp_chunks)
+        set wp_part_size to floor(option_get(wp_options, "part_size", DEFAULT_PART_SIZE))
+        set wp_upload_id to to_text(option_get(wp_options, "upload_id", ""))
+        if wp_upload_id is "" then
+            set wp_upload_id to slice_hex(hash.sha256("app-restic:upload:" + wp_built.key + ":" + hash.sha256(wp_built.text)), 0, 32)
+        end
+        if store_has(wp_store, wp_built.key) then
+            set wp_existing_ok to no
+            set wp_existing_repo to {store: wp_store, master_key: wp_master, config: nothing, index: nothing, snapshots: nothing}
+            set wp_existing_loaded to load_pack(wp_existing_repo, wp_built.id)
+            if wp_existing_loaded.ok is yes then
+                set wp_existing_verified to verify_pack(wp_existing_repo, {id: wp_built.id})
+                if wp_existing_verified.ok is yes and wp_existing_verified.chunks is length(wp_built.ids) then
+                    set wp_existing_ok to yes
+                end
+            end
+            if wp_existing_ok is yes then
+                if upload_load(wp_store, wp_upload_id).ok is yes then
+                    upload_abort(wp_store, wp_upload_id)
+                end
+                give back {ok: yes, code: "", pack: {id: wp_built.id, key: wp_built.key, size: wp_built.bytes, chunks: wp_built.ids, checksum: hash.sha256(wp_built.text)}, dedup: yes, resumed: 0, message: ""}
+            end
+        end
+        if wp_part_size < 1 then
+            set wp_written to store_put_atomic(wp_store, wp_built.key, wp_built.text)
+            if wp_written.ok is no then
+                give back {ok: no, code: "pack_write_failed", pack: nothing, dedup: no, resumed: 0, message: wp_written.message}
+            end
+        else
+            set wp_uploaded to upload_pack_resumable(wp_store, wp_built.key, wp_built.text, wp_part_size, wp_upload_id)
+            if wp_uploaded.ok is no then
+                give back {ok: no, code: wp_uploaded.code, pack: nothing, dedup: no, resumed: wp_uploaded.resumed, message: wp_uploaded.message}
+            end
+        end
+        set wp_record to {id: wp_built.id, key: wp_built.key, size: wp_built.bytes, chunks: wp_built.ids, checksum: hash.sha256(wp_built.text)}
+        give back {ok: yes, code: "", pack: wp_record, dedup: no, resumed: 0, message: ""}
+    end
+
+    to pack_writer_new(pwn_store, pwn_master, pwn_target)
+        set pwn_size to floor(pwn_target)
+        if pwn_size < 64 then
+            set pwn_size to 64
+        end
+        give back {store: pwn_store, master: pwn_master, target: pwn_size, chunks: [], bytes: 0, packs: [], errors: []}
+    end
+
+    to pack_writer_flush(pwf_writer)
+        if length(pwf_writer.chunks) is 0 then
+            give back {ok: yes, code: "", writer: pwf_writer, pack: nothing, message: ""}
+        end
+        set pwf_result to write_pack(pwf_writer.store, pwf_writer.master, pwf_writer.chunks, {})
+        if pwf_result.ok is no then
+            set pwf_writer.errors to push(pwf_writer.errors, pwf_result.message)
+            give back {ok: no, code: pwf_result.code, writer: pwf_writer, pack: nothing, message: pwf_result.message}
+        end
+        if pwf_result.pack is not nothing then
+            set pwf_writer.packs to push(pwf_writer.packs, pwf_result.pack)
+        end
+        set pwf_writer.chunks to []
+        set pwf_writer.bytes to 0
+        give back {ok: yes, code: "", writer: pwf_writer, pack: pwf_result.pack, message: ""}
+    end
+
+    to pack_writer_add(pwa_writer, pwa_chunk, pwa_options)
+        set pwa_writer.chunks to push(pwa_writer.chunks, pwa_chunk)
+        set pwa_writer.bytes to pwa_writer.bytes + pwa_chunk.size
+        if pwa_writer.bytes >= pwa_writer.target then
+            set pwa_flush to write_pack(pwa_writer.store, pwa_writer.master, pwa_writer.chunks, pwa_options)
+            if pwa_flush.ok is no then
+                set pwa_writer.errors to push(pwa_writer.errors, pwa_flush.message)
+                give back {ok: no, code: pwa_flush.code, writer: pwa_writer, pack: nothing, message: pwa_flush.message}
+            end
+            if pwa_flush.pack is not nothing then
+                set pwa_writer.packs to push(pwa_writer.packs, pwa_flush.pack)
+            end
+            set pwa_writer.chunks to []
+            set pwa_writer.bytes to 0
+            give back {ok: yes, code: "", writer: pwa_writer, pack: pwa_flush.pack, message: ""}
+        end
+        give back {ok: yes, code: "", writer: pwa_writer, pack: nothing, message: ""}
+    end
+
+    to pack_writer_finish(pwf_writer, pwf_options)
+        set pwf_flush to write_pack(pwf_writer.store, pwf_writer.master, pwf_writer.chunks, pwf_options)
+        if pwf_flush.ok is no then
+            set pwf_writer.errors to push(pwf_writer.errors, pwf_flush.message)
+            give back {ok: no, code: pwf_flush.code, writer: pwf_writer, pack: nothing, message: pwf_flush.message}
+        end
+        if pwf_flush.pack is not nothing then
+            set pwf_writer.packs to push(pwf_writer.packs, pwf_flush.pack)
+        end
+        set pwf_writer.chunks to []
+        set pwf_writer.bytes to 0
+        give back {ok: yes, code: "", writer: pwf_writer, pack: pwf_flush.pack, message: ""}
+    end
+
+    // ---- Repository locks -------------------------------------------------
+
+    to lock_load(ll_store)
+        set ll_read to store_get(ll_store, LOCK_KEY)
+        if ll_read.ok is no or ll_read.found is no then
+            give back {ok: yes, locked: no, lock: nothing, malformed: no, code: "", message: ""}
+        end
+        set ll_parsed to nothing
+        try
+            set ll_parsed to json.parse(ll_read.text)
+        catch ll_parse_error
+            give back {ok: yes, locked: yes, lock: {raw: ll_read.text}, malformed: yes, code: "", message: ""}
+        end
+        if not is_record(ll_parsed) then
+            give back {ok: yes, locked: yes, lock: {raw: ll_read.text}, malformed: yes, code: "", message: ""}
+        end
+        give back {ok: yes, locked: yes, lock: ll_parsed, malformed: no, code: "", message: ""}
+    end
+
+    to lock_is_stale(lis_lock, lis_seconds)
+        if lis_lock is nothing then
+            give back no
+        end
+        if not is_record(lis_lock) then
+            give back no
+        end
+        set lis_pid to 0
+        if lis_lock.pid is not nothing then
+            set lis_pid to floor(number_value(lis_lock.pid, 0))
+        end
+        set lis_local to yes
+        if lis_lock.host is not nothing and to_text(lis_lock.host) is not current_host() then
+            set lis_local to no
+        end
+        if lis_local is yes and lis_pid > 0 then
+            if process_alive(lis_pid) is yes then
+                give back no
+            end
+            give back yes
+        end
+        if lis_lock.time is not nothing then
+            set lis_age to time.now().seconds - number_value(lis_lock.time, 0)
+            if lis_age > lis_seconds then
+                give back yes
+            end
+        end
+        give back no
+    end
+
+    to lock_is_mine(lim_lock, lim_owner)
+        if not is_record(lim_lock) then
+            give back no
+        end
+        if lim_lock.owner is nothing or to_text(lim_lock.owner) is not lim_owner then
+            give back no
+        end
+        if lim_lock.pid is nothing or floor(number_value(lim_lock.pid, -1)) is not current_pid() then
+            give back no
+        end
+        if lim_lock.host is not nothing and to_text(lim_lock.host) is not current_host() then
+            give back no
+        end
+        give back yes
+    end
+
+    to lock_inspect(li_store, li_options)
+        set li_loaded to lock_load(li_store)
+        if li_loaded.locked is no then
+            give back {ok: yes, locked: no, stale: no, lock: nothing, code: "", message: ""}
+        end
+        set li_stale to lock_is_stale(li_loaded.lock, floor(option_get(li_options, "stale_seconds", DEFAULT_LOCK_STALE_SECONDS)))
+        give back {ok: yes, locked: yes, stale: li_stale, lock: li_loaded.lock, malformed: li_loaded.malformed, code: "", message: ""}
+    end
+
+    to lock_guard(lg_store, lg_options)
+        set lg_inspected to lock_inspect(lg_store, lg_options)
+        if lg_inspected.locked is no then
+            give back {ok: yes, code: "", lock: nothing, message: ""}
+        end
+        if lg_inspected.malformed is yes then
+            give back {ok: no, code: "lock_contention", lock: lg_inspected.lock, message: "Repository lock file is malformed; remove it only after confirming no writer is active."}
+        end
+        set lg_owner to to_text(option_get(lg_options, "owner", current_owner()))
+        set lg_pid to 0
+        if lg_inspected.lock.pid is not nothing then
+            set lg_pid to floor(number_value(lg_inspected.lock.pid, 0))
+        end
+        set lg_lock_owner to ""
+        if lg_inspected.lock.owner is not nothing then
+            set lg_lock_owner to to_text(lg_inspected.lock.owner)
+        end
+        if option_get(lg_options, "force", no) is yes then
+            give back {ok: yes, code: "", lock: lg_inspected.lock, message: ""}
+        end
+        if lg_inspected.stale is yes then
+            give back {ok: yes, code: "", lock: lg_inspected.lock, stale: yes, message: ""}
+        end
+        if lock_is_mine(lg_inspected.lock, lg_owner) is yes then
+            give back {ok: yes, code: "", lock: lg_inspected.lock, message: ""}
+        end
+        give back {ok: no, code: "lock_contention", lock: lg_inspected.lock, message: "Repository is locked by " + lg_lock_owner + " (pid " + to_text(lg_pid) + "); retry after the holder finishes or remove a stale lock."}
+    end
+
+    to lock_acquire(la_store, la_options)
+        set la_inspected to lock_inspect(la_store, la_options)
+        if la_inspected.locked is yes then
+            if la_inspected.malformed is yes then
+                give back {ok: no, code: "lock_contention", lock: la_inspected.lock, message: "Repository lock file is malformed; remove it only after confirming no writer is active."}
+            end
+            set la_owner to to_text(option_get(la_options, "owner", current_owner()))
+            set la_pid to 0
+            if la_inspected.lock.pid is not nothing then
+                set la_pid to floor(number_value(la_inspected.lock.pid, 0))
+            end
+            set la_lock_owner to ""
+            if la_inspected.lock.owner is not nothing then
+                set la_lock_owner to to_text(la_inspected.lock.owner)
+            end
+            set la_mine to lock_is_mine(la_inspected.lock, la_owner)
+            if la_inspected.stale is no and la_mine is no and option_get(la_options, "force", no) is no then
+                give back {ok: no, code: "lock_contention", lock: la_inspected.lock, message: "Repository is locked by " + la_lock_owner + " (pid " + to_text(la_pid) + "); retry after the holder finishes or remove a stale lock."}
+            end
+            if la_mine is yes and la_inspected.lock.token is not nothing then
+                give back {ok: yes, code: "", token: la_inspected.lock.token, lock: la_inspected.lock, stolen: no, message: ""}
+            end
+        end
+        set la_token to random_hex(32)
+        set la_record to {version: FORMAT_VERSION, owner: to_text(option_get(la_options, "owner", current_owner())), pid: current_pid(), host: current_host(), time: time.now().seconds, token: la_token, note: to_text(option_get(la_options, "note", ""))}
+        set la_written to store_put_atomic(la_store, LOCK_KEY, json.stringify(la_record))
+        if la_written.ok is no then
+            give back {ok: no, code: "lock_write_failed", lock: la_record, message: la_written.message}
+        end
+        give back {ok: yes, code: "", token: la_token, lock: la_record, stolen: la_inspected.locked, message: ""}
+    end
+
+    to lock_release(lr_store, lr_token)
+        set lr_loaded to lock_load(lr_store)
+        if lr_loaded.locked is no then
+            give back {ok: yes, code: "", released: no, message: ""}
+        end
+        if not is_text(lr_token) or lr_token is "" then
+            give back {ok: no, code: "lock_contention", released: no, message: "A non-empty lock token is required to release a lock."}
+        end
+        if lr_loaded.lock.token is nothing then
+            give back {ok: no, code: "lock_contention", released: no, message: "Lock has no token; use lock_force_release only after confirming no writer is active."}
+        end
+        if to_text(lr_loaded.lock.token) is not lr_token then
+            give back {ok: no, code: "lock_contention", released: no, message: "Refusing to release a lock held by another writer."}
+        end
+        set lr_deleted to store_delete(lr_store, LOCK_KEY)
+        if lr_deleted.ok is no then
+            give back {ok: no, code: "lock_release_failed", released: no, message: lr_deleted.message}
+        end
+        give back {ok: yes, code: "", released: yes, message: ""}
+    end
+
+    to lock_force_release(lfr_store)
+        set lfr_deleted to store_delete(lfr_store, LOCK_KEY)
+        give back lfr_deleted
+    end
+
+    // Acquire a lock unless this process already owns it.  Mutating operations
+    // use this so direct API callers get real mutual exclusion, while callers
+    // that already hold the lock (for example the CLI) keep their outer lock.
+    to lock_enter(le_store, le_options)
+        set le_owner to to_text(option_get(le_options, "owner", current_owner()))
+        set le_inspected to lock_inspect(le_store, le_options)
+        if le_inspected.locked is yes and le_inspected.malformed is no then
+            if lock_is_mine(le_inspected.lock, le_owner) is yes then
+                set le_token to ""
+                if le_inspected.lock.token is not nothing then
+                    set le_token to to_text(le_inspected.lock.token)
+                end
+                give back {ok: yes, acquired: no, token: le_token, lock: le_inspected.lock, code: "", message: ""}
+            end
+        end
+        set le_acquired to lock_acquire(le_store, le_options)
+        if le_acquired.ok is no then
+            give back {ok: no, acquired: no, token: "", lock: le_acquired.lock, code: le_acquired.code, message: le_acquired.message}
+        end
+        give back {ok: yes, acquired: yes, token: le_acquired.token, lock: le_acquired.lock, code: "", message: ""}
+    end
+
+    to lock_leave(ll_store, ll_entry)
+        if ll_entry is nothing then
+            give back {ok: yes, code: "", message: ""}
+        end
+        if ll_entry.acquired is not yes then
+            give back {ok: yes, code: "", message: ""}
+        end
+        give back lock_release(ll_store, ll_entry.token)
+    end
+
+    // ---- Source collection ------------------------------------------------
+
+    to path_excluded(pe_path, pe_full, pe_patterns)
+        for each pe_pattern in pe_patterns
+            if contains(pe_path, pe_pattern) or contains(pe_full, pe_pattern) then
+                give back yes
+            end
+        end
+        give back no
+    end
+
+    to collect_source_files(csf_sources, csf_excludes)
+        set csf_entries to []
+        for each csf_source in csf_sources
+            if files.exists(csf_source) is no then
+                give back {ok: no, entries: [], message: "Backup source not found: " + csf_source}
+            end
+            if is_directory(csf_source) then
+                set csf_stack to [{dir: csf_source, rel: "", depth: 0}]
+                while length(csf_stack) > 0
+                    set csf_frame to csf_stack[length(csf_stack) - 1]
+                    set csf_stack to take(csf_stack, length(csf_stack) - 1)
+                    if floor(csf_frame.depth) >= MAX_SOURCE_DEPTH then
+                        give back {ok: no, entries: [], message: "Backup source tree exceeds the maximum depth (possible symlink cycle): " + csf_source}
+                    end
+                    set csf_names to []
+                    try
+                        set csf_names to sort(path.list(csf_frame.dir))
+                    catch csf_list_error
+                        set csf_names to []
+                    end
+                    for each csf_name in csf_names
+                        set csf_full to to_text(path.join(csf_frame.dir, csf_name))
+                        set csf_rel to csf_name
+                        if csf_frame.rel is not "" then
+                            set csf_rel to csf_frame.rel + "/" + csf_name
+                        end
+                        if is_directory(csf_full) then
+                            append("csf_stack", {dir: csf_full, rel: csf_rel, depth: floor(csf_frame.depth) + 1})
+                        else if path_excluded(csf_rel, csf_full, csf_excludes) is no then
+                            append("csf_entries", {path: csf_rel, source: csf_full})
+                        end
+                    end
+                end
+            else
+                set csf_name to path.filename(csf_source)
+                if csf_name is nothing then
+                    set csf_name to csf_source
+                end
+                if path_excluded(to_text(csf_name), csf_source, csf_excludes) is no then
+                    append("csf_entries", {path: to_text(csf_name), source: csf_source})
+                end
+            end
+        end
+        set csf_sorted to sort(csf_entries, "path")
+        set csf_seen to []
+        for each csf_entry in csf_sorted
+            if list_contains(csf_seen, csf_entry.path) then
+                give back {ok: no, entries: [], message: "Duplicate backup path: " + csf_entry.path}
+            end
+            set csf_seen to push(csf_seen, csf_entry.path)
+        end
+        give back {ok: yes, entries: csf_sorted, message: ""}
+    end
+
+    // ---- Snapshots --------------------------------------------------------
+
+    to snapshot_unsigned(su_snapshot)
+        give back {version: su_snapshot.version, parent: su_snapshot.parent, time: su_snapshot.time, host: su_snapshot.host, tags: su_snapshot.tags, paths: su_snapshot.paths, summary: su_snapshot.summary, files: su_snapshot.files}
+    end
+
+    to snapshot_digest(sd_snapshot)
+        give back hash.sha256(json.stringify(snapshot_unsigned(sd_snapshot)))
+    end
+
+    to load_snapshot(lsr_repo, lsr_id)
+        if is_valid_id(lsr_id) is no then
+            give back {ok: no, snapshot: nothing, message: "Snapshot id is malformed."}
+        end
+        set lsr_read to store_get(lsr_repo.store, snapshot_key(lsr_id))
+        if lsr_read.ok is no or lsr_read.found is no then
+            give back {ok: no, snapshot: nothing, message: "Snapshot not found: " + lsr_id}
+        end
+        set lsr_opened to open(lsr_repo.master_key, lsr_read.text)
+        if lsr_opened.ok is no then
+            give back {ok: no, snapshot: nothing, message: "Cannot decrypt snapshot " + lsr_id + "."}
+        end
+        set lsr_snapshot to nothing
+        try
+            set lsr_snapshot to json.parse(lsr_opened.value)
+        catch lsr_parse_error
+            give back {ok: no, snapshot: nothing, message: "Snapshot is not valid JSON: " + lsr_id}
+        end
+        if not is_record(lsr_snapshot) then
+            give back {ok: no, snapshot: nothing, message: "Snapshot is malformed: " + lsr_id}
+        end
+        if lsr_snapshot.version is not FORMAT_VERSION then
+            give back {ok: no, snapshot: nothing, message: "Unsupported snapshot version: " + lsr_id}
+        end
+        if not is_list(lsr_snapshot.files) or not is_record(lsr_snapshot.summary) then
+            give back {ok: no, snapshot: nothing, message: "Snapshot is malformed: " + lsr_id}
+        end
+        if is_number(lsr_snapshot.summary.files) is no or is_number(lsr_snapshot.summary.bytes) is no or is_number(lsr_snapshot.summary.chunks) is no then
+            give back {ok: no, snapshot: nothing, message: "Snapshot summary is malformed: " + lsr_id}
+        end
+        if lsr_snapshot.tags is not nothing and not is_list(lsr_snapshot.tags) then
+            give back {ok: no, snapshot: nothing, message: "Snapshot tags are malformed: " + lsr_id}
+        end
+        if not is_text(lsr_snapshot.host) or is_number(lsr_snapshot.time) is no then
+            give back {ok: no, snapshot: nothing, message: "Snapshot metadata is malformed: " + lsr_id}
+        end
+        if lsr_snapshot.parent is not nothing and lsr_snapshot.parent is not "" then
+            if is_valid_id(lsr_snapshot.parent) is no then
+                give back {ok: no, snapshot: nothing, message: "Snapshot parent id is malformed: " + lsr_id}
+            end
+        end
+        set lsr_bad_entry to no
+        for each lsr_file in lsr_snapshot.files
+            if not is_record(lsr_file) then
+                set lsr_bad_entry to yes
+            else if not is_text(lsr_file.path) or is_number(lsr_file.size) is no or floor(lsr_file.size) < 0 or not is_list(lsr_file.chunks) then
+                set lsr_bad_entry to yes
+            else
+                set lsr_file_bytes to 0
+                for each lsr_chunk in lsr_file.chunks
+                    if not is_record(lsr_chunk) then
+                        set lsr_bad_entry to yes
+                    else if is_valid_id(lsr_chunk.id) is no or is_number(lsr_chunk.size) is no or floor(lsr_chunk.size) < 0 then
+                        set lsr_bad_entry to yes
+                    else
+                        set lsr_file_bytes to lsr_file_bytes + floor(lsr_chunk.size)
+                    end
+                end
+                if lsr_file_bytes is not floor(lsr_file.size) then
+                    set lsr_bad_entry to yes
+                end
+            end
+        end
+        if lsr_bad_entry is yes then
+            give back {ok: no, snapshot: nothing, message: "Snapshot contains a malformed file or chunk entry: " + lsr_id}
+        end
+        if snapshot_digest(lsr_snapshot) is not lsr_snapshot.id then
+            give back {ok: no, snapshot: nothing, message: "Snapshot id does not match its content: " + lsr_id}
+        end
+        give back {ok: yes, snapshot: lsr_snapshot, message: ""}
+    end
+
+    to metadata_for(metadata_value, metadata_path)
+        if metadata_value is nothing then
+            give back nothing
+        end
+        if is_record(metadata_value) then
+            give back metadata_value
+        end
+        if is_list(metadata_value) then
+            for each metadata_item in metadata_value
+                if is_record(metadata_item) and metadata_item.path is metadata_path then
+                    give back metadata_item
+                end
+            end
+        end
+        give back nothing
+    end
+
+    to backup_impl(bk_repo, bk_sources, bk_options)
+        set bk_disk_index to load_index(bk_repo)
+        if bk_disk_index.ok is no then
+            give back {ok: no, code: bk_disk_index.code, repo: bk_repo, snapshot: nothing, summary: nothing, errors: [bk_disk_index.message], message: bk_disk_index.message}
+        end
+        set bk_repo.index to bk_disk_index.index
+        set bk_disk_snapshots to load_snapshots(bk_repo)
+        if bk_disk_snapshots.ok is no then
+            give back {ok: no, code: bk_disk_snapshots.code, repo: bk_repo, snapshot: nothing, summary: nothing, errors: [bk_disk_snapshots.message], message: bk_disk_snapshots.message}
+        end
+        set bk_repo.snapshots to bk_disk_snapshots.snapshots
+        set bk_parent to option_get(bk_options, "parent", nothing)
+        if bk_parent is not nothing and bk_parent is not "" then
+            if is_valid_id(bk_parent) is no then
+                give back {ok: no, code: "invalid_parent", repo: bk_repo, snapshot: nothing, summary: nothing, errors: ["Parent snapshot id is malformed: " + to_text(bk_parent)], message: "Parent snapshot id is malformed: " + to_text(bk_parent)}
+            end
+            if list_contains(bk_repo.snapshots.ids, bk_parent) is no then
+                give back {ok: no, code: "parent_missing", repo: bk_repo, snapshot: nothing, summary: nothing, errors: ["Parent snapshot not found: " + to_text(bk_parent)], message: "Parent snapshot not found: " + to_text(bk_parent)}
+            end
+        end
+        set bk_collected to collect_source_files(bk_sources, option_get(bk_options, "excludes", []))
+        if bk_collected.ok is no then
+            give back {ok: no, code: "source_error", repo: bk_repo, snapshot: nothing, summary: nothing, errors: [bk_collected.message], message: bk_collected.message}
+        end
+        set bk_chunker to bk_repo.config.chunker
+        set bk_min to option_get(bk_options, "min", bk_chunker.min)
+        set bk_max to option_get(bk_options, "max", bk_chunker.max)
+        set bk_divisor to option_get(bk_options, "divisor", bk_chunker.divisor)
+        set bk_index to bk_repo.index
+        set bk_files to []
+        set bk_errors to []
+        set bk_total_bytes to 0
+        set bk_total_chunks to 0
+        set bk_new_chunks to []
+        set bk_dry to option_get(bk_options, "dry_run", no)
+        set bk_metadata to option_get(bk_options, "metadata", nothing)
+        set bk_writer to pack_writer_new(bk_repo.store, bk_repo.master_key, option_get(bk_options, "pack_size", DEFAULT_PACK_SIZE))
+        set bk_pack_options to {part_size: option_get(bk_options, "part_size", DEFAULT_PART_SIZE)}
+        for each bk_entry in bk_collected.entries
+            set bk_text to ""
+            set bk_read_ok to yes
+            try
+                set bk_text to files.read(bk_entry.source)
+            catch bk_read_error
+                set bk_read_ok to no
+                append("bk_errors", "Cannot read " + bk_entry.source + " (binary or unreadable files are not supported).")
+            end
+            if bk_read_ok is yes then
+                set bk_data to bytes.from_text(bk_text)
+                set bk_chunks to chunk_bytes(bk_data, bk_min, bk_max, bk_divisor)
+                set bk_file_chunks to []
+                for each bk_chunk in bk_chunks
+                    set bk_found to index_find(bk_index, bk_chunk.id)
+                    set bk_object_valid to no
+                    if bk_dry is no then
+                        set bk_object_valid to chunk_object_valid(bk_repo.store, bk_repo.master_key, bk_chunk)
+                    end
+                    if bk_found.found is no then
+                        set bk_index to index_add(bk_index, bk_chunk.id, bk_chunk.size)
+                    end
+                    if bk_dry is no and (bk_found.found is no or bk_object_valid is no) then
+                        set bk_sealed to nothing
+                        if bk_object_valid is yes then
+                            set bk_existing to store_get(bk_repo.store, chunk_key(bk_chunk.id))
+                            if bk_existing.ok is yes and bk_existing.found is yes then
+                                set bk_sealed to bk_existing.text
+                            end
+                        end
+                        if bk_sealed is nothing then
+                            set bk_sealed to seal_bytes_with_nonce(bk_repo.master_key, bk_chunk.data, chunk_nonce(bk_chunk.id))
+                            set bk_written to store_put_atomic(bk_repo.store, chunk_key(bk_chunk.id), bk_sealed)
+                            if bk_written.ok is no then
+                                append("bk_errors", bk_written.message)
+                                set bk_sealed to nothing
+                            else
+                                set bk_new_chunks to push(bk_new_chunks, bk_chunk.id)
+                            end
+                        end
+                        if bk_sealed is not nothing then
+                            set bk_pack_chunk to {id: bk_chunk.id, size: bk_chunk.size, data: bk_chunk.data, sealed: bk_sealed}
+                            set bk_packed to pack_writer_add(bk_writer, bk_pack_chunk, bk_pack_options)
+                            set bk_writer to bk_packed.writer
+                            if bk_packed.ok is no then
+                                append("bk_errors", bk_packed.message)
+                            end
+                        end
+                    end
+                    append("bk_file_chunks", {id: bk_chunk.id, size: bk_chunk.size})
+                    set bk_total_chunks to bk_total_chunks + 1
+                end
+                append("bk_files", {path: bk_entry.path, size: length(bk_data), metadata: metadata_for(bk_metadata, bk_entry.path), chunks: bk_file_chunks})
+                set bk_total_bytes to bk_total_bytes + length(bk_data)
+            end
+        end
+        if length(bk_errors) is 0 and bk_dry is no then
+            set bk_flushed to pack_writer_finish(bk_writer, bk_pack_options)
+            set bk_writer to bk_flushed.writer
+            if bk_flushed.ok is no then
+                append("bk_errors", bk_flushed.message)
+            end
+        end
+        if length(bk_errors) > 0 then
+            give back {ok: no, code: "backup_failed", repo: bk_repo, snapshot: nothing, summary: nothing, errors: bk_errors, message: join(bk_errors, " ")}
+        end
+        for each bk_pack in bk_writer.packs
+            set bk_index to index_add_pack(bk_index, bk_pack)
+        end
+        set bk_time to option_get(bk_options, "time", time.now().seconds)
+        set bk_snapshot to {version: FORMAT_VERSION, id: "", parent: option_get(bk_options, "parent", nothing), time: bk_time, host: option_get(bk_options, "host", DEFAULT_HOST), tags: option_get(bk_options, "tags", []), paths: bk_sources, summary: {files: length(bk_files), bytes: bk_total_bytes, chunks: bk_total_chunks, new_chunks: length(bk_new_chunks), packs: length(bk_writer.packs)}, files: bk_files}
+        set bk_id to snapshot_digest(bk_snapshot)
+        set bk_snapshot.id to bk_id
+        if bk_dry is no then
+            set bk_repo.index to bk_index
+            set bk_index_written to save_index(bk_repo)
+            if bk_index_written.ok is no then
+                give back {ok: no, code: bk_index_written.code, repo: bk_repo, snapshot: nothing, summary: nothing, errors: [bk_index_written.message], message: bk_index_written.message}
+            end
+            set bk_snapshot_written to store_put_atomic(bk_repo.store, snapshot_key(bk_id), seal_with_nonce(bk_repo.master_key, json.stringify(bk_snapshot), snapshot_nonce(bk_id)))
+            if bk_snapshot_written.ok is no then
+                give back {ok: no, code: "snapshot_write_failed", repo: bk_repo, snapshot: nothing, summary: nothing, errors: [bk_snapshot_written.message], message: bk_snapshot_written.message}
+            end
+            set bk_repo.snapshots to snapshots_normalized(list_add_unique(bk_repo.snapshots.ids, bk_id))
+            set bk_snapshots_written to save_snapshots(bk_repo)
+            if bk_snapshots_written.ok is no then
+                give back {ok: no, code: bk_snapshots_written.code, repo: bk_repo, snapshot: nothing, summary: nothing, errors: [bk_snapshots_written.message], message: bk_snapshots_written.message}
+            end
+        end
+        give back {ok: yes, code: "", repo: bk_repo, snapshot: bk_snapshot, summary: bk_snapshot.summary, errors: [], message: ""}
+    end
+
+    to backup(bk_repo, bk_sources, bk_options)
+        set bk_entry to lock_enter(bk_repo.store, {owner: option_get(bk_options, "owner", current_owner()), stale_seconds: option_get(bk_options, "stale_seconds", DEFAULT_LOCK_STALE_SECONDS), force: option_get(bk_options, "force", no)})
+        if bk_entry.ok is no then
+            give back {ok: no, code: bk_entry.code, repo: bk_repo, snapshot: nothing, summary: nothing, errors: [bk_entry.message], lock: bk_entry.lock, message: bk_entry.message}
+        end
+        set bk_result to backup_impl(bk_repo, bk_sources, bk_options)
+        lock_leave(bk_repo.store, bk_entry)
+        give back bk_result
+    end
+
+    to list_snapshots(lsn_repo)
+        set lsn_snapshots to []
+        for each lsn_id in lsn_repo.snapshots.ids
+            set lsn_loaded to load_snapshot(lsn_repo, lsn_id)
+            if lsn_loaded.ok is no then
+                give back {ok: no, snapshots: [], message: lsn_loaded.message}
+            end
+            append("lsn_snapshots", lsn_loaded.snapshot)
+        end
+        set lsn_sorted to sort(lsn_snapshots, "time")
+        give back {ok: yes, snapshots: lsn_sorted, message: ""}
+    end
+
+    to find_file(ff_files, ff_path)
+        for each ff_file in ff_files
+            if ff_file.path is ff_path then
+                give back {found: yes, file: ff_file}
+            end
+        end
+        give back {found: no, file: nothing}
+    end
+
+    to file_digest(fd_file)
+        give back hash.sha256(json.stringify(fd_file.chunks)) + ":" + to_text(fd_file.size)
+    end
+
+    to unsafe_restore_path(urp_name)
+        if not is_text(urp_name) or urp_name is "" then
+            give back yes
+        end
+        if starts_with(urp_name, "/") then
+            give back yes
+        end
+        if urp_name is ".." or starts_with(urp_name, "../") or ends_with(urp_name, "/..") or contains(urp_name, "/../") then
+            give back yes
+        end
+        give back no
+    end
+
+    to restore_snapshot(rs_repo, rs_id, rs_target, rs_options)
+        if is_directory(rs_target) is no then
+            give back {ok: no, restored: [], errors: ["Restore target is not an existing directory: " + rs_target], message: "Restore target is not an existing directory."}
+        end
+        set rs_loaded to load_snapshot(rs_repo, rs_id)
+        if rs_loaded.ok is no then
+            give back {ok: no, restored: [], errors: [rs_loaded.message], message: rs_loaded.message}
+        end
+        set rs_flat to option_get(rs_options, "flat", no)
+        set rs_restored to []
+        set rs_errors to []
+        for each rs_file in rs_loaded.snapshot.files
+            set rs_name to rs_file.path
+            if rs_flat is yes then
+                set rs_name to to_text(path.filename(rs_file.path))
+            end
+            set rs_ready to yes
+            if unsafe_restore_path(rs_name) is yes then
+                append("rs_errors", "Refusing unsafe restore path " + rs_name + ".")
+                set rs_ready to no
+            end
+            set rs_out to to_text(path.join(rs_target, rs_name))
+            set rs_parent to path.parent(rs_out)
+            if rs_ready is yes and rs_parent is not nothing and files.exists(rs_parent) is no then
+                append("rs_errors", "Missing directory for " + rs_name + ". Redblue has no mkdir API.")
+                set rs_ready to no
+            end
+            if rs_ready is yes then
+                set rs_data to []
+                set rs_chunk_ok to yes
+                for each rs_chunk in rs_file.chunks
+                    set rs_read to store_get(rs_repo.store, chunk_key(rs_chunk.id))
+                    if rs_read.ok is no or rs_read.found is no then
+                        append("rs_errors", "Missing chunk " + rs_chunk.id + " for " + rs_name + ".")
+                        set rs_chunk_ok to no
+                    else
+                        set rs_opened to open_bytes(rs_repo.master_key, rs_read.text)
+                        if rs_opened.ok is no then
+                            append("rs_errors", "Cannot decrypt chunk " + rs_chunk.id + " for " + rs_name + " (key mismatch or tampered chunk).")
+                            set rs_chunk_ok to no
+                        else if hash.sha256(rs_opened.value) is not rs_chunk.id then
+                            append("rs_errors", "Chunk content does not match id " + rs_chunk.id + " for " + rs_name + " (tampered chunk).")
+                            set rs_chunk_ok to no
+                        else if length(rs_opened.value) is not rs_chunk.size then
+                            append("rs_errors", "Chunk size does not match index for " + rs_chunk.id + " in " + rs_name + ".")
+                            set rs_chunk_ok to no
+                        else
+                            set rs_data to chain(rs_data, rs_opened.value)
+                        end
+                    end
+                end
+                if rs_chunk_ok is yes then
+                    try
+                        files.write(rs_out, bytes.text(rs_data))
+                        append("rs_restored", rs_out)
+                    catch rs_write_error
+                        append("rs_errors", "Cannot write " + rs_out + ".")
+                    end
+                end
+            end
+        end
+        if length(rs_errors) > 0 then
+            give back {ok: no, restored: rs_restored, errors: rs_errors, message: join(rs_errors, " ")}
+        end
+        give back {ok: yes, restored: rs_restored, errors: [], message: ""}
+    end
+
+    to key_id_for(kif_master_hex)
+        give back slice_hex(hash.sha256("app-restic:key:" + kif_master_hex), 0, 32)
+    end
+
+    to repo_key_matches(rkm_repo)
+        if rkm_repo.config.key_id is nothing or rkm_repo.config.key_id is "" then
+            give back yes
+        end
+        give back key_id_for(rkm_repo.master_key) is rkm_repo.config.key_id
+    end
+
+    // Re-read and authenticate the config from the store instead of trusting
+    // the in-memory record.  This catches a config tampered after open.
+    to check_config(cc_repo)
+        set cc_read to store_get(cc_repo.store, CONFIG_KEY)
+        if cc_read.ok is no or cc_read.found is no then
+            give back {ok: no, code: "config_missing", errors: ["Repository config is missing or unreadable."]}
+        end
+        set cc_parsed to nothing
+        try
+            set cc_parsed to json.parse(cc_read.text)
+        catch cc_parse_error
+            give back {ok: no, code: "config_corrupt", errors: ["Repository config is not valid JSON."]}
+        end
+        if not is_record(cc_parsed) then
+            give back {ok: no, code: "config_corrupt", errors: ["Repository config is malformed."]}
+        end
+        set cc_errors to []
+        if is_text(cc_repo.master_key) and length(cc_repo.master_key) >= 2 then
+            if cc_parsed.mac is not config_mac(cc_parsed, cc_repo.master_key) then
+                append("cc_errors", "Repository config authentication code does not match its contents.")
+            end
+            if cc_parsed.key_id is not nothing and cc_parsed.key_id is not "" then
+                if key_id_for(cc_repo.master_key) is not cc_parsed.key_id then
+                    append("cc_errors", "Repository config key id does not match the master key (key mismatch).")
+                end
+            end
+        end
+        if length(cc_errors) > 0 then
+            give back {ok: no, code: "config_tampered", errors: cc_errors}
+        end
+        give back {ok: yes, code: "", errors: []}
+    end
+
+    // Report objects that exist in the store but are not described by the
+    // committed index or snapshot list.  These are safe to delete with prune,
+    // but their presence signals an interrupted write.
+    to check_orphans(co_repo, co_index_ok, co_snapshots_ok)
+        set co_errors to []
+        if co_index_ok is no then
+            give back {errors: co_errors}
+        end
+        set co_index_ids to []
+        for each co_chunk in index_payload(co_repo.index).chunks
+            append("co_index_ids", co_chunk.id)
+        end
+        set co_index_pack_ids to []
+        for each co_pack in index_packs(co_repo.index)
+            append("co_index_pack_ids", co_pack.id)
+        end
+        set co_chunk_list to store_list(co_repo.store, "chunk-")
+        if co_chunk_list.ok is yes then
+            for each co_key in co_chunk_list.keys
+                set co_id to text.slice(co_key, 6, length(co_key) - 6)
+                if is_valid_id(co_id) is yes and list_contains(co_index_ids, co_id) is no then
+                    append("co_errors", "Orphan chunk object " + co_id + " is not referenced by the index; run prune to remove it.")
+                end
+            end
+        end
+        set co_pack_list to store_list(co_repo.store, "pack-")
+        if co_pack_list.ok is yes then
+            for each co_key in co_pack_list.keys
+                set co_id to text.slice(co_key, 5, length(co_key) - 5)
+                if is_valid_id(co_id) is yes and list_contains(co_index_pack_ids, co_id) is no then
+                    append("co_errors", "Orphan pack object " + co_id + " is not referenced by the index; run prune to remove it.")
+                end
+            end
+        end
+        if co_snapshots_ok is yes then
+            set co_snapshot_list to store_list(co_repo.store, "snapshot-")
+            if co_snapshot_list.ok is yes then
+                for each co_key in co_snapshot_list.keys
+                    set co_id to text.slice(co_key, 9, length(co_key) - 9)
+                    if is_valid_id(co_id) is yes and list_contains(co_repo.snapshots.ids, co_id) is no then
+                        append("co_errors", "Orphan snapshot object " + co_id + " is not referenced by the snapshot list; run prune to remove it.")
+                    end
+                end
+            end
+        end
+        give back {errors: co_errors}
+    end
+
+    to check_lock_errors(cl_repo)
+        set cl_errors to []
+        set cl_info to lock_inspect(cl_repo.store, {})
+        if cl_info.locked is yes then
+            if cl_info.malformed is yes then
+                append("cl_errors", "Repository lock file is malformed; another writer may be active.")
+            else
+                set cl_pid to 0
+                if cl_info.lock.pid is not nothing then
+                    set cl_pid to floor(number_value(cl_info.lock.pid, 0))
+                end
+                set cl_owner to ""
+                if cl_info.lock.owner is not nothing then
+                    set cl_owner to to_text(cl_info.lock.owner)
+                end
+                if cl_info.stale is no and lock_is_mine(cl_info.lock, current_owner()) is no then
+                    append("cl_errors", "Repository is locked by " + cl_owner + " (pid " + to_text(cl_pid) + ").")
+                end
+            end
+        end
+        give back {errors: cl_errors, info: cl_info}
+    end
+
+    to check_repo(ck_repo)
+        set ck_errors to []
+        set ck_code to ""
+        set ck_chunks to 0
+        set ck_snapshots to 0
+        set ck_packs to 0
+        set ck_pack_chunks to 0
+        set ck_auth_failures to 0
+        set ck_partial_uploads to []
+        set ck_lock to check_lock_errors(ck_repo)
+        for each ck_lock_error in ck_lock.errors
+            append("ck_errors", ck_lock_error)
+        end
+        set ck_config to check_config(ck_repo)
+        for each ck_config_error in ck_config.errors
+            append("ck_errors", ck_config_error)
+        end
+        if ck_code is "" and ck_config.code is not "" then
+            set ck_code to ck_config.code
+        end
+        set ck_disk_index to load_index(ck_repo)
+        if ck_disk_index.ok is no then
+            append("ck_errors", ck_disk_index.message)
+            if ck_code is "" then
+                set ck_code to ck_disk_index.code
+            end
+        else
+            set ck_repo.index to ck_disk_index.index
+        end
+        set ck_disk_snapshots to load_snapshots(ck_repo)
+        if ck_disk_snapshots.ok is no then
+            append("ck_errors", ck_disk_snapshots.message)
+            if ck_code is "" then
+                set ck_code to ck_disk_snapshots.code
+            end
+        else
+            set ck_repo.snapshots to ck_disk_snapshots.snapshots
+        end
+        set ck_key_ok to repo_key_matches(ck_repo)
+        if ck_key_ok is no then
+            append("ck_errors", "Repository master key does not match config key id (key mismatch).")
+        end
+        if ck_repo.index.checksum is not nothing and ck_repo.index.checksum is not "" then
+            if ck_repo.index.checksum is not index_digest(ck_repo.index) then
+                append("ck_errors", "Repository index checksum does not match its contents.")
+            end
+        end
+        for each ck_chunk in index_payload(ck_repo.index).chunks
+            set ck_read to store_get(ck_repo.store, chunk_key(ck_chunk.id))
+            if ck_read.ok is no or ck_read.found is no then
+                append("ck_errors", "Missing chunk " + ck_chunk.id + ".")
+            else
+                set ck_opened to open_bytes(ck_repo.master_key, ck_read.text)
+                if ck_opened.ok is no then
+                    set ck_auth_failures to ck_auth_failures + 1
+                    append("ck_errors", "Cannot decrypt chunk " + ck_chunk.id + " (key mismatch or tampered chunk).")
+                else if hash.sha256(ck_opened.value) is not ck_chunk.id then
+                    append("ck_errors", "Chunk content does not match id " + ck_chunk.id + " (tampered chunk).")
+                else if length(ck_opened.value) is not ck_chunk.size then
+                    append("ck_errors", "Chunk size does not match index for " + ck_chunk.id + ".")
+                else
+                    set ck_chunks to ck_chunks + 1
+                end
+            end
+        end
+        for each ck_pack in index_packs(ck_repo.index)
+            set ck_pack_result to verify_pack(ck_repo, ck_pack)
+            if ck_pack_result.ok is no then
+                for each ck_pack_error in ck_pack_result.errors
+                    append("ck_errors", ck_pack_error)
+                end
+                if ck_code is "" and ck_pack_result.code is not "" then
+                    set ck_code to ck_pack_result.code
+                end
+            else
+                set ck_packs to ck_packs + 1
+                set ck_pack_chunks to ck_pack_chunks + ck_pack_result.chunks
+            end
+        end
+        for each ck_id in ck_repo.snapshots.ids
+            set ck_loaded to load_snapshot(ck_repo, ck_id)
+            if ck_loaded.ok is no then
+                append("ck_errors", ck_loaded.message)
+            else
+                set ck_snapshots to ck_snapshots + 1
+                for each ck_file in ck_loaded.snapshot.files
+                    for each ck_ref in ck_file.chunks
+                        if index_find(ck_repo.index, ck_ref.id).found is no then
+                            append("ck_errors", "Snapshot " + ck_id + " references missing index entry " + ck_ref.id + ".")
+                        end
+                        if store_has(ck_repo.store, chunk_key(ck_ref.id)) is no then
+                            append("ck_errors", "Snapshot " + ck_id + " references missing chunk object " + ck_ref.id + ".")
+                        end
+                    end
+                end
+            end
+        end
+        set ck_uploads to store_list(ck_repo.store, UPLOAD_META_PREFIX)
+        if ck_uploads.ok is yes then
+            for each ck_upload_key in ck_uploads.keys
+                set ck_upload_id to text.slice(ck_upload_key, length(UPLOAD_META_PREFIX), length(ck_upload_key) - length(UPLOAD_META_PREFIX))
+                set ck_upload_status to upload_status(ck_repo.store, ck_upload_id)
+                if ck_upload_status.ok is yes and length(ck_upload_status.missing) > 0 then
+                    append("ck_partial_uploads", ck_upload_id)
+                    append("ck_errors", "Incomplete upload " + ck_upload_id + " (" + to_text(length(ck_upload_status.missing)) + " part(s) missing); rerun backup to resume it.")
+                    if ck_code is "" then
+                        set ck_code to "partial_upload"
+                    end
+                end
+            end
+        end
+        set ck_all_keys to store_list(ck_repo.store, "")
+        if ck_all_keys.ok is yes then
+            for each ck_pending_key in ck_all_keys.keys
+                if contains(ck_pending_key, ".pending") then
+                    append("ck_errors", "Uncommitted write " + ck_pending_key + " remains in the repository; rerun the interrupted operation or remove it after verifying no writer is active.")
+                    if ck_code is "" then
+                        set ck_code to "partial_write"
+                    end
+                end
+            end
+        end
+        // Unreferenced objects are safe garbage left by an interrupted
+        // commit, not corruption.  Surface them for prune without failing
+        // check, since a crash can leave a fully-written pack before its
+        // index commit.
+        set ck_orphans to check_orphans(ck_repo, ck_disk_index.ok, ck_disk_snapshots.ok)
+        set ck_orphan_notes to ck_orphans.errors
+        if length(ck_errors) = 0 and ck_key_ok is no then
+            append("ck_errors", "Repository key verification failed.")
+        end
+        if length(ck_errors) > 0 then
+            if ck_code is "" then
+                set ck_code to "integrity_error"
+            end
+            if ck_key_ok is no then
+                set ck_code to "key_mismatch"
+            end
+        end
+        give back {ok: length(ck_errors) is 0, code: ck_code, chunks: ck_chunks, snapshots: ck_snapshots, packs: ck_packs, pack_chunks: ck_pack_chunks, key_ok: ck_key_ok, auth_failures: ck_auth_failures, partial_uploads: ck_partial_uploads, orphans: ck_orphan_notes, lock: ck_lock.info.lock, locked: ck_lock.info.locked, lock_stale: ck_lock.info.stale, errors: ck_errors, message: ""}
+    end
+
+    to referenced_chunks(rc_repo)
+        set rc_refs to []
+        set rc_error to ""
+        for each rc_id in rc_repo.snapshots.ids
+            set rc_loaded to load_snapshot(rc_repo, rc_id)
+            if rc_loaded.ok is no then
+                set rc_error to rc_loaded.message
+            else
+                for each rc_file in rc_loaded.snapshot.files
+                    for each rc_chunk in rc_file.chunks
+                        set rc_refs to list_add_unique(rc_refs, rc_chunk.id)
+                    end
+                end
+            end
+        end
+        give back {ok: rc_error is "", refs: rc_refs, message: rc_error}
+    end
+
+    to pack_has_reference(phr_pack, phr_refs)
+        if not is_record(phr_pack) or not is_list(phr_pack.chunks) then
+            give back no
+        end
+        for each phr_id in phr_pack.chunks
+            if list_contains(phr_refs, phr_id) then
+                give back yes
+            end
+        end
+        give back no
+    end
+
+    to prune_impl(pr_repo, pr_options)
+        if repo_key_matches(pr_repo) is no then
+            give back {ok: no, code: "key_mismatch", repo: pr_repo, removed: 0, kept: 0, removed_packs: 0, kept_packs: 0, message: "Repository master key does not match config key id (key mismatch)."}
+        end
+        set pr_disk_index to load_index(pr_repo)
+        if pr_disk_index.ok is no then
+            give back {ok: no, code: pr_disk_index.code, repo: pr_repo, removed: 0, kept: 0, removed_packs: 0, kept_packs: 0, message: pr_disk_index.message}
+        end
+        set pr_repo.index to pr_disk_index.index
+        set pr_disk_snapshots to load_snapshots(pr_repo)
+        if pr_disk_snapshots.ok is no then
+            give back {ok: no, code: pr_disk_snapshots.code, repo: pr_repo, removed: 0, kept: 0, removed_packs: 0, kept_packs: 0, message: pr_disk_snapshots.message}
+        end
+        set pr_repo.snapshots to pr_disk_snapshots.snapshots
+        set pr_refs to referenced_chunks(pr_repo)
+        if pr_refs.ok is no then
+            give back {ok: no, code: "snapshot_corrupt", repo: pr_repo, removed: 0, kept: 0, removed_packs: 0, kept_packs: 0, message: pr_refs.message}
+        end
+        // Refuse to prune when a snapshot references a chunk the index does
+        // not describe, otherwise the garbage pass below could delete live data.
+        set pr_missing_index to []
+        for each pr_ref in pr_refs.refs
+            if index_find(pr_repo.index, pr_ref).found is no then
+                append("pr_missing_index", pr_ref)
+            end
+        end
+        if length(pr_missing_index) > 0 then
+            give back {ok: no, code: "index_inconsistent", repo: pr_repo, removed: 0, kept: 0, removed_packs: 0, kept_packs: 0, message: "Snapshot references " + to_text(length(pr_missing_index)) + " chunk(s) missing from the index; refusing to prune."}
+        end
+        // Verify every referenced chunk object exists before touching anything.
+        set pr_missing_objects to []
+        for each pr_ref in pr_refs.refs
+            if store_has(pr_repo.store, chunk_key(pr_ref)) is no then
+                append("pr_missing_objects", pr_ref)
+            end
+        end
+        if length(pr_missing_objects) > 0 then
+            give back {ok: no, code: "chunk_missing", repo: pr_repo, removed: 0, kept: 0, removed_packs: 0, kept_packs: 0, message: "Repository is missing " + to_text(length(pr_missing_objects)) + " referenced chunk object(s); run check before pruning."}
+        end
+        set pr_kept_packs to []
+        set pr_pre_errors to []
+        set pr_error_code to "tampered_pack"
+        for each pr_pack in index_packs(pr_repo.index)
+            if pack_has_reference(pr_pack, pr_refs.refs) then
+                set pr_verified to verify_pack(pr_repo, pr_pack)
+                if pr_verified.ok is no then
+                    for each pr_pack_error in pr_verified.errors
+                        append("pr_pre_errors", pr_pack_error)
+                    end
+                    if pr_verified.code is not "" then
+                        set pr_error_code to pr_verified.code
+                    end
+                else
+                    append("pr_kept_packs", pr_pack)
+                end
+            end
+        end
+        if length(pr_pre_errors) > 0 then
+            give back {ok: no, code: pr_error_code, repo: pr_repo, removed: 0, kept: 0, removed_packs: 0, kept_packs: 0, errors: pr_pre_errors, message: join(pr_pre_errors, " ")}
+        end
+        set pr_kept to []
+        for each pr_chunk in index_payload(pr_repo.index).chunks
+            if list_contains(pr_refs.refs, pr_chunk.id) then
+                append("pr_kept", pr_chunk)
+            end
+        end
+        // Commit the smaller, consistent index BEFORE deleting any object.  A
+        // crash here leaves only unreferenced garbage, never a dangling index.
+        set pr_repo.index to {version: FORMAT_VERSION, generation: index_generation(pr_repo.index), chunks: pr_kept, packs: pr_kept_packs, checksum: ""}
+        set pr_saved to save_index(pr_repo)
+        if pr_saved.ok is no then
+            give back {ok: no, code: pr_saved.code, repo: pr_repo, removed: 0, kept: length(pr_kept), removed_packs: 0, kept_packs: length(pr_kept_packs), message: pr_saved.message}
+        end
+        if option_get(pr_options, "defer_delete", no) is yes then
+            give back {ok: yes, code: "", repo: pr_repo, removed: 0, kept: length(pr_kept), removed_packs: 0, kept_packs: length(pr_kept_packs), deferred: yes, message: ""}
+        end
+        set pr_kept_ids to []
+        for each pr_chunk in pr_kept
+            append("pr_kept_ids", pr_chunk.id)
+        end
+        set pr_kept_pack_ids to []
+        for each pr_pack in pr_kept_packs
+            append("pr_kept_pack_ids", pr_pack.id)
+        end
+        set pr_removed to 0
+        set pr_removed_packs to 0
+        set pr_removed_snapshots to 0
+        set pr_errors to []
+        set pr_listed_chunks to store_list(pr_repo.store, "chunk-")
+        if pr_listed_chunks.ok is yes then
+            for each pr_key in pr_listed_chunks.keys
+                set pr_id to text.slice(pr_key, 6, length(pr_key) - 6)
+                if is_valid_id(pr_id) is yes and list_contains(pr_kept_ids, pr_id) is no then
+                    set pr_deleted to store_delete(pr_repo.store, pr_key)
+                    if pr_deleted.ok is no then
+                        append("pr_errors", pr_deleted.message)
+                    else if pr_deleted.removed is yes then
+                        set pr_removed to pr_removed + 1
+                    end
+                end
+            end
+        end
+        set pr_listed_packs to store_list(pr_repo.store, "pack-")
+        if pr_listed_packs.ok is yes then
+            for each pr_key in pr_listed_packs.keys
+                set pr_id to text.slice(pr_key, 5, length(pr_key) - 5)
+                if is_valid_id(pr_id) is yes and list_contains(pr_kept_pack_ids, pr_id) is no then
+                    set pr_deleted to store_delete(pr_repo.store, pr_key)
+                    if pr_deleted.ok is no then
+                        append("pr_errors", pr_deleted.message)
+                    else if pr_deleted.removed is yes then
+                        set pr_removed_packs to pr_removed_packs + 1
+                    end
+                end
+            end
+        end
+        set pr_listed_snapshots to store_list(pr_repo.store, "snapshot-")
+        if pr_listed_snapshots.ok is yes then
+            for each pr_key in pr_listed_snapshots.keys
+                set pr_id to text.slice(pr_key, 9, length(pr_key) - 9)
+                if is_valid_id(pr_id) is yes and list_contains(pr_repo.snapshots.ids, pr_id) is no then
+                    set pr_deleted to store_delete(pr_repo.store, pr_key)
+                    if pr_deleted.ok is no then
+                        append("pr_errors", pr_deleted.message)
+                    else if pr_deleted.removed is yes then
+                        set pr_removed_snapshots to pr_removed_snapshots + 1
+                    end
+                end
+            end
+        end
+        if length(pr_errors) > 0 then
+            give back {ok: no, code: "prune_partial", repo: pr_repo, removed: pr_removed, kept: length(pr_kept), removed_packs: pr_removed_packs, kept_packs: length(pr_kept_packs), removed_snapshots: pr_removed_snapshots, errors: pr_errors, message: "Index committed, but some garbage objects could not be deleted: " + join(pr_errors, " ")}
+        end
+        give back {ok: yes, code: "", repo: pr_repo, removed: pr_removed, kept: length(pr_kept), removed_packs: pr_removed_packs, kept_packs: length(pr_kept_packs), removed_snapshots: pr_removed_snapshots, message: ""}
+    end
+
+    to prune_repo_with(pr_repo, pr_options)
+        set pr_entry to lock_enter(pr_repo.store, {owner: option_get(pr_options, "owner", current_owner()), stale_seconds: option_get(pr_options, "stale_seconds", DEFAULT_LOCK_STALE_SECONDS), force: option_get(pr_options, "force", no)})
+        if pr_entry.ok is no then
+            give back {ok: no, code: pr_entry.code, repo: pr_repo, removed: 0, kept: 0, removed_packs: 0, kept_packs: 0, lock: pr_entry.lock, message: pr_entry.message}
+        end
+        set pr_result to prune_impl(pr_repo, pr_options)
+        lock_leave(pr_repo.store, pr_entry)
+        give back pr_result
+    end
+
+    to prune_repo(pr_repo)
+        give back prune_repo_with(pr_repo, {})
+    end
+
+    to forget_impl(fs_repo, fs_id, fs_options)
+        set fs_disk to load_snapshots(fs_repo)
+        if fs_disk.ok is no then
+            give back {ok: no, code: fs_disk.code, repo: fs_repo, message: fs_disk.message}
+        end
+        set fs_repo.snapshots to fs_disk.snapshots
+        if list_contains(fs_repo.snapshots.ids, fs_id) is no then
+            give back {ok: no, code: "snapshot_missing", repo: fs_repo, message: "Snapshot not found: " + to_text(fs_id)}
+        end
+        set fs_ids to []
+        for each fs_existing in fs_repo.snapshots.ids
+            if fs_existing is not fs_id then
+                append("fs_ids", fs_existing)
+            end
+        end
+        // Commit the new snapshot list first so a crash can only leave an
+        // orphan snapshot object, never a list that points at a missing one.
+        set fs_repo.snapshots to snapshots_normalized(fs_ids)
+        set fs_saved to save_snapshots(fs_repo)
+        if fs_saved.ok is no then
+            give back {ok: no, code: fs_saved.code, repo: fs_repo, message: fs_saved.message}
+        end
+        if option_get(fs_options, "keep_file", no) is yes or option_get(fs_options, "defer_delete", no) is yes then
+            give back {ok: yes, code: "", repo: fs_repo, message: ""}
+        end
+        set fs_deleted to store_delete(fs_repo.store, snapshot_key(fs_id))
+        if fs_deleted.ok is no then
+            give back {ok: no, code: "snapshot_delete_failed", repo: fs_repo, message: "Snapshot list was updated but the snapshot object could not be deleted; run prune to finish cleanup. " + fs_deleted.message}
+        end
+        give back {ok: yes, code: "", repo: fs_repo, message: ""}
+    end
+
+    to forget_snapshot(fs_repo, fs_id, fs_options)
+        set fs_entry to lock_enter(fs_repo.store, {owner: option_get(fs_options, "owner", current_owner()), stale_seconds: option_get(fs_options, "stale_seconds", DEFAULT_LOCK_STALE_SECONDS), force: option_get(fs_options, "force", no)})
+        if fs_entry.ok is no then
+            give back {ok: no, code: fs_entry.code, repo: fs_repo, lock: fs_entry.lock, message: fs_entry.message}
+        end
+        set fs_result to forget_impl(fs_repo, fs_id, fs_options)
+        lock_leave(fs_repo.store, fs_entry)
+        give back fs_result
+    end
+
+    to stats_repo(st_repo)
+        set st_snapshots to 0
+        set st_files to 0
+        set st_bytes to 0
+        set st_errors to []
+        for each st_id in st_repo.snapshots.ids
+            set st_loaded to load_snapshot(st_repo, st_id)
+            if st_loaded.ok is no then
+                append("st_errors", st_loaded.message)
+            else
+                set st_snapshots to st_snapshots + 1
+                set st_files to st_files + st_loaded.snapshot.summary.files
+                set st_bytes to st_bytes + st_loaded.snapshot.summary.bytes
+            end
+        end
+        set st_chunk_bytes to 0
+        for each st_chunk in st_repo.index.chunks
+            set st_chunk_bytes to st_chunk_bytes + st_chunk.size
+        end
+        give back {ok: length(st_errors) is 0, snapshots: st_snapshots, files: st_files, bytes: st_bytes, chunks: length(st_repo.index.chunks), chunk_bytes: st_chunk_bytes, errors: st_errors, repo_id: st_repo.config.repo_id, message: ""}
+    end
+
+    to diff_snapshots(df_repo, df_first_id, df_second_id)
+        set df_first to load_snapshot(df_repo, df_first_id)
+        if df_first.ok is no then
+            give back {ok: no, added: [], removed: [], changed: [], message: df_first.message}
+        end
+        set df_second to load_snapshot(df_repo, df_second_id)
+        if df_second.ok is no then
+            give back {ok: no, added: [], removed: [], changed: [], message: df_second.message}
+        end
+        set df_added to []
+        set df_removed to []
+        set df_changed to []
+        for each df_file in df_second.snapshot.files
+            set df_old to find_file(df_first.snapshot.files, df_file.path)
+            if df_old.found is no then
+                append("df_added", df_file.path)
+            else if file_digest(df_old.file) is not file_digest(df_file) then
+                append("df_changed", df_file.path)
+            end
+        end
+        for each df_file in df_first.snapshot.files
+            if find_file(df_second.snapshot.files, df_file.path).found is no then
+                append("df_removed", df_file.path)
+            end
+        end
+        give back {ok: yes, added: sort(df_added), removed: sort(df_removed), changed: sort(df_changed), message: ""}
+    end
+
+    to find_files(ff_repo, ff_pattern)
+        set ffr_results to []
+        set ffr_lower to lowercase(ff_pattern)
+        set ffr_errors to []
+        for each ffr_id in ff_repo.snapshots.ids
+            set ffr_loaded to load_snapshot(ff_repo, ffr_id)
+            if ffr_loaded.ok is no then
+                append("ffr_errors", ffr_loaded.message)
+            else
+                for each ffr_file in ffr_loaded.snapshot.files
+                    if contains(lowercase(ffr_file.path), ffr_lower) then
+                        append("ffr_results", {snapshot: ffr_id, path: ffr_file.path, size: ffr_file.size})
+                    end
+                end
+            end
+        end
+        set ffr_sorted to sort(ffr_results, "path")
+        give back {ok: length(ffr_errors) is 0, files: ffr_sorted, errors: ffr_errors, message: ""}
+    end
+
+    to cat_chunk(cc_repo, cc_id)
+        if is_valid_id(cc_id) is no then
+            give back {ok: no, value: nothing, message: "Chunk id is malformed."}
+        end
+        set cc_read to store_get(cc_repo.store, chunk_key(cc_id))
+        if cc_read.ok is no or cc_read.found is no then
+            give back {ok: no, value: nothing, message: "Chunk not found: " + cc_id}
+        end
+        set cc_opened to open_bytes(cc_repo.master_key, cc_read.text)
+        if cc_opened.ok is no then
+            give back {ok: no, value: nothing, message: cc_opened.error}
+        end
+        give back {ok: yes, value: bytes.text(cc_opened.value), message: ""}
+    end
+
+    to cat_snapshot(cs_repo, cs_id)
+        set cs_loaded to load_snapshot(cs_repo, cs_id)
+        if cs_loaded.ok is no then
+            give back {ok: no, value: nothing, message: cs_loaded.message}
+        end
+        give back {ok: yes, value: json.stringify(cs_loaded.snapshot), message: ""}
+    end
+
+    // ---- CLI --------------------------------------------------------------
+
+    to usage()
+        set us_lines to ["app-restic - encrypted, deduplicated backups with local and remote repositories", "", "Usage:", "  rb run src/app-restic.rb --repo URI --password PW <command> [options]", "  rb run src/app-restic.rb --help", "", "Global options:", "  --repo URI, -r URI       local:DIR or remote:http://host/repo", "  --password PW, -p PW     repository password", "  --password-file FILE     read the password from FILE", "", "Commands:", "  init                     create a repository", "  backup PATH...           snapshot files and directories", "  snapshots                list snapshots", "  ls SNAPSHOT              list files in a snapshot", "  restore SNAPSHOT --target DIR [--flat]", "  check                    verify chunk and snapshot integrity", "  forget SNAPSHOT [--prune] [--keep-file]", "  prune                    delete unreferenced chunks", "  stats                    show repository statistics", "  find PATTERN             find files across snapshots", "  diff SNAP1 SNAP2         compare two snapshots", "  cat chunk ID | cat snapshot ID", "  help                     show this help", "", "Backup options:", "  --tag TAG                attach a tag (repeatable)", "  --host NAME              host label (default: localhost)", "  --time SECONDS           snapshot time", "  --parent ID              parent snapshot id", "  --exclude TEXT           skip paths containing TEXT (repeatable)", "  --dry-run                compute without writing", "  --pack-size BYTES        flush a pack after this many chunk bytes", "  --part-size BYTES        resumable upload part size (0 disables parts)", "", "Locking:", "  backup, prune, and forget take an advisory repository lock.", "  A lock records owner, pid, host, time, and token; stale locks are", "  reclaimable and live foreign locks fail with actionable errors.", "", "Local repositories may be an existing directory or a file prefix.", "Redblue has no mkdir or binary file reader, so nested restore targets and", "files that are not valid UTF-8 must already exist or are refused."]
+        give back join(us_lines, "\n")
+    end
+
+    to command_error(ce_message)
+        give back {ok: no, output: "", message: ce_message}
+    end
+
+    to command_success(cs_output)
+        give back {ok: yes, output: cs_output, message: ""}
+    end
+
+    to parse_number_option(pno_raw, pno_label)
+        if not is_text(pno_raw) then
+            give back {ok: no, value: 0, message: pno_label + " must be a number."}
+        end
+        set pno_value to nothing
+        try
+            set pno_value to to_number(pno_raw)
+        catch pno_error
+            give back {ok: no, value: 0, message: pno_label + " must be a number."}
+        end
+        if is_number(pno_value) is no then
+            give back {ok: no, value: 0, message: pno_label + " must be a number."}
+        end
+        give back {ok: yes, value: pno_value, message: ""}
+    end
+
+    to parse_init_options(pi_arguments)
+        set pi_options to {}
+        set pi_i to 0
+        while pi_i < length(pi_arguments)
+            set pi_token to pi_arguments[pi_i]
+            if pi_token is "--iterations" and pi_i + 1 < length(pi_arguments) then
+                set pi_number to parse_number_option(pi_arguments[pi_i + 1], "--iterations")
+                if pi_number.ok is no then
+                    give back {ok: no, options: {}, message: pi_number.message}
+                end
+                if floor(pi_number.value) < MIN_HASH_ITERATIONS or floor(pi_number.value) > MAX_ITERATIONS then
+                    give back {ok: no, options: {}, message: "--iterations is outside the supported range (" + to_text(MIN_HASH_ITERATIONS) + "-" + to_text(MAX_ITERATIONS) + ")."}
+                end
+                set pi_options.iterations to floor(pi_number.value)
+                set pi_i to pi_i + 2
+            else if pi_token is "--salt" and pi_i + 1 < length(pi_arguments) then
+                if is_hex_string(pi_arguments[pi_i + 1]) is no then
+                    give back {ok: no, options: {}, message: "--salt must be an even-length hexadecimal string."}
+                end
+                set pi_options.salt to pi_arguments[pi_i + 1]
+                set pi_i to pi_i + 2
+            else if pi_token is "--master-key" and pi_i + 1 < length(pi_arguments) then
+                if is_hex_string(pi_arguments[pi_i + 1]) is no then
+                    give back {ok: no, options: {}, message: "--master-key must be an even-length hexadecimal string."}
+                end
+                set pi_options.master_key to pi_arguments[pi_i + 1]
+                set pi_i to pi_i + 2
+            else if pi_token is "--created" and pi_i + 1 < length(pi_arguments) then
+                set pi_number to parse_number_option(pi_arguments[pi_i + 1], "--created")
+                if pi_number.ok is no then
+                    give back {ok: no, options: {}, message: pi_number.message}
+                end
+                set pi_options.created to pi_number.value
+                set pi_i to pi_i + 2
+            else
+                give back {ok: no, options: {}, message: "Unknown init option: " + pi_token}
+            end
+        end
+        give back {ok: yes, options: pi_options, message: ""}
+    end
+
+    to parse_backup_options(pb_arguments)
+        set pb_options to {tags: [], excludes: [], host: DEFAULT_HOST, time: nothing, parent: nothing, dry_run: no}
+        set pb_sources to []
+        set pb_i to 0
+        while pb_i < length(pb_arguments)
+            set pb_token to pb_arguments[pb_i]
+            if pb_token is "--tag" or pb_token is "-t" then
+                if pb_i + 1 >= length(pb_arguments) then
+                    give back {ok: no, sources: [], options: pb_options, message: pb_token + " needs a tag."}
+                end
+                set pb_options.tags to push(pb_options.tags, pb_arguments[pb_i + 1])
+                set pb_i to pb_i + 2
+            else if pb_token is "--host" then
+                if pb_i + 1 >= length(pb_arguments) then
+                    give back {ok: no, sources: [], options: pb_options, message: "--host needs a value."}
+                end
+                set pb_options.host to pb_arguments[pb_i + 1]
+                set pb_i to pb_i + 2
+            else if pb_token is "--time" then
+                if pb_i + 1 >= length(pb_arguments) then
+                    give back {ok: no, sources: [], options: pb_options, message: "--time needs a number."}
+                end
+                set pb_number to parse_number_option(pb_arguments[pb_i + 1], "--time")
+                if pb_number.ok is no then
+                    give back {ok: no, sources: [], options: pb_options, message: pb_number.message}
+                end
+                set pb_options.time to pb_number.value
+                set pb_i to pb_i + 2
+            else if pb_token is "--parent" then
+                if pb_i + 1 >= length(pb_arguments) then
+                    give back {ok: no, sources: [], options: pb_options, message: "--parent needs an id."}
+                end
+                set pb_options.parent to pb_arguments[pb_i + 1]
+                set pb_i to pb_i + 2
+            else if pb_token is "--exclude" then
+                if pb_i + 1 >= length(pb_arguments) then
+                    give back {ok: no, sources: [], options: pb_options, message: "--exclude needs a value."}
+                end
+                set pb_options.excludes to push(pb_options.excludes, pb_arguments[pb_i + 1])
+                set pb_i to pb_i + 2
+            else if pb_token is "--dry-run" then
+                set pb_options.dry_run to yes
+                set pb_i to pb_i + 1
+            else if pb_token is "--pack-size" then
+                if pb_i + 1 >= length(pb_arguments) then
+                    give back {ok: no, sources: [], options: pb_options, message: "--pack-size needs a number."}
+                end
+                set pb_number to parse_number_option(pb_arguments[pb_i + 1], "--pack-size")
+                if pb_number.ok is no then
+                    give back {ok: no, sources: [], options: pb_options, message: pb_number.message}
+                end
+                set pb_options.pack_size to pb_number.value
+                set pb_i to pb_i + 2
+            else if pb_token is "--part-size" then
+                if pb_i + 1 >= length(pb_arguments) then
+                    give back {ok: no, sources: [], options: pb_options, message: "--part-size needs a number."}
+                end
+                set pb_number to parse_number_option(pb_arguments[pb_i + 1], "--part-size")
+                if pb_number.ok is no then
+                    give back {ok: no, sources: [], options: pb_options, message: pb_number.message}
+                end
+                set pb_options.part_size to pb_number.value
+                set pb_i to pb_i + 2
+            else if pb_token is "--" then
+                set pb_sources to chain(pb_sources, skip(pb_arguments, pb_i + 1))
+                set pb_i to length(pb_arguments)
+            else if starts_with(pb_token, "-") then
+                give back {ok: no, sources: [], options: pb_options, message: "Unknown backup option: " + pb_token}
+            else
+                append("pb_sources", pb_token)
+                set pb_i to pb_i + 1
+            end
+        end
+        if length(pb_sources) is 0 then
+            give back {ok: no, sources: [], options: pb_options, message: "backup needs at least one path."}
+        end
+        give back {ok: yes, sources: pb_sources, options: pb_options, message: ""}
+    end
+
+    to parse_restore_options(pr_arguments)
+        if length(pr_arguments) < 1 then
+            give back {ok: no, id: "", target: "", options: {}, message: "restore needs a snapshot id."}
+        end
+        set pr_options to {flat: no}
+        set pr_target to ""
+        set pr_i to 1
+        while pr_i < length(pr_arguments)
+            set pr_token to pr_arguments[pr_i]
+            if pr_token is "--target" or pr_token is "-d" then
+                if pr_i + 1 >= length(pr_arguments) then
+                    give back {ok: no, id: pr_arguments[0], target: "", options: pr_options, message: "--target needs a directory."}
+                end
+                set pr_target to pr_arguments[pr_i + 1]
+                set pr_i to pr_i + 2
+            else if pr_token is "--flat" then
+                set pr_options.flat to yes
+                set pr_i to pr_i + 1
+            else
+                give back {ok: no, id: pr_arguments[0], target: pr_target, options: pr_options, message: "Unknown restore option: " + pr_token}
+            end
+        end
+        if pr_target is "" then
+            give back {ok: no, id: pr_arguments[0], target: "", options: pr_options, message: "restore needs --target DIR."}
+        end
+        give back {ok: yes, id: pr_arguments[0], target: pr_target, options: pr_options, message: ""}
+    end
+
+    to format_snapshot_line(fs_line)
+        set fsl_tags to ""
+        if length(fs_line.tags) > 0 then
+            set fsl_tags to " [" + join(fs_line.tags, ",") + "]"
+        end
+        give back slice_hex(fs_line.id, 0, 12) + "  " + to_text(fs_line.time) + "  " + fs_line.host + fsl_tags + "  files: " + to_text(fs_line.summary.files) + " bytes: " + to_text(fs_line.summary.bytes)
+    end
+
+    to run_command(rc_arguments)
+        set rc_repo_uri to ""
+        set rc_password to ""
+        set rc_password_file to ""
+        set rc_rest to []
+        set rc_i to 0
+        while rc_i < length(rc_arguments)
+            set rc_token to rc_arguments[rc_i]
+            if rc_token is "--repo" or rc_token is "-r" then
+                if rc_i + 1 >= length(rc_arguments) then
+                    give back command_error(rc_token + " needs a repository URI.")
+                end
+                set rc_repo_uri to rc_arguments[rc_i + 1]
+                set rc_i to rc_i + 2
+            else if rc_token is "--password" or rc_token is "-p" then
+                if rc_i + 1 >= length(rc_arguments) then
+                    give back command_error(rc_token + " needs a password.")
+                end
+                set rc_password to rc_arguments[rc_i + 1]
+                set rc_i to rc_i + 2
+            else if rc_token is "--password-file" then
+                if rc_i + 1 >= length(rc_arguments) then
+                    give back command_error("--password-file needs a path.")
+                end
+                set rc_password_file to rc_arguments[rc_i + 1]
+                set rc_i to rc_i + 2
+            else
+                append("rc_rest", rc_token)
+                set rc_i to rc_i + 1
+            end
+        end
+        if rc_password_file is not "" then
+            if files.exists(rc_password_file) is no then
+                give back command_error("Password file not found: " + rc_password_file)
+            end
+            try
+                set rc_password to trim(files.read(rc_password_file))
+            catch rc_password_error
+                give back command_error("Cannot read password file: " + rc_password_file)
+            end
+        end
+        if length(rc_rest) is 0 then
+            give back command_error("No command. Try 'help'.")
+        end
+        set rc_command to lowercase(rc_rest[0])
+        set rc_args to skip(rc_rest, 1)
+        if rc_command is "help" or rc_command is "--help" or rc_command is "-h" then
+            give back command_success(usage())
+        end
+        if rc_repo_uri is "" then
+            give back command_error("Missing --repo URI.")
+        end
+        set rc_opened_store to store_open(rc_repo_uri)
+        if rc_opened_store.ok is no then
+            give back command_error(rc_opened_store.message)
+        end
+        set rc_store to rc_opened_store.store
+        if rc_command is "init" then
+            set rc_init_parsed to parse_init_options(rc_args)
+            if rc_init_parsed.ok is no then
+                give back command_error(rc_init_parsed.message)
+            end
+            set rc_initialized to init_repo(rc_store, rc_password, rc_init_parsed.options)
+            if rc_initialized.ok is no then
+                give back command_error(rc_initialized.message)
+            end
+            give back command_success("Created restic repository " + rc_initialized.repo.config.repo_id + " at " + rc_repo_uri + ".")
+        end
+        if rc_password is "" then
+            give back command_error("Missing --password or --password-file.")
+        end
+        set rc_opened_repo to open_repo(rc_store, rc_password)
+        if rc_opened_repo.ok is no then
+            give back command_error(rc_opened_repo.message)
+        end
+        set rc_repo to rc_opened_repo.repo
+        if rc_command is "backup" then
+            set rc_parsed to parse_backup_options(rc_args)
+            if rc_parsed.ok is no then
+                give back command_error(rc_parsed.message)
+            end
+            set rc_lock to lock_acquire(rc_store, {owner: current_owner()})
+            if rc_lock.ok is no then
+                give back command_error(rc_lock.message)
+            end
+            set rc_result to backup(rc_repo, rc_parsed.sources, rc_parsed.options)
+            lock_release(rc_store, rc_lock.token)
+            if rc_result.ok is no then
+                give back command_error(rc_result.message)
+            end
+            set rc_summary to rc_result.summary
+            give back command_success("snapshot " + rc_result.snapshot.id + " saved: " + to_text(rc_summary.files) + " files, " + to_text(rc_summary.bytes) + " bytes, " + to_text(rc_summary.new_chunks) + " new chunks, " + to_text(rc_summary.packs) + " new pack(s).")
+        end
+        if rc_command is "snapshots" or rc_command is "snapshot" then
+            set rc_listed to list_snapshots(rc_repo)
+            if rc_listed.ok is no then
+                give back command_error(rc_listed.message)
+            end
+            if length(rc_listed.snapshots) is 0 then
+                give back command_success("No snapshots.")
+            end
+            set rc_lines to []
+            for each rc_snapshot in rc_listed.snapshots
+                append("rc_lines", format_snapshot_line(rc_snapshot))
+            end
+            give back command_success(join(rc_lines, "\n"))
+        end
+        if rc_command is "ls" then
+            if length(rc_args) < 1 then
+                give back command_error("ls needs a snapshot id.")
+            end
+            set rc_loaded to load_snapshot(rc_repo, rc_args[0])
+            if rc_loaded.ok is no then
+                give back command_error(rc_loaded.message)
+            end
+            set rc_lines to []
+            for each rc_file in rc_loaded.snapshot.files
+                append("rc_lines", to_text(rc_file.size) + "\t" + rc_file.path)
+            end
+            if length(rc_lines) is 0 then
+                give back command_success("No files.")
+            end
+            give back command_success(join(rc_lines, "\n"))
+        end
+        if rc_command is "restore" then
+            set rc_parsed to parse_restore_options(rc_args)
+            if rc_parsed.ok is no then
+                give back command_error(rc_parsed.message)
+            end
+            set rc_restored to restore_snapshot(rc_repo, rc_parsed.id, rc_parsed.target, rc_parsed.options)
+            if rc_restored.ok is no then
+                give back command_error(rc_restored.message)
+            end
+            give back command_success("Restored " + to_text(length(rc_restored.restored)) + " file(s) into " + rc_parsed.target + ".")
+        end
+        if rc_command is "check" then
+            set rc_checked to check_repo(rc_repo)
+            if rc_checked.ok is no then
+                give back command_error("Check found " + to_text(length(rc_checked.errors)) + " error(s): " + join(rc_checked.errors, " "))
+            end
+            give back command_success("No errors: " + to_text(rc_checked.chunks) + " chunk(s), " + to_text(rc_checked.snapshots) + " snapshot(s) verified.")
+        end
+        if rc_command is "forget" then
+            if length(rc_args) < 1 then
+                give back command_error("forget needs a snapshot id.")
+            end
+            set rc_forget_options to {keep_file: no}
+            set rc_prune to no
+            set rc_i to 1
+            while rc_i < length(rc_args)
+                if rc_args[rc_i] is "--prune" then
+                    set rc_prune to yes
+                    set rc_i to rc_i + 1
+                else if rc_args[rc_i] is "--keep-file" then
+                    set rc_forget_options.keep_file to yes
+                    set rc_i to rc_i + 1
+                else
+                    give back command_error("Unknown forget option: " + rc_args[rc_i])
+                end
+            end
+            set rc_lock to lock_acquire(rc_store, {owner: current_owner()})
+            if rc_lock.ok is no then
+                give back command_error(rc_lock.message)
+            end
+            set rc_forgotten to forget_snapshot(rc_repo, rc_args[0], rc_forget_options)
+            if rc_forgotten.ok is no then
+                lock_release(rc_store, rc_lock.token)
+                give back command_error(rc_forgotten.message)
+            end
+            if rc_prune is yes then
+                set rc_pruned to prune_repo(rc_forgotten.repo)
+                lock_release(rc_store, rc_lock.token)
+                if rc_pruned.ok is no then
+                    give back command_error(rc_pruned.message)
+                end
+                give back command_success("Forgot " + rc_args[0] + " and removed " + to_text(rc_pruned.removed) + " chunk(s) and " + to_text(rc_pruned.removed_packs) + " pack(s).")
+            end
+            lock_release(rc_store, rc_lock.token)
+            give back command_success("Forgot " + rc_args[0] + ".")
+        end
+        if rc_command is "prune" then
+            set rc_lock to lock_acquire(rc_store, {owner: current_owner()})
+            if rc_lock.ok is no then
+                give back command_error(rc_lock.message)
+            end
+            set rc_pruned to prune_repo(rc_repo)
+            lock_release(rc_store, rc_lock.token)
+            if rc_pruned.ok is no then
+                give back command_error(rc_pruned.message)
+            end
+            give back command_success("Removed " + to_text(rc_pruned.removed) + " unreferenced chunk(s) and " + to_text(rc_pruned.removed_packs) + " pack(s), kept " + to_text(rc_pruned.kept) + " chunk(s).")
+        end
+        if rc_command is "stats" then
+            set rc_stats to stats_repo(rc_repo)
+            if rc_stats.ok is no then
+                give back command_error(join(rc_stats.errors, " "))
+            end
+            set rc_lines to ["repository: " + rc_stats.repo_id, "snapshots: " + to_text(rc_stats.snapshots), "files: " + to_text(rc_stats.files), "bytes: " + to_text(rc_stats.bytes), "chunks: " + to_text(rc_stats.chunks), "chunk bytes: " + to_text(rc_stats.chunk_bytes)]
+            give back command_success(join(rc_lines, "\n"))
+        end
+        if rc_command is "find" then
+            if length(rc_args) < 1 then
+                give back command_error("find needs a pattern.")
+            end
+            set rc_found to find_files(rc_repo, rc_args[0])
+            if rc_found.ok is no then
+                give back command_error(join(rc_found.errors, " "))
+            end
+            if length(rc_found.files) is 0 then
+                give back command_success("No matching files.")
+            end
+            set rc_lines to []
+            for each rc_file in rc_found.files
+                append("rc_lines", slice_hex(rc_file.snapshot, 0, 12) + "  " + rc_file.path)
+            end
+            give back command_success(join(rc_lines, "\n"))
+        end
+        if rc_command is "diff" then
+            if length(rc_args) < 2 then
+                give back command_error("diff needs two snapshot ids.")
+            end
+            set rc_diff to diff_snapshots(rc_repo, rc_args[0], rc_args[1])
+            if rc_diff.ok is no then
+                give back command_error(rc_diff.message)
+            end
+            set rc_lines to []
+            for each rc_path in rc_diff.added
+                append("rc_lines", "+ " + rc_path)
+            end
+            for each rc_path in rc_diff.removed
+                append("rc_lines", "- " + rc_path)
+            end
+            for each rc_path in rc_diff.changed
+                append("rc_lines", "M " + rc_path)
+            end
+            if length(rc_lines) is 0 then
+                give back command_success("No changes.")
+            end
+            give back command_success(join(rc_lines, "\n"))
+        end
+        if rc_command is "cat" then
+            if length(rc_args) < 2 then
+                give back command_error("cat needs 'chunk ID' or 'snapshot ID'.")
+            end
+            if rc_args[0] is "chunk" then
+                set rc_cat to cat_chunk(rc_repo, rc_args[1])
+            else if rc_args[0] is "snapshot" then
+                set rc_cat to cat_snapshot(rc_repo, rc_args[1])
+            else
+                give back command_error("cat needs 'chunk' or 'snapshot'.")
+            end
+            if rc_cat.ok is no then
+                give back command_error(rc_cat.message)
+            end
+            give back command_success(rc_cat.value)
+        end
+        give back command_error("Unknown command '" + rc_command + "'. Try 'help'.")
+    end
+
+    to main(mn_arguments)
+        set mn_result to run_command(mn_arguments)
+        if mn_result.ok is yes then
+            if mn_result.output is not "" then
+                say mn_result.output
+            end
+        else
+            console.error("Error: " + mn_result.message)
+        end
+    end
+
+    export all
+end
+
+AppRestic.main(sys.argv())
