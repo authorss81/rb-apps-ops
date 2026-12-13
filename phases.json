@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 125,
+  "pending": 126,
   "completed": 58,
   "phases": [
     {
@@ -2285,10 +2285,11 @@
         "Session file survives concurrent invocations and recovers from truncation",
         "Invalid URL or header exits nonzero with actionable stderr"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 42,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-13T13:18:25Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-143",
