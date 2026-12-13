@@ -387,7 +387,7 @@ jobs:
               import re, shutil, time
               if not shutil.which("opencode"):
                   subprocess.run(
-                      ["bash", "-c", "curl -fsSL https://opencode.ai/install | bash -s -- --version 1.18.34"],
+                      ["bash", "-c", "curl -fsSL https://opencode.ai/install | bash"],
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
                   )
               oc_bin = shutil.which("opencode") or os.path.expanduser("~/.opencode/bin/opencode")

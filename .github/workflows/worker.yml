@@ -222,10 +222,10 @@ jobs:
         id: job_timer
         run: echo "start_epoch=$(date -u +%s)" >> "$GITHUB_OUTPUT"
 
-      - name: Install System Utilities & OpenCode CLI (>= 1.18.0)
+      - name: Install System Utilities & OpenCode CLI (latest)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq jq ripgrep curl
-          curl -fsSL https://opencode.ai/install | bash -s -- --version 1.18.34
+          curl -fsSL https://opencode.ai/install | bash
           "$HOME/.opencode/bin/opencode" --version
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
 
