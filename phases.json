@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 123,
+  "pending": 124,
   "completed": 58,
   "phases": [
     {
@@ -1986,13 +1986,11 @@
         "`--dry-run` prints resolved commands and side effects are observed to be absent",
         "Child exit code and signal status are propagated as the runner exit status"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 86,
       "attempts": 0,
-      "deferred_attempts": 3,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-13T12:34:24Z"
+      "deferred_attempts": 4,
+      "reopened_count": 0
     },
     {
       "id": "app-fix-126",
