@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 124,
+  "pending": 123,
   "completed": 58,
   "phases": [
     {
@@ -2145,11 +2145,13 @@
         "Unreadable directories are reported via stderr and excluded from totals.",
         "`--depth 1` limits rendering to immediate children."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 56,
       "attempts": 0,
       "deferred_attempts": 3,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2026-12-13T12:46:26Z"
     },
     {
       "id": "app-135",
