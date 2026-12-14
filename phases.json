@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 124,
+  "pending": 125,
   "completed": 58,
   "phases": [
     {
@@ -1999,14 +1999,12 @@
         "ops-core/verify.sh rb-redis exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 0,
-      "deferred_attempts": 56,
+      "deferred_attempts": 57,
       "reopened_count": 0,
-      "note": "re-armed: deferred by the review gate refusing to run (the target repo's opencode.json had no strict reviewer block) and by spent free-tier keys, with attempts=0, so no attempt budget was used",
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-14T17:31:26Z"
+      "note": "re-armed: deferred by the review gate refusing to run (the target repo's opencode.json had no strict reviewer block) and by spent free-tier keys, with attempts=0, so no attempt budget was used"
     },
     {
       "id": "app-fix-127",
