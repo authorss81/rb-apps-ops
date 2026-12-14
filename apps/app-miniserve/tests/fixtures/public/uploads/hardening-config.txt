@@ -1,0 +1,1 @@
+2352e2cdab12ddb308619b28d373fec04979e1cb6fc41a6f6cbd1854429108fe {"format": "app-miniserve-config", "version": 1, "app": "app-miniserve", "saved": 1797154458, "data": {"root": "evil", "uploads": true, "journal": "j.log", "atomic_uploads": true}}
