@@ -2107,11 +2107,12 @@
         "Unknown extensions fall back to plain output without error.",
         "Binary files are detected and refused unless `--text` is passed."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 47,
       "attempts": 0,
       "deferred_attempts": 6,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-100"
     },
     {
       "id": "app-133",
@@ -2125,11 +2126,12 @@
         "`-x echo {}` runs one child per match and propagates non-zero exit.",
         "Depth and type filters compose correctly and symlink loops are not followed."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 42,
       "attempts": 0,
       "deferred_attempts": 6,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-099"
     },
     {
       "id": "app-134",
@@ -2143,11 +2145,12 @@
         "Unreadable directories are reported via stderr and excluded from totals.",
         "`--depth 1` limits rendering to immediate children."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 47,
       "attempts": 0,
       "deferred_attempts": 5,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-102"
     },
     {
       "id": "app-135",
@@ -2161,11 +2164,12 @@
         "Connection table resolves local/remote addresses and shows protocol.",
         "Measured rates stabilize and do not double-count retransmitted segments."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 42,
       "attempts": 0,
       "deferred_attempts": 5,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-119"
     },
     {
       "id": "app-136",
@@ -2179,11 +2183,12 @@
         "Non-zero command exit marks the run failed but still exports collected timings.",
         "Comparing two commands prints a relative speedup factor."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 49,
       "attempts": 0,
       "deferred_attempts": 4,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-103"
     },
     {
       "id": "app-137",
@@ -2215,11 +2220,12 @@
         "Empty arrays and objects produce explicit `[]` and `{}` assignments.",
         "Unicode keys and values are emitted without corrupting visible text."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 41,
       "attempts": 0,
       "deferred_attempts": 4,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-104"
     },
     {
       "id": "app-139",
@@ -2233,11 +2239,12 @@
         "Long lines truncate to terminal width with an explicit indicator.",
         "Non-diff input passes through unchanged when `--paging never`."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 42,
       "attempts": 0,
       "deferred_attempts": 3,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-106"
     },
     {
       "id": "app-140",
@@ -2251,11 +2258,12 @@
         "A dependency cycle reports an error and exits non-zero.",
         "`--dry-run` prints commands without executing them."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 45,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-125"
     },
     {
       "id": "app-141",
@@ -2269,11 +2277,12 @@
         "`../` traversal attempts return 403/404 and never escape the root.",
         "Uploads via PUT write into the root and appear in subsequent listings."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 50,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-fix-127"
     },
     {
       "id": "app-142",
@@ -2287,11 +2296,12 @@
         "Session file survives concurrent invocations and recovers from truncation",
         "Invalid URL or header exits nonzero with actionable stderr"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 42,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-109"
     },
     {
       "id": "app-143",
@@ -2305,8 +2315,9 @@
         "Stdin Markdown renders without requiring a file path",
         "Malformed input never panics and exits with a clear status"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-122"
     },
     {
       "id": "app-144",
@@ -2335,8 +2346,9 @@
         "JSON export round-trips expected fields and stays byte-stable",
         "Missing or unreadable mounts are reported, not fatal"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-054"
     },
     {
       "id": "app-146",
@@ -2350,8 +2362,9 @@
         "Watch mode refreshes without leaking file descriptors",
         "PIDs vanishing during collection are skipped cleanly"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-120"
     },
     {
       "id": "app-147",
@@ -2365,8 +2378,9 @@
         "Multi-select emits newline-delimited results in order",
         "Terminal is restored after SIGINT or panic"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-105"
     },
     {
       "id": "app-148",
@@ -2395,8 +2409,9 @@
         "Streaming large files keeps memory bounded",
         "Invalid ranges produce nonzero exit with usage hint"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-111"
     },
     {
       "id": "app-150",
@@ -2440,8 +2455,9 @@
         "CNAME chain traversal detects loops and never exceeds a bounded hop count",
         "Timeouts, SERVFAIL, malformed input, and unknown record types exit nonzero with clear diagnostics"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-059"
     },
     {
       "id": "app-153",
@@ -2596,8 +2612,9 @@
         "Invalid JSON or UTF-8 exits non-zero with a precise line/column diagnostic.",
         "Deeply nested (10k+) documents fail cleanly or succeed without stack overflow."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-137"
     },
     {
       "id": "app-163",
@@ -2611,8 +2628,9 @@
         "Multi-select outputs selected lines in selection order to stdout.",
         "TTY-less invocation falls back to non-interactive filtering without hanging."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-105"
     },
     {
       "id": "app-164",
@@ -2626,8 +2644,9 @@
         "Authorization tokens and passwords are redacted from all logs.",
         "Streaming responses of 1 GB process without exceeding a fixed memory ceiling."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-109"
     },
     {
       "id": "app-165",
@@ -2641,8 +2660,9 @@
         "Symlink loops terminate without infinite recursion.",
         "JSON output validates against a documented schema with stable field ordering."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-101"
     },
     {
       "id": "app-166",
@@ -2656,8 +2676,9 @@
         "Binary blob changes are summarized rather than dumped.",
         "Width changes during paging reflow without corrupting output."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-106"
     },
     {
       "id": "app-167",
@@ -2686,8 +2707,9 @@
         "ETag/If-Modified-Since yield correct 304 responses.",
         "Slow clients are dropped after configured header/body timeouts."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-fix-127"
     },
     {
       "id": "app-169",
@@ -2701,8 +2723,9 @@
         "JSON and CSV exports round-trip expected columns and units.",
         "Terminal resize during rendering never raises or corrupts the display."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-054"
     },
     {
       "id": "app-170",
@@ -2716,8 +2739,9 @@
         "Remote sources validate schemes and fail clearly on fetch errors.",
         "Narrow terminals fall back to plain text without panics."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-122"
     },
     {
       "id": "app-171",
@@ -2731,8 +2755,9 @@
         "Conflict detection blocks accidental commits until resolved.",
         "Crash-safety test confirms working-tree changes survive abrupt exit."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-148"
     },
     {
       "id": "app-172",
@@ -2745,8 +2770,9 @@
         "Honors --line-range, --style, and --color modes including NO_COLOR and non-TTY stdout.",
         "Streams stdin and large files with bounded memory while preserving broken-pipe behavior and exit codes."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-100"
     },
     {
       "id": "app-173",
@@ -2759,8 +2785,9 @@
         "Traverses directories in parallel with bounded workers and deterministic ordering under sort options.",
         "Executes --exec commands in batches, propagates child failures, and avoids shell injection."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-099"
     },
     {
       "id": "app-174",
@@ -2773,8 +2800,9 @@
         "Supports parameter lists and shell selection while isolating each run and capturing exit status.",
         "Exports JSON and Markdown with a stable schema and fails cleanly for failing or timed-out commands."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-103"
     },
     {
       "id": "app-175",
@@ -2787,8 +2815,9 @@
         "Reads files, stdin pipes, and non-seekable streams while skipping offsets and handling short reads.",
         "Avoids emitting terminal control bytes and exits nonzero on I/O errors."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-111"
     },
     {
       "id": "app-176",
@@ -2801,8 +2830,9 @@
         "Refreshes in watch mode without leaking handles or duplicating rows.",
         "Sends signals safely by PID and degrades gracefully when fields or permissions are unavailable."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-120"
     },
     {
       "id": "app-177",
@@ -2815,8 +2845,9 @@
         "Exports and imports JSON snapshots while applying exclude patterns and hardlink deduplication.",
         "Survives permission-denied entries and refreshes without double-counting disk usage."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-110"
     },
     {
       "id": "app-178",
@@ -2829,8 +2860,9 @@
         "Stages, unstages, commits, and checks out branches while preserving index consistency.",
         "Handles conflicts, detached HEAD, and concurrent index changes with clear errors."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-156"
     },
     {
       "id": "app-179",
@@ -2886,8 +2918,9 @@
         "Runs recipes in declared order with correct env overrides and propagates child exit status",
         "Handles arguments, quoted strings, and comments without shell-injection regressions"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-125"
     },
     {
       "id": "app-183",
@@ -2901,8 +2934,9 @@
         "Skips unreadable directories and disappearing files while continuing the scan",
         "Renders a navigable TUI and exits cleanly on q/Ctrl-C"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-102"
     },
     {
       "id": "app-184",
@@ -2916,8 +2950,9 @@
         "Tolerates missing permissions and vanished processes without crashing",
         "Produces a deterministic snapshot format for tests"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-119"
     },
     {
       "id": "app-185",
@@ -2931,8 +2966,9 @@
         "Rejects wrong codes and oversized or tampered chunks with a non-zero exit",
         "Cleans up temporary files and never buffers whole files in memory"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-150"
     },
     {
       "id": "app-186",
@@ -2961,8 +2997,9 @@
         "Streams large inputs without loading the entire document into memory",
         "Handles invalid JSON with precise line/column diagnostics"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-104"
     },
     {
       "id": "app-188",
