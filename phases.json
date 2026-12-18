@@ -581,7 +581,7 @@
         "Navigation keys move between files and hunks, and q exits cleanly while preserving terminal state.",
         "Binary diffs, renames, and CRLF files are detected and rendered without crashes or mangled output."
       ],
-      "status": "blocked_permanent",
+      "status": "skipped_duplicate",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 0,
@@ -603,7 +603,7 @@
         "Sorting and filtering by process, connection, or host works during live capture.",
         "Missing capture permissions and interface changes produce clear errors or automatic recovery."
       ],
-      "status": "blocked_permanent",
+      "status": "skipped_duplicate",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 0,
@@ -681,7 +681,7 @@
         "Preview pane updates on cursor move and cleans up child processes on quit",
         "Handles 100k-line stdin within 500ms first paint on CI hardware"
       ],
-      "status": "blocked_permanent",
+      "status": "skipped_duplicate",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 0,
@@ -743,7 +743,7 @@
         "Non-UTF8 and binary inputs render without panics or invalid escapes",
         "--no-color output is stable and diff-clean under cmp"
       ],
-      "status": "blocked_permanent",
+      "status": "skipped_duplicate",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 0,
@@ -1999,9 +1999,9 @@
         "ops-core/verify.sh rb-redis exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 3,
+      "attempts": 0,
       "deferred_attempts": 269,
       "reopened_count": 0,
       "note": "re-armed: deferred by the review gate refusing to run (the target repo's opencode.json had no strict reviewer block) and by spent free-tier keys, with attempts=0, so no attempt budget was used"
@@ -3026,9 +3026,9 @@
       "accept": [
         "ops-core/verify.sh app-git exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 60,
-      "attempts": 3,
+      "attempts": 0,
       "reopened_count": 0,
       "deferred_attempts": 63
     },
