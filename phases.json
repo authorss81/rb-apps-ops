@@ -3026,13 +3026,11 @@
       "accept": [
         "ops-core/verify.sh app-git exits 0"
       ],
-      "status": "in_progress",
+      "status": "needs_human",
       "timeout_min": 60,
-      "attempts": 8,
+      "attempts": 9,
       "reopened_count": 0,
-      "deferred_attempts": 89,
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-20T08:21:38Z"
+      "deferred_attempts": 89
     },
     {
       "id": "app-fix-190",
