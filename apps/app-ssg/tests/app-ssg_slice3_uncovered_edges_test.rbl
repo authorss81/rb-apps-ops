@@ -1,0 +1,130 @@
+// app-ssg Slice 3: uncovered public helpers and hostile-record hardening.
+//
+// Existing suites exercise these APIs on the happy path. These tests push
+// malformed records, absent containers and alternate entry points through the
+// same public surface so invalid data can never abort a build or watch cycle.
+test "ri markers are stable, unique and recognisable placeholders"
+    import AppSsg
+    set first to AppSsg.ri_marker(0)
+    set second to AppSsg.ri_marker(1)
+    expect first to be "@@SSGPROTECT0@@"
+    expect contains(first, "SSGPROTECT") to be yes
+    expect first is not second to be yes
+    expect AppSsg.ri_marker(-1) to be "@@SSGPROTECT-1@@"
+end
+test "file hashing distinguishes missing files from unreadable paths"
+    import AppSsg
+    set source to "tests/fixtures/content/about.md"
+    expect AppSsg.file_hash_or_missing(source) to be hash_sha256(files.read(source))
+    expect AppSsg.file_hash_or_missing("tests/fixtures/missing-hash-edge") to be "@missing"
+    expect AppSsg.file_hash_or_missing("tests/fixtures/content") to be "@unreadable"
+    expect AppSsg.file_hash_or_missing("") to be "@missing"
+end
+test "cache entry helpers discard malformed records instead of crashing"
+    import AppSsg
+    set entries to AppSsg.cache_put_entry([nothing, "junk", {fingerprint: "no-source"}, {source: "a.md", fingerprint: "old", output_hash: "h"}], {source: "a.md", fingerprint: "new", output_hash: "h2"})
+    expect length(entries) to be 1
+    expect entries[0].fingerprint to be "new"
+    set unchanged to AppSsg.cache_put_entry(entries, {fingerprint: "still-no-source"})
+    expect length(unchanged) to be 1
+    expect AppSsg.cache_remove_entry([nothing, "junk", {fingerprint: "x"}], "a.md") to be []
+    set kept to AppSsg.cache_remove_entry([nothing, {source: "a.md", fingerprint: "f"}, {source: "b.md", fingerprint: "g"}], "a.md")
+    expect length(kept) to be 1
+    expect kept[0].source to be "b.md"
+end
+test "artifact helpers ignore junk records and keep one path entry"
+    import AppSsg
+    set artifacts to AppSsg.cache_artifact_put([nothing, "junk", {hash: "no-path"}, {path: "public/feed.xml", hash: "old"}], "public/feed.xml", "new")
+    expect length(artifacts) to be 1
+    expect artifacts[0].hash to be "new"
+    set artifacts to AppSsg.cache_artifact_put(artifacts, "public/sitemap.xml", "s")
+    expect length(artifacts) to be 2
+    expect AppSsg.cache_artifact_find([nothing, "junk"], "public/feed.xml") to be nothing
+    expect AppSsg.cache_artifact_find(artifacts, "public/sitemap.xml").hash to be "s"
+end
+test "snapshot and change helpers tolerate malformed containers"
+    import AppSsg
+    set snapshot to AppSsg.snapshot_put([nothing, "junk", {hash: "no-path"}, {path: "a.md", hash: "old", kind: "content"}], "a.md", "new", "content")
+    expect length(snapshot) to be 1
+    expect snapshot[0].hash to be "new"
+    expect AppSsg.snapshot_find(nothing, "a.md") to be nothing
+    expect AppSsg.snapshot_find([nothing, "junk"], "a.md") to be nothing
+    expect AppSsg.snapshot_find([nothing, {path: "a.md", hash: "h"}], "a.md").hash to be "h"
+    expect AppSsg.snapshot_compare(nothing, nothing) to be []
+    set changes to AppSsg.snapshot_compare([nothing, {path: "b.md", hash: "old", kind: "content"}], ["junk", {path: "c.md", hash: "new", kind: "content"}])
+    expect length(changes) to be 2
+    expect changes[0].path to be "b.md"
+    expect changes[0].status to be "removed"
+    expect changes[1].path to be "c.md"
+    expect changes[1].status to be "added"
+    expect AppSsg.changes_paths(nothing) to be []
+    expect AppSsg.changes_paths([nothing, "junk", {path: "a.md"}]) to be ["a.md"]
+end
+test "affected sources skip malformed changes and dependencies"
+    import AppSsg
+    expect AppSsg.affected_sources(nothing, nothing) to be []
+    set changes to [nothing, "junk", {kind: "content", status: "added"}, {path: "deps.md", kind: "content", status: "modified"}]
+    set dependencies to [nothing, "junk", {deps: "not-a-list", source: "bad.md"}, {deps: ["deps.md"], source: "page.md"}]
+    expect AppSsg.affected_sources(changes, dependencies) to be ["page.md"]
+    set removed to [{path: "gone.md", kind: "content", status: "removed"}]
+    expect AppSsg.affected_sources(removed, dependencies) to be ["gone.md"]
+end
+test "watch snapshots are deterministic and track site configuration"
+    import AppSsg
+    set first to AppSsg.collect_watch_snapshot({content_dir: "tests/fixtures/missing-content", layout: "none", site: {name: "A"}})
+    set second to AppSsg.collect_watch_snapshot({content_dir: "tests/fixtures/missing-content", layout: "none", site: {name: "A"}})
+    set third to AppSsg.collect_watch_snapshot({content_dir: "tests/fixtures/missing-content", layout: "none", site: {name: "B"}})
+    expect length(first) to be 2
+    expect first[0].path to be "@config"
+    expect first[1].path to be "@site"
+    expect AppSsg.snapshot_find(first, "@site").hash to be AppSsg.snapshot_find(second, "@site").hash
+    expect AppSsg.snapshot_find(first, "@site").hash is not AppSsg.snapshot_find(third, "@site").hash to be yes
+    set blank to AppSsg.collect_watch_snapshot(nothing)
+    expect AppSsg.snapshot_find(blank, "@config") is not nothing to be yes
+    expect AppSsg.snapshot_find(blank, "@site") is not nothing to be yes
+end
+test "cache backup never replaces a good backup with a corrupt primary"
+    import AppSsg
+    set path to "tests/fixtures/public/.slice3-uncovered-cache.json"
+    set backup to path + ".bak"
+    for each candidate in [path, backup]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+    set missing to AppSsg.cache_backup(path)
+    expect missing.ok to be yes
+    expect missing.path to be backup
+    expect files.exists(backup) to be no
+    files.write(backup, "known-good")
+    files.write(path, "{truncated")
+    set skipped to AppSsg.cache_backup(path)
+    expect skipped.ok to be yes
+    expect contains(skipped.message, "Skipped") to be yes
+    expect files.read(backup) to be "known-good"
+    for each candidate in [path, backup]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+end
+test "cli parsing rejects missing and unknown options without side effects"
+    import AppSsg
+    expect AppSsg.expand_arguments(["--content=src", "--flag", "x"], 0) to be ["--content", "src", "--flag", "x"]
+    expect AppSsg.expand_arguments(["--=value"], 0) to be ["--=value"]
+    set missing to AppSsg.parse_build_options(["--iterations", "--once"], 1)
+    expect missing.ok to be no
+    expect contains(missing.message, "Missing value for --iterations") to be yes
+    set unknown to AppSsg.parse_build_options(["--bogus"], 1)
+    expect unknown.ok to be no
+    expect contains(unknown.message, "Unknown build option") to be yes
+    set parsed to AppSsg.parse_build_options(["--drafts=FALSE", "--no-cache=false"], 0)
+    expect parsed.ok to be yes
+    expect parsed.options.drafts to be no
+    expect parsed.options.cache to be yes
+end
+test "main entry point handles version without raising"
+    import AppSsg
+    expect contains(AppSsg.version(), "app-ssg") to be yes
+    AppSsg.main(["version"])
+end
