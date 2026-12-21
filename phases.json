@@ -844,7 +844,7 @@
       "priority": "continuous",
       "slice": 3,
       "title": "api_tester Slice 3 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
-      "goal": "Requeued after retirement. Work only inside apps/api_tester/: read src/ and tests/, then WRITE code. Add at least one new edge-case/failure test per public function that tests/ does not already cover, and fix src/ so all tests (old and new) pass. Original goal: Read existing apps/api_tester/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
+      "goal": "Known failing sweep assertions (fix these first):\n  - Error: Unknown option: --bogus-option\nOriginal goal: Requeued after retirement. Work only inside apps/api_tester/: read src/ and tests/, then WRITE code. Add at least one new edge-case/failure test per public function that tests/ does not already cover, and fix src/ so all tests (old and new) pass. Original goal: Read existing apps/api_tester/src/ and tests/, preserve all working features/tests (never delete), and add production-grade edge-case handling, real-world features, and tests. [AUTO-REMEDIATED from needs_human: verify existing code with ops-core/verify.sh and fix only remaining blockers/edge-case tests without deleting working code.]",
       "accept": [
         "ops-core/verify.sh api_tester exits 0"
       ],
