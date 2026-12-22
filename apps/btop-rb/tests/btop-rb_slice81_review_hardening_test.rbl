@@ -1,0 +1,163 @@
+// Btop-rb Slice 81 review hardening: detached bounded line splitter results,
+// finite/safe UID metadata in state parent policy, post-escape CSV byte
+// budgeting, and fail-closed scanner offsets.
+
+test "btop slice81: bounded line splitter returns detached line copies"
+    import btop_core
+    import BtopState
+    set s81_input to [65, 66, 67]
+    set s81_core_split to btop_core.split_lines_bytes(s81_input)
+    expect s81_core_split.truncated to be no
+    expect s81_core_split.lines to be [[65, 66, 67]]
+    // Mutating/replacing the caller's list after the call must not alter the
+    // returned line bytes.
+    set s81_input to push(s81_input, 68)
+    set s81_input to [90]
+    expect s81_core_split.lines[0] to be [65, 66, 67]
+    set s81_state_input to [97, 98]
+    set s81_state_seg to BtopState.split_line_segments_bounded(s81_state_input, 10, no)
+    expect s81_state_seg.lines to be [[97, 98]]
+    set s81_state_input to push(s81_state_input, 99)
+    set s81_state_input to []
+    expect s81_state_seg.lines[0] to be [97, 98]
+    // Mixed newline / no-newline segments also detach the final segment.
+    set s81_mixed to [65, 10, 66, 67]
+    set s81_mixed_split to btop_core.split_lines_bytes(s81_mixed)
+    expect s81_mixed_split.lines to be [[65], [66, 67]]
+    set s81_mixed to [10, 10]
+    expect s81_mixed_split.lines to be [[65], [66, 67]]
+end
+
+test "btop slice81: parent policy rejects non-finite and unsafe UID metadata"
+    import BtopState
+    set s81_nan to nothing
+    set s81_inf to nothing
+    try
+        set s81_nan to 0.0 / 0.0
+    catch s81_nan_error
+        set s81_nan to nothing
+    end
+    try
+        set s81_inf to 1.0 / 0.0
+    catch s81_inf_error
+        set s81_inf to nothing
+    end
+    // Oversized / non-integer / negative metadata fails closed.
+    for each s81_bad_uid in [1.0e308, 9007199254740992, 1.5, -1]
+        set s81_bad_parent to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16877, uid: s81_bad_uid}, s81_bad_uid)
+        expect s81_bad_parent.ok to be no
+        expect s81_bad_parent.reason to be "unverifiable_parent"
+        expect s81_bad_parent.uid_verifiable to be no
+    end
+    if s81_nan is not nothing then
+        set s81_nan_parent to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16877, uid: s81_nan}, s81_nan)
+        expect s81_nan_parent.ok to be no
+        expect s81_nan_parent.reason to be "unverifiable_parent"
+        expect s81_nan_parent.uid_verifiable to be no
+        set s81_nan_cur to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16877, uid: 1000}, s81_nan)
+        expect s81_nan_cur.ok to be no
+        expect s81_nan_cur.reason to be "unverifiable_parent"
+        expect s81_nan_cur.uid_verifiable to be no
+    end
+    if s81_inf is not nothing then
+        set s81_inf_parent to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16877, uid: s81_inf}, s81_inf)
+        expect s81_inf_parent.ok to be no
+        expect s81_inf_parent.reason to be "unverifiable_parent"
+        expect s81_inf_parent.uid_verifiable to be no
+        set s81_inf_cur to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16877, uid: 1000}, s81_inf)
+        expect s81_inf_cur.ok to be no
+        expect s81_inf_cur.reason to be "unverifiable_parent"
+        expect s81_inf_cur.uid_verifiable to be no
+        set s81_neg_inf to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16877, uid: -s81_inf}, 1000)
+        expect s81_neg_inf.ok to be no
+        expect s81_neg_inf.reason to be "unverifiable_parent"
+    end
+    // Safe-integer maximum uid remains valid when metadata and euid match.
+    set s81_max_uid to 9007199254740991
+    set s81_max_parent to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16877, uid: s81_max_uid}, s81_max_uid)
+    expect s81_max_parent.ok to be yes
+    expect s81_max_parent.uid_verifiable to be yes
+end
+
+test "btop slice81: CSV sanitizer enforces byte cap after quote escaping"
+    import btop_core
+    // Quote-only max-size input would double to ~131 KiB; output must stay
+    // within the cap and remain a structurally balanced CSV cell.
+    set s81_quotes to "\""
+    repeat 16 times
+        set s81_quotes to s81_quotes + s81_quotes
+    end
+    set s81_quote_status to btop_core.sanitize_csv_text_status(s81_quotes)
+    set s81_quote_out_bytes to bytes.from_text(s81_quote_status.text)
+    expect s81_quote_status.truncated to be yes
+    expect length(s81_quote_out_bytes) <= 65536 to be yes
+    expect length(s81_quote_out_bytes) to be 65536
+    expect s81_quote_out_bytes[0] to be 34
+    expect s81_quote_out_bytes[length(s81_quote_out_bytes) - 1] to be 34
+    // All output bytes are quotes; even length means balanced quoting.
+    expect text.replace(s81_quote_status.text, "\"", "") to be ""
+    expect length(s81_quote_status.text) to be 65536
+    // Comma-containing max-size input also truncates under escaping while
+    // keeping wrapping quotes balanced.
+    set s81_as to "A"
+    repeat 16 times
+        set s81_as to s81_as + s81_as
+    end
+    set s81_comma_status to btop_core.sanitize_csv_text_status(text.slice(s81_as, 0, 65535) + ",")
+    set s81_comma_bytes to bytes.from_text(s81_comma_status.text)
+    expect s81_comma_status.truncated to be yes
+    expect length(s81_comma_bytes) <= 65536 to be yes
+    expect s81_comma_bytes[0] to be 34
+    expect s81_comma_bytes[length(s81_comma_bytes) - 1] to be 34
+    // Formula neutralization composes with post-escape budgeting.
+    expect btop_core.sanitize_csv_text("=1+1") to be "'=1+1"
+    expect btop_core.sanitize_csv_text("a,\"b\"") to be "\"a,\"\"b\"\"\""
+    set s81_small to btop_core.sanitize_csv_text_status("plain")
+    expect s81_small.text to be "plain"
+    expect s81_small.truncated to be no
+end
+
+test "btop slice81: counter suffix scanner validates start offset fail-closed"
+    import BtopState
+    set s81_nan to nothing
+    set s81_inf to nothing
+    try
+        set s81_nan to 0.0 / 0.0
+    catch s81_nan_error
+        set s81_nan to nothing
+    end
+    try
+        set s81_inf to 1.0 / 0.0
+    catch s81_inf_error
+        set s81_inf to nothing
+    end
+    set s81_ok to BtopState.counter_suffix_digits_status("12345", 1)
+    expect s81_ok.valid to be yes
+    expect s81_ok.all_zero to be no
+    set s81_zero to BtopState.counter_suffix_digits_status("12000", 2)
+    expect s81_zero.valid to be yes
+    expect s81_zero.all_zero to be yes
+    set s81_empty to BtopState.counter_suffix_digits_status("12345", 5)
+    expect s81_empty.valid to be yes
+    expect s81_empty.all_zero to be yes
+    for each s81_bad_start in [-1, 1.5, 6, "1", nothing, [], 1.0e308, 9007199254740992]
+        set s81_bad to BtopState.counter_suffix_digits_status("12345", s81_bad_start)
+        expect s81_bad.valid to be no
+        expect s81_bad.all_zero to be yes
+    end
+    if s81_nan is not nothing then
+        set s81_nan_status to BtopState.counter_suffix_digits_status("12345", s81_nan)
+        expect s81_nan_status.valid to be no
+        expect s81_nan_status.all_zero to be yes
+    end
+    if s81_inf is not nothing then
+        set s81_inf_status to BtopState.counter_suffix_digits_status("12345", s81_inf)
+        expect s81_inf_status.valid to be no
+        expect s81_inf_status.all_zero to be yes
+        set s81_neg_inf_status to BtopState.counter_suffix_digits_status("12345", -s81_inf)
+        expect s81_neg_inf_status.valid to be no
+        expect s81_neg_inf_status.all_zero to be yes
+    end
+    // Internal bounded-counter path still accepts a valid suffix scan offset.
+    expect BtopState.bounded_counter_increment("0000000000000000001") to be 2
+end

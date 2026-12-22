@@ -1,0 +1,168 @@
+// Btop-rb Slice 84 review hardening: detached bounded line-splitter results,
+// fail-closed non-finite/unsafe UID metadata in state parent policy,
+// post-escape CSV byte budgeting, and fail-closed scanner start offsets.
+
+test "btop slice84: bounded line splitter detaches no-lf segment from caller input"
+    import BtopState
+    set s84_input to [65, 66, 67]
+    set s84_result to BtopState.split_line_segments_bounded(s84_input, 10, no)
+    expect s84_result.remaining to be no
+    expect s84_result.lines to be [[65, 66, 67]]
+    // Mutate caller input after split by replacing binding; returned line must remain unchanged.
+    set s84_input to [90, 90, 90]
+    expect s84_result.lines[0][0] to be 65
+    expect s84_result.lines[0][1] to be 66
+    expect s84_result.lines[0][2] to be 67
+end
+
+test "btop slice84: split_lines_bytes detaches under-cap input (no alias leak)"
+    import btop_core
+    set s84_bytes to [72, 105, 10, 66, 121, 101]
+    set s84_split to btop_core.split_lines_bytes(s84_bytes)
+    expect s84_split.truncated to be no
+    expect s84_split.lines[0][0] to be 72
+    expect s84_split.lines[1][0] to be 66
+    // Mutate original binding; split output must not alias.
+    set s84_bytes to [88, 88, 10, 89, 89, 89]
+    expect s84_split.lines[0][0] to be 72
+    expect s84_split.lines[1][0] to be 66
+    expect s84_split.lines[1][1] to be 121
+end
+
+test "btop slice84: split_lines_bytes detaches single-line no-newline input"
+    import btop_core
+    set s84_one to [49, 50, 51]
+    set s84_split to btop_core.split_lines_bytes(s84_one)
+    expect s84_split.truncated to be no
+    set s84_one to [57, 57, 57]
+    expect s84_split.lines[0][0] to be 49
+    expect s84_split.lines[0][1] to be 50
+    expect s84_split.lines[0][2] to be 51
+end
+
+test "btop slice84: parent policy rejects non-finite and huge UID metadata fail-closed"
+    import BtopState
+    set s84_nan to nothing
+    set s84_inf to nothing
+    set s84_ninf to nothing
+    try
+        set s84_nan to 0.0 / 0.0
+    catch s84_nan_err
+        set s84_nan to nothing
+    end
+    try
+        set s84_inf to 1.0 / 0.0
+    catch s84_inf_err
+        set s84_inf to nothing
+    end
+    try
+        set s84_ninf to -1.0 / 0.0
+    catch s84_ninf_err
+        set s84_ninf to nothing
+    end
+
+    if s84_inf is not nothing then
+        set s84_meta_inf to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 448, uid: s84_inf}, 0)
+        expect s84_meta_inf.ok to be no
+        expect s84_meta_inf.reason to be "unverifiable_parent"
+        expect s84_meta_inf.uid_verifiable to be no
+        set s84_cur_inf to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 448, uid: 0}, s84_inf)
+        expect s84_cur_inf.ok to be no
+        expect s84_cur_inf.reason to be "unverifiable_parent"
+        expect s84_cur_inf.uid_verifiable to be no
+    end
+    if s84_ninf is not nothing then
+        set s84_meta_ninf to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 448, uid: s84_ninf}, 0)
+        expect s84_meta_ninf.ok to be no
+        expect s84_meta_ninf.reason to be "unverifiable_parent"
+        set s84_cur_ninf to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 448, uid: 0}, s84_ninf)
+        expect s84_cur_ninf.ok to be no
+        expect s84_cur_ninf.reason to be "unverifiable_parent"
+    end
+    if s84_nan is not nothing then
+        set s84_meta_nan to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 448, uid: s84_nan}, 0)
+        expect s84_meta_nan.ok to be no
+        expect s84_meta_nan.reason to be "unverifiable_parent"
+        set s84_cur_nan to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 448, uid: 0}, s84_nan)
+        expect s84_cur_nan.ok to be no
+        expect s84_cur_nan.reason to be "unverifiable_parent"
+    end
+
+    set s84_huge_meta to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 448, uid: 9007199254740992}, 0)
+    expect s84_huge_meta.ok to be no
+    expect s84_huge_meta.reason to be "unverifiable_parent"
+    expect s84_huge_meta.uid_verifiable to be no
+    set s84_huge_cur to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 448, uid: 0}, 9007199254740992)
+    expect s84_huge_cur.ok to be no
+    expect s84_huge_cur.reason to be "unverifiable_parent"
+    expect s84_huge_cur.uid_verifiable to be no
+
+    set s84_ok to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 448, uid: 1000}, 1000)
+    expect s84_ok.ok to be yes
+    expect s84_ok.reason to be "ok"
+    expect s84_ok.uid_verifiable to be yes
+end
+
+test "btop slice84: counter_suffix_digits_status rejects non-finite and invalid start offsets"
+    import BtopState
+    set s84_nan to nothing
+    set s84_inf to nothing
+    try
+        set s84_nan to 0.0 / 0.0
+    catch s84_nan_err
+        set s84_nan to nothing
+    end
+    try
+        set s84_inf to 1.0 / 0.0
+    catch s84_inf_err
+        set s84_inf to nothing
+    end
+
+    if s84_nan is not nothing then
+        set s84_nan_res to BtopState.counter_suffix_digits_status("abc000", s84_nan)
+        expect s84_nan_res.valid to be no
+    end
+    if s84_inf is not nothing then
+        set s84_inf_res to BtopState.counter_suffix_digits_status("abc000", s84_inf)
+        expect s84_inf_res.valid to be no
+    end
+    set s84_neg to BtopState.counter_suffix_digits_status("abc000", -1)
+    expect s84_neg.valid to be no
+    set s84_frac to BtopState.counter_suffix_digits_status("abc000", 3.5)
+    expect s84_frac.valid to be no
+    set s84_text to BtopState.counter_suffix_digits_status("abc000", "3")
+    expect s84_text.valid to be no
+    set s84_past to BtopState.counter_suffix_digits_status("abc000", 99)
+    expect s84_past.valid to be no
+
+    set s84_zero to BtopState.counter_suffix_digits_status("abc000", 3)
+    expect s84_zero.valid to be yes
+    expect s84_zero.all_zero to be yes
+    set s84_nonzero to BtopState.counter_suffix_digits_status("abc012", 3)
+    expect s84_nonzero.valid to be yes
+    expect s84_nonzero.all_zero to be no
+end
+
+test "btop slice84: sanitize_csv_text enforces post-escape byte budget and reports truncation"
+    import btop_core
+    // Build a quote-heavy string that expands when CSV-escaped/wrapped.
+    set s84_raw to "\""
+    while length(s84_raw) < 70000
+        set s84_raw to s84_raw + s84_raw
+    end
+    set s84_raw to text.slice(s84_raw, 0, 70000)
+    set s84_res to btop_core.sanitize_csv_text_status(s84_raw)
+    expect s84_res.truncated to be yes
+    set s84_out_bytes to bytes.from_text(s84_res.text)
+    expect length(s84_out_bytes) <= 65536 to be yes
+    expect s84_out_bytes[0] to be 34
+    expect s84_out_bytes[length(s84_out_bytes) - 1] to be 34
+
+    set s84_formula to btop_core.sanitize_csv_text_status("=SUM(A1:A2)")
+    expect text.contains(s84_formula.text, "'=") to be yes
+    expect length(bytes.from_text(s84_formula.text)) <= 65536 to be yes
+
+    set s84_small to btop_core.sanitize_csv_text_status("hello,world")
+    expect s84_small.truncated to be no
+    expect s84_small.text to be "\"hello,world\""
+end

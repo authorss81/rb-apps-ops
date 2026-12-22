@@ -1,0 +1,86 @@
+// Btop-rb Slice 69 review hardening: lexical relative-path anchoring (no
+// symlink-dereferencing resolve) and pre-materialization UTF-8 byte budgets
+// for JSON structure scans and text line splitting.
+
+test "btop slice69: relative path validation anchors lexically without resolving input"
+    import BtopState
+    // Relative paths with a symlinked parent must fail closed, and the
+    // implementation must not call path.resolve on caller-supplied relative
+    // paths (which could dereference the link and hide the real components).
+    expect BtopState.path_parent_has_symlink("tests/fixtures/symlink-dir/s69.ckpt") to be yes
+    expect BtopState.path_is_safe("tests/fixtures/symlink-dir/s69.ckpt") to be no
+    expect BtopState.path_valid("tests/fixtures/symlink-dir/s69.ckpt") to be no
+    expect BtopState.path_parent_has_symlink("tests/fixtures/proc/s69.ckpt") to be no
+    expect BtopState.path_is_safe("tests/fixtures/proc/s69.ckpt") to be yes
+    // Absolute path with the same symlinked ancestor is rejected too.
+    set s69_cwd to to_text(path.resolve("."))
+    expect BtopState.path_parent_has_symlink(s69_cwd + "/tests/fixtures/symlink-dir/s69.ckpt") to be yes
+    expect BtopState.path_is_safe(s69_cwd + "/tests/fixtures/symlink-dir/s69.ckpt") to be no
+    // Lexical anchor helper preserves relative components without collapse.
+    expect BtopState.path_anchor_lexical("a/b/c") to be s69_cwd + "/a/b/c"
+    expect BtopState.path_anchor_lexical("/x/y") to be "/x/y"
+    expect BtopState.path_anchor_lexical(nothing) to be ""
+    // Lexical anchoring must preserve a relative path containing a symlink
+    // component exactly (never collapse it into an absolute target), and a
+    // relative symlink escape must stay rejected through every public path
+    // validator.
+    expect BtopState.path_anchor_lexical("tests/fixtures/symlink-ancestor/real-sub/s69.ckpt") to be s69_cwd + "/tests/fixtures/symlink-ancestor/real-sub/s69.ckpt"
+    expect BtopState.path_parent_has_symlink("tests/fixtures/symlink-ancestor/real-sub/s69.ckpt") to be yes
+    expect BtopState.path_is_safe("tests/fixtures/symlink-ancestor/real-sub/s69.ckpt") to be no
+    expect BtopState.path_valid("tests/fixtures/symlink-ancestor/real-sub/s69.ckpt") to be no
+end
+
+test "btop slice69: json_structure_bounded enforces byte budget before bytes.from_text"
+    import BtopState
+    // 2^21 astral characters = ~8 MB UTF-8 while character count stays under
+    // MAX_STATE_BYTES. It must be rejected by a bounded pre-scan without
+    // materializing the full byte list.
+    set s69_astral to "😀"
+    repeat 21 times
+        set s69_astral to s69_astral + s69_astral
+    end
+    expect length(s69_astral) <= 5000000 to be yes
+    expect length(bytes.from_text(s69_astral)) > 5000000 to be yes
+    expect BtopState.json_structure_bounded(s69_astral) to be no
+    // Ordinary in-budget JSON remains accepted and malformed JSON rejected.
+    expect BtopState.json_structure_bounded("{\"a\":[1,2,3],\"b\":\"x,y\"}") to be yes
+    expect BtopState.json_structure_bounded("{\"a\":}") to be no
+    expect BtopState.json_structure_bounded(nothing) to be no
+    // In-budget multibyte JSON, scalar escapes, and boundary byte counts stay
+    // accepted; only oversized byte materialization is refused.
+    expect BtopState.json_structure_bounded("{\"x\":\"😀\"}") to be yes
+    expect BtopState.json_structure_bounded("  {\"a\": [true, false, null, -1.5]} \n") to be yes
+end
+
+test "btop slice69: split_lines_status caps astral text by bytes before materializing"
+    import btop_core
+    // 2^20 astral chars = ~4 MB while character slicing at 1M still leaves
+    // 4 MB. The bounded byte window cap must cut to <= CORE_MAX_PROC_BYTES
+    // before bytes.from_text is called on the full input.
+    set s69_wide to "😀"
+    repeat 20 times
+        set s69_wide to s69_wide + s69_wide
+    end
+    expect length(s69_wide) is 1048576 to be yes
+    set s69_split to btop_core.split_lines_status(s69_wide)
+    expect s69_split.truncated to be yes
+    expect length(s69_split.lines) is 1 to be yes
+    set s69_line_bytes to length(bytes.from_text(s69_split.lines[0]))
+    expect s69_line_bytes <= 1000000 to be yes
+    expect s69_line_bytes > 999990 to be yes
+    // ASCII and empty edge behavior is preserved.
+    expect btop_core.split_lines_status("a\nb\n").lines to be ["a", "b", ""]
+    expect btop_core.split_lines_status("").lines to be [""]
+    expect btop_core.split_lines_status(nothing).lines to be []
+    // Exact byte-boundary behavior: an ASCII line at the 1MB proc cap is
+    // preserved, while an over-cap astral payload is truncated to <= 1MB.
+    set s69_cap_ascii to "A"
+    repeat 20 times
+        set s69_cap_ascii to s69_cap_ascii + s69_cap_ascii
+    end
+    expect length(s69_cap_ascii) is 1048576 to be yes
+    set s69_cap_split to btop_core.split_lines_status(s69_cap_ascii)
+    expect s69_cap_split.truncated to be yes
+    expect length(bytes.from_text(s69_cap_split.lines[0])) <= 1000000 to be yes
+    expect btop_core.split_lines_status("a\r\nb").lines to be ["a\r", "b"]
+end

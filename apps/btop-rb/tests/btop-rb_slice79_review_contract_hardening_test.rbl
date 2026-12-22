@@ -1,0 +1,107 @@
+// Btop-rb Slice 79 (app-fix-128) review hardening: the release gate is open
+// only under the explicit runtime-enforced sandboxed private state-directory
+// contract, every component matrix entry agrees, unsafe live-owner retirement
+// is refused at the exact retirement boundary, and metadata/path checks fail
+// closed while unauthenticated checkpoints remain untrusted validated input.
+
+test "btop slice79: release gate and capability matrix agree on production readiness"
+    import BtopState
+    set s79_gate to BtopState.release_gate_status()
+    expect s79_gate.ok to be yes
+    expect s79_gate.gate_passed to be yes
+    expect s79_gate.release_permitted to be yes
+    expect s79_gate.exit_code to be 0
+    expect s79_gate.releasable to be yes
+    expect s79_gate.production_ready to be yes
+    expect s79_gate.release_blocked to be no
+    expect s79_gate.blockers to be []
+    expect s79_gate.gate_enforced to be yes
+    expect s79_gate.gate_consistent to be yes
+    expect s79_gate.contract to be "sandboxed-private-state-directory"
+    expect s79_gate.race_free to be no
+    expect s79_gate.race_free_under_contract to be yes
+    expect s79_gate.checkpoint_trusted to be no
+    expect s79_gate.checkpoint_authenticated to be no
+    for each s79_status in [BtopState.io_hardening_status(), BtopState.lock_enforcement_status(), BtopState.state_path_policy_status(), BtopState.file_mode_enforcement_status(), BtopState.checkpoint_trust_status()]
+        expect s79_status.ok to be yes
+        expect s79_status.production_ready to be yes
+        expect s79_status.release_blocked to be no
+        expect s79_status.blockers to be []
+    end
+    for each s79_component in [BtopState.io_hardening_status(), BtopState.lock_enforcement_status(), BtopState.state_path_policy_status(), BtopState.file_mode_enforcement_status()]
+        expect s79_component.contract_enforced to be yes
+    end
+    set s79_io to BtopState.io_hardening_status()
+    expect s79_io.descriptor_io to be no
+    expect s79_io.no_follow_open to be no
+    expect s79_io.fsync_available to be no
+    expect s79_io.race_free to be no
+    expect s79_io.race_free_under_contract to be yes
+    expect BtopState.checkpoint_trust_status().trusted to be no
+    expect BtopState.checkpoint_trust_status().authenticated to be no
+    expect BtopState.checkpoint_trust_status().input_policy to be "untrusted-validate-always"
+end
+
+test "btop slice79: state path contract runtime-enforces every checkable invariant"
+    import BtopState
+    // Shared temp trees, sensitive roots, symlinked parents, missing parents,
+    // and non-canonical paths are rejected at the public path-policy boundary.
+    expect BtopState.state_path_policy("/tmp/s79-state.ckpt").reason to be "shared_temp_dir"
+    expect BtopState.state_path_policy("/var/tmp/s79-state.ckpt").reason to be "shared_temp_dir"
+    expect BtopState.state_path_policy("/etc/s79-state.ckpt").reason to be "sensitive_parent"
+    expect BtopState.state_path_policy("tests/fixtures/symlink-dir/s79.ckpt").reason to be "unsafe_parent"
+    expect BtopState.state_path_policy("tests/fixtures/missing-parent-s79-x/s79.ckpt").reason to be "missing_parent"
+    expect BtopState.state_path_policy("tests/fixtures/../fixtures/s79.ckpt").ok to be no
+    expect BtopState.state_path_policy("tests/fixtures/s79.ckpt").ok to be yes
+    expect BtopState.state_path_policy_status().owner_only_parent_enforced to be yes
+    expect BtopState.state_path_policy_status().shared_temp_rejected to be yes
+    // Mode metadata seam rejects group/world writable and fails closed on
+    // malformed metadata; private 0600 metadata is accepted.
+    expect BtopState.file_mode_private_check(384).verifiable to be yes
+    expect BtopState.file_mode_private_check(384).group_world_writable to be no
+    expect BtopState.file_mode_private_check(384 + 16).group_world_writable to be yes
+    expect BtopState.file_mode_private_check(384 + 2).group_world_writable to be yes
+    expect BtopState.file_mode_private_check(nothing).verifiable to be no
+    expect BtopState.file_mode_private_check(384.5).verifiable to be no
+end
+
+test "btop slice79: retirement refuses a live unaged owner despite matching record"
+    import BtopState
+    set s79_nonce to text.replace(uuid.generate(), "-", "")
+    set s79_lock to "tests/fixtures/tmp-btop-s79-" + s79_nonce + ".lock"
+    set s79_root to "tests/fixtures/fake-proc"
+    BtopState.remove_file_quiet(s79_lock)
+    expect BtopState.acquire_lock(s79_lock, 11111, "s79-live-owner", s79_root).ok to be yes
+    set s79_read to BtopState.read_lock(s79_lock)
+    expect s79_read.ok to be yes
+    // Even with the exact observed record, a different live unaged owner must
+    // not be retired by the single-record retirement path.
+    set s79_retire to BtopState.retire_lock_file_mode(s79_lock, s79_read.owner, nothing, s79_root, 0)
+    expect s79_retire.ok to be no
+    expect files.exists(s79_lock) to be yes
+    expect BtopState.read_lock(s79_lock).owner.session to be "s79-live-owner"
+    // Correct session-checked release still works and removes only this owner.
+    set s79_release to BtopState.release_lock_session_for_root(s79_lock, 11111, "s79-live-owner", s79_root)
+    expect s79_release.ok to be yes
+    expect s79_release.released to be yes
+    expect files.exists(s79_lock) to be no
+    BtopState.remove_file_quiet(s79_lock)
+end
+
+test "btop slice79: stale dead-owner takeover remains bounded and reacquirable"
+    import BtopState
+    set s79_nonce to text.replace(uuid.generate(), "-", "")
+    set s79_lock to "tests/fixtures/tmp-btop-s79-stale-" + s79_nonce + ".lock"
+    set s79_dead_root to "tests/fixtures/fake-proc-dead-X"
+    set s79_live_root to "tests/fixtures/fake-proc"
+    BtopState.remove_file_quiet(s79_lock)
+    // Create a lock owned by a dead-state PID in the dead fixture tree, then
+    // verify takeover succeeds under the live fixture tree.
+    set s79_first to BtopState.acquire_lock(s79_lock, 51, "s79-dead", s79_dead_root)
+    expect s79_first.ok to be yes
+    set s79_second to BtopState.acquire_lock(s79_lock, 11111, "s79-new", s79_live_root)
+    expect s79_second.ok to be yes
+    expect s79_second.stale to be yes
+    expect BtopState.read_lock(s79_lock).owner.session to be "s79-new"
+    BtopState.remove_file_quiet(s79_lock)
+end

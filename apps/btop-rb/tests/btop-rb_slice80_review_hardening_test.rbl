@@ -1,0 +1,72 @@
+// Btop-rb Slice 80 review hardening: partial /proc/meminfo must fail closed
+// when both MemFree and MemAvailable are absent, and caller-controlled
+// --proc-root UID data must never authorize state-parent ownership.
+
+test "btop slice80: meminfo requires MemTotal plus at least one availability source"
+    import btop_core
+    // MemTotal alone is a partial sample: it must be marked invalid instead of
+    // masquerading as a healthy 100%-used machine.
+    set s80_total_only to btop_core.parse_meminfo("MemTotal: 1000 kB\n")
+    expect s80_total_only.invalid to be yes
+    expect s80_total_only.has_mem_total to be yes
+    expect s80_total_only.has_mem_free to be no
+    expect s80_total_only.has_mem_available to be no
+    expect s80_total_only.available to be 0
+    expect s80_total_only.used to be 1000
+    // The snapshot path must surface the same sample as degraded with an
+    // explicit invalid memory record.
+    set s80_snapshot to btop_core.collect_snapshot_from("tests/fixtures/proc-memtotal-only")
+    expect s80_snapshot.degraded to be yes
+    expect s80_snapshot.memory.invalid to be yes
+    expect s80_snapshot.memory.has_mem_total to be yes
+    expect s80_snapshot.memory.has_mem_free to be no
+    expect s80_snapshot.memory.has_mem_available to be no
+    // Only MemFree: fallback supplies availability and stays valid.
+    set s80_free_only to btop_core.parse_meminfo("MemTotal: 1000 kB\nMemFree: 250 kB\n")
+    expect s80_free_only.invalid to be no
+    expect s80_free_only.has_mem_free to be yes
+    expect s80_free_only.available to be 250
+    expect s80_free_only.used to be 750
+    expect s80_free_only.used_percent to be 75
+    // Only MemAvailable: no MemFree fallback is needed and it stays valid.
+    set s80_avail_only to btop_core.parse_meminfo("MemTotal: 1000 kB\nMemAvailable: 400 kB\n")
+    expect s80_avail_only.invalid to be no
+    expect s80_avail_only.has_mem_available to be yes
+    expect s80_avail_only.available to be 400
+    expect s80_avail_only.used to be 600
+    // A malformed MemFree line without any MemAvailable still fails closed.
+    set s80_bad_free to btop_core.parse_meminfo("MemTotal: 1000 kB\nMemFree: oops kB\n")
+    expect s80_bad_free.invalid to be yes
+    expect s80_bad_free.has_mem_free to be no
+    expect s80_bad_free.available to be 0
+    // Missing MemTotal remains invalid even with availability present.
+    set s80_no_total to btop_core.parse_meminfo("MemFree: 100 kB\nMemAvailable: 200 kB\n")
+    expect s80_no_total.invalid to be yes
+end
+
+test "btop slice80: forged proc-root self/status never authorizes state parent uid"
+    import BtopState
+    set s80_fake_root to "tests/fixtures/fake-proc-uid"
+    // The diagnostic lookup still exposes what the fixture claims...
+    set s80_lookup to BtopState.current_effective_uid_for_root(s80_fake_root)
+    expect s80_lookup.ok to be yes
+    expect s80_lookup.uid to be 4242
+    // ...but state path policy must not import that UID as verification.
+    set s80_policy to BtopState.state_path_policy_for_root("tests/fixtures/proc/stat", s80_fake_root)
+    expect s80_policy.ok to be yes
+    expect s80_policy.uid_verifiable to be no
+    expect s80_policy.uid_source to be ""
+    expect s80_policy.parent_mode_verifiable to be no
+    // A parent record claiming the forged UID still fails closed when no
+    // trusted UID is available.
+    set s80_parent to {kind: "directory", is_symlink: no, mode: 16877, uid: 4242}
+    set s80_check to BtopState.state_parent_policy_check(s80_parent, nothing)
+    expect s80_check.ok to be no
+    expect s80_check.reason to be "unverifiable_parent"
+    expect s80_check.uid_verifiable to be no
+    // Status advertises no proc-root UID authority and the fail-closed policy.
+    set s80_status to BtopState.state_path_policy_status()
+    expect s80_status.uid_authorization to be no
+    expect s80_status.uid_trust_policy to be "proc-root-not-trusted-fail-closed"
+    expect s80_status.release_blocked to be no
+end
