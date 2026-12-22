@@ -26,13 +26,23 @@ RB_BIN="$(command -v rb || true)"
 [ -n "$RB_BIN" ] || { echo "[FAIL] 'rb' compiler binary not found on PATH" >&2; exit 6; }
 
 RAN=0
+PER_FILE_TIMEOUT="${VERIFY_FILE_TIMEOUT:-300}"
 for tf in "$APP_DIR/tests/"*.rbl "$APP_DIR/tests/"*.redblue "$APP_DIR/tests/"*.rb; do
     [ -f "$tf" ] || continue
     RAN=$((RAN + 1))
+    TF_BASE="$(basename "$tf")"
     if grep -qE '^[[:space:]]*test[[:space:]]+"' "$tf"; then
-        (cd "$APP_DIR" && "$RB_BIN" test "tests/$(basename "$tf")")
+        if ! (cd "$APP_DIR" && timeout "$PER_FILE_TIMEOUT" "$RB_BIN" test "tests/$TF_BASE"); then
+            rc=$?
+            [ "$rc" -eq 124 ] && echo "[FAIL] Timeout (${PER_FILE_TIMEOUT}s) running tests/$TF_BASE" >&2
+            exit "$rc"
+        fi
     else
-        (cd "$APP_DIR" && "$RB_BIN" run "tests/$(basename "$tf")")
+        if ! (cd "$APP_DIR" && timeout "$PER_FILE_TIMEOUT" "$RB_BIN" run "tests/$TF_BASE"); then
+            rc=$?
+            [ "$rc" -eq 124 ] && echo "[FAIL] Timeout (${PER_FILE_TIMEOUT}s) running tests/$TF_BASE" >&2
+            exit "$rc"
+        fi
     fi
 done
 
