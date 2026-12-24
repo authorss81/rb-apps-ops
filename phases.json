@@ -3044,11 +3044,12 @@
       "accept": [
         "ops-core/verify.sh app-miller exits 0"
       ],
-      "status": "needs_human",
+      "status": "completed",
       "timeout_min": 60,
       "attempts": 9,
       "reopened_count": 0,
-      "deferred_attempts": 75
+      "deferred_attempts": 75,
+      "note": "verified passing in nightly sweep 51503374275"
     }
   ]
 }
