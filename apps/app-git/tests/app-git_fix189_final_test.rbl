@@ -1,0 +1,205 @@
+// Final app-fix-189 review: byte-accurate object indexing for multibyte
+// records, bounded unique temporary names, and Unicode tree round-trips.
+
+test "object index offsets count bytes not characters for utf8 records"
+    import AppGit
+    set root to "tests/.app_git_fix189_final_bytes"
+    expect AppGit.remove_repo(root).ok to be yes
+    set repo to AppGit.init(root).repo
+
+    set first to AppGit.write_blob(repo, "caf\u00e9\n")
+    expect first.ok to be yes
+    expect first.size to be 6
+    set second to AppGit.write_blob(repo, "plain\n")
+    expect second.ok to be yes
+    expect AppGit.read_blob(repo, first.id).content to be "caf\u00e9\n"
+    expect AppGit.read_blob(repo, second.id).content to be "plain\n"
+
+    set index_text to files.read(repo.object_index_path)
+    set index_lines to text.split(trim(index_text), "\n")
+    expect length(index_lines) to be 2
+    set first_fields to text.split(index_lines[0], " ")
+    set second_fields to text.split(index_lines[1], " ")
+    expect length(first_fields) to be 3
+    expect length(second_fields) to be 3
+    expect first_fields[0] to be first.id
+    expect second_fields[0] to be second.id
+    set first_offset to to_number(first_fields[1])
+    set first_length to to_number(first_fields[2])
+    set second_offset to to_number(second_fields[1])
+    expect first_offset to be 0
+    expect second_offset to be first_offset + first_length
+    set raw_objects to files.read(repo.objects_path)
+    set raw_first_line to text.split(raw_objects, "\n")[0]
+    expect second_offset to be AppGit.text_byte_length(raw_first_line) + 1
+    expect (second_offset > length(raw_first_line) + 1) to be yes
+    expect (AppGit.text_byte_length(raw_objects) > second_offset) to be yes
+
+    expect AppGit.verify_repo(repo).ok to be yes
+    set repaired to AppGit.repair_repo(repo)
+    expect repaired.ok to be yes
+    expect AppGit.read_blob(repo, first.id).content to be "caf\u00e9\n"
+    expect AppGit.read_blob(repo, second.id).content to be "plain\n"
+    expect AppGit.remove_repo(root).ok to be yes
+end
+
+test "temporary paths are unique bounded and keep their requested prefix"
+    import AppGit
+    set root to "tests/.app_git_fix189_final_temp"
+    expect AppGit.remove_repo(root).ok to be yes
+    set first to AppGit.unique_temp_path(root, "bundle")
+    set second to AppGit.unique_temp_path(root, "bundle")
+    expect first is not "" to be yes
+    expect second is not "" to be yes
+    expect first is not second to be yes
+    expect starts_with(first, root) to be yes
+    expect starts_with(second, root) to be yes
+    expect AppGit.unique_temp_path("", "bundle") to be ""
+
+    set huge to "tests/"
+    while AppGit.text_byte_length(huge) < 66000
+        set huge to huge + huge
+    end
+    expect AppGit.unique_temp_path(huge, "bundle") to be ""
+    expect AppGit.unique_temp_path(root, huge) to be ""
+    expect AppGit.remove_repo(root).ok to be yes
+end
+
+test "multibyte tree names and staged commits round-trip through checkout"
+    import AppGit
+    set root to "tests/fixtures/repo"
+    set target to "tests/fixtures/checkout"
+    expect AppGit.remove_repo(root).ok to be yes
+    set staged_file to root + "/caf\u00e9.txt"
+    set checked_file to target + "/caf\u00e9.txt"
+    if files.exists(staged_file) then
+        files.delete(staged_file)
+    end
+    if files.exists(checked_file) then
+        files.delete(checked_file)
+    end
+    set repo to AppGit.init(root).repo
+    files.write(staged_file, "utf8\n")
+    set staged to AppGit.run_command(root, ["add", "caf\u00e9.txt"])
+    expect staged.ok to be yes
+    set committed to AppGit.run_command(root, ["commit", "--staged", "-m", "unicode", "--author", "Ada <ada@example.test>", "--time", "100"])
+    expect committed.ok to be yes
+    expect AppGit.verify_repo(repo).ok to be yes
+    set checked_out to AppGit.checkout_external(repo, AppGit.head_commit(repo).id, target)
+    expect checked_out.ok to be yes
+    expect files.read(checked_file) to be "utf8\n"
+    files.delete(staged_file)
+    files.delete(checked_file)
+    expect AppGit.remove_repo(root).ok to be yes
+end
+
+test "temporary tags reject traversal separators controls non-nfc and metadata names"
+    import AppGit
+    set root to "tests/.app_git_fix189_final_tags"
+    expect AppGit.remove_repo(root).ok to be yes
+    set bad_tags to ["a/b", "a\\b", "..", ".", "../x", "a..b", "bad\u0000tag", "bad\ntag", "bad\u0007tag", "e\u0301", ".app-git-lock", ".git", "CON", "a:b", ""]
+    for each bad in bad_tags
+        expect AppGit.unique_temp_path(root, bad) to be ""
+    end
+    expect AppGit.unique_temp_path(root, 7) to be ""
+    expect AppGit.unique_temp_path(root, nothing) to be ""
+    expect AppGit.unique_temp_path(root, ["tmp"]) to be ""
+    set nfc_path to AppGit.unique_temp_path(root, "caf\u00e9")
+    expect nfc_path is not "" to be yes
+    expect contains(nfc_path, "caf\u00e9") to be yes
+    expect AppGit.remove_repo(root).ok to be yes
+end
+
+test "linear json scanner rejects adversarial quote and backslash runs quickly"
+    import AppGit
+    set adversarial to "["
+    while AppGit.text_byte_length(adversarial) < 70000
+        set adversarial to adversarial + "\""
+    end
+    set started to time_now().seconds
+    set quote_guard to AppGit.json_parse_bounded(adversarial, 131072)
+    expect quote_guard.ok to be no
+    expect contains(quote_guard.message, "unterminated") to be yes
+    expect time_now().seconds - started < 5 to be yes
+
+    set escaped to "["
+    while AppGit.text_byte_length(escaped) < 40000
+        set escaped to escaped + "\\\""
+    end
+    set escaped_guard to AppGit.json_parse_bounded(escaped, 131072)
+    expect escaped_guard.ok to be no
+    expect contains(escaped_guard.message, "unterminated") to be yes
+
+    // Escaped quotes and braces stay inside strings; balanced structure parses.
+    set valid to "{\"s\":\"a\\\"b\\\\c [ { ] }\", \"n\": 1}"
+    set parsed to AppGit.json_parse_bounded(valid, 1024)
+    expect parsed.ok to be yes
+    expect parsed.value.n to be 1
+    expect parsed.value.s to be "a\"b\\c [ { ] }"
+
+    // Even backslash runs before the closing quote terminate the string.
+    set even to "{\"s\":\"end\\\\\", \"n\": 2}"
+    set even_parsed to AppGit.json_parse_bounded(even, 1024)
+    expect even_parsed.ok to be yes
+    expect even_parsed.value.n to be 2
+
+    set root to "tests/.app_git_fix189_final_json_lock"
+    expect AppGit.remove_repo(root).ok to be yes
+    set repo to AppGit.init(root).repo
+    set lock_adv to adversarial
+    while AppGit.text_byte_length(lock_adv) > 65000
+        set lock_adv to text.slice(lock_adv, 0, length(lock_adv) - 1)
+    end
+    files.write(repo.lock_path, lock_adv)
+    set bad_lock to AppGit.lock_status_with_proc(repo, 0, "/proc")
+    expect bad_lock.exists to be yes
+    expect bad_lock.valid to be no
+    expect AppGit.remove_repo(root).ok to be yes
+end
+
+test "large non-ascii metadata is validated linearly without code point lists"
+    import AppGit
+    set large to "\u00e9\u65e5😀"
+    while AppGit.text_byte_length(large) < 30000
+        set large to large + large
+    end
+    expect AppGit.text_byte_length(large) > 30000 to be yes
+    expect AppGit.has_invalid_utf8(large) to be no
+    set started to time_now().seconds
+    expect AppGit.has_invalid_utf8(large) to be no
+    expect time_now().seconds - started < 5 to be yes
+
+    set root to "tests/.app_git_fix189_final_nonascii_lock"
+    expect AppGit.remove_repo(root).ok to be yes
+    set repo to AppGit.init(root).repo
+    set now to floor(time_now().seconds)
+    // Keep under MAX_LOCK_BYTES and verify the scan handles non-ASCII lock text.
+    set compact to json.stringify({pid: 4244, time: now - 1000, token: "unicode", pad: text.slice(large, 0, 12000)})
+    files.write(repo.lock_path, compact)
+    set lock_status to AppGit.lock_status_with_proc(repo, 0, "/proc")
+    expect lock_status.exists to be yes
+    expect lock_status.valid to be no
+    expect contains(lock_status.message, "missing a process start marker") to be yes
+    expect AppGit.remove_repo(root).ok to be yes
+end
+
+test "atomic write verifies committed content and refuses symlink targets"
+    import AppGit
+    set path to "tests/.app_git_fix189_final_atomic.txt"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    set first to AppGit.atomic_write_text(path, "old\n")
+    expect first.ok to be yes
+    expect first.committed to be yes
+    expect first.verified to be yes
+    set normal to AppGit.atomic_write_text(path, "final\n")
+    expect normal.ok to be yes
+    expect normal.committed to be yes
+    expect normal.verified to be yes
+    expect files.read(path) to be "final\n"
+    set before_secret to files.read("tests/fixtures_symlink/secret.txt")
+    expect AppGit.atomic_write_text("tests/fixtures_symlink/out/targetlink.txt", "pwned\n").ok to be no
+    expect files.read("tests/fixtures_symlink/secret.txt") to be before_secret
+    files.delete(path)
+end

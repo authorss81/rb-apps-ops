@@ -1,0 +1,61 @@
+ROUND=1
+  - `src/modules/vegeta_core.rbl:1945-1965` explicit `total` ignores duration entirely.
+  - `src/modules/vegeta_core.rbl:2690-2767`: pacing loop can sleep in 1-second chunks for up to 250,000 requests; with `rate=0.001`, that is ~7,930 years and ~250M sleep calls.
+  - **Fix:** enforce a global wall-clock deadline independent of `--total`, reject plans whose minimum runtime exceeds a sane cap, and test low-rate/high-total hostile configurations.
+
+- **[MAJOR] Production URL validation contains synthetic test bypasses**
+  - `src/modules/vegeta_core.rbl:1364-1378,1826-1827`: `echo://local` and specific `http://localhost:8080/echo` URLs are recognized as local echo targets and bypass real transport.
+  - `tests/app-vegeta_test.rbl:87-101,274-304`: production entrypoint tests rely on this synthetic behavior.
+  - **Fix:** move echo/scripted/injected drivers behind explicit test-only injection APIs, not magic production URLs; reject `echo://` in production URL policy.
+
+- **[MAJOR] Driver result sanitization is fail-open for malformed values**
+  - `src/modules/vegeta_core.rbl:2093-2149,2780-2797`: fractional `code` is floored (e.g. `200.9 -> 200` success), nonfinite/string latency becomes `0`, and invalid method becomes `GET` instead of failing closed.
+  - `tests/app-vegeta_test.rbl:1245-1277`: tests codify this coercion.
+  - **Fix:** malformed driver fields should produce an explicit failure result, not a coerced success; align live-run validation with `validate_replay_result`’s strictness.
+
+- **[MAJOR] Programmatic options fail-open on malformed numeric controls**
+  - `src/modules/vegeta_core.rbl:2531-2572`: `attack_options_error` validates only URL/body/headers/method.
+  - `src/modules/vegeta_core.rbl:1927-1987`: malformed `rate`, `duration_seconds`, `timeout_ms`, `workers`, and `total` are silently defaulted/clamped instead of rejected.
+  - **Fix:** validate numeric option types/ranges in `attack_options_error` before planning so direct API callers cannot bypass CLI parser checks.
+
+- **[MAJOR] Future HTTP client header policy permits framing/host-smuggling headers**
+  - `src/modules/vegeta_core.rbl:1013-1071,2559-2563`: only syntax and count are checked; duplicate `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, etc. are allowed.
+  - `tests/app-vegeta_test.rbl:601-624`: only syntax/control-character cases are tested.
+  - **Fix:** define forbidden/hop-by-hop and duplicate framing-header policy before enabling live HTTP; add smuggling/duplicate-header regression tests.
+
+- **[MINOR] Misleading constant-time helper**
+  - `src/modules/vegeta_core.rbl:3117-3147`: length-dependent early exits and per-character branches are not constant-time despite the name; comments disclaim a crypto guarantee, but exported naming is dangerous. Rename to comparison-only or implement true constant-time comparison for fixed-length tags.
+
+- **[MINOR] Exported helper algorithmic DoS surfaces**
+  - `src/modules/vegeta_core.rbl:2874-2901`: insertion sort plus `list_set` copying gives poor scaling on large string lists.
+  - `src/modules/vegeta_core.rbl:2904-2998`: iterative canonical JSON keeps a large stack/record model; bounded mostly by schema validation, but `encode_binary_unchecked`/direct helper use has no aggregate cap.
+
+NEEDS_MORE_SLICES: Harden replay authenticity with keyed integrity, bind file reads to fd dev/ino identity, redact URL credentials, enforce a global wall-clock deadline independent of `--total`, remove production echo/test URL bypasses, fail closed on malformed driver/options/header inputs, and add adversarial regression tests.
+timestamp=2026-12-26T15:54:58.819Z level=INFO run=a5efa005 message="Sent HTTP response" http.span=683838 role=server http.method=GET http.url=/api/event http.status=200
+timestamp=2026-12-26T15:54:58.832Z level=INFO run=a5efa005 message="shutdown started" signal=SIGTERM role=cli
+timestamp=2026-12-26T15:54:58.832Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/.git/HEAD type=file http.span=684012 role=server
+timestamp=2026-12-26T15:54:58.837Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/.config/opencode/skill type=file role=server
+timestamp=2026-12-26T15:54:58.838Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/.config/opencode/skills type=file role=server
+timestamp=2026-12-26T15:54:58.838Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/.opencode/skill type=file role=server
+timestamp=2026-12-26T15:54:58.838Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/.opencode/skills type=file role=server
+timestamp=2026-12-26T15:54:58.841Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/CLAUDE.md type=file role=server
+timestamp=2026-12-26T15:54:58.842Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/AGENTS.md type=file role=server
+timestamp=2026-12-26T15:54:58.842Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/CLAUDE.md type=file role=server
+timestamp=2026-12-26T15:54:58.842Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/AGENTS.md type=file role=server
+timestamp=2026-12-26T15:54:58.842Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-26T15:54:58.843Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-26T15:54:58.843Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-26T15:54:58.843Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-26T15:54:58.843Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/CLAUDE.md type=file role=server
+timestamp=2026-12-26T15:54:58.844Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/AGENTS.md type=file role=server
+timestamp=2026-12-26T15:54:58.844Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/.config/opencode/AGENTS.md type=file role=server
+timestamp=2026-12-26T15:54:58.860Z level=INFO run=a5efa005 message="watcher stopped" path=/etc type=entries http.span=684040 role=server
+timestamp=2026-12-26T15:54:58.860Z level=INFO run=a5efa005 message="watcher stopped" path=/ type=entries http.span=684040 role=server
+timestamp=2026-12-26T15:54:58.860Z level=INFO run=a5efa005 message="watcher stopped" path=/home type=entries http.span=684040 role=server
+timestamp=2026-12-26T15:54:58.860Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner type=entries http.span=684040 role=server
+timestamp=2026-12-26T15:54:58.861Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work type=entries http.span=684041 role=server
+timestamp=2026-12-26T15:54:58.861Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/rb-apps-ops type=entries http.span=684041 role=server
+timestamp=2026-12-26T15:54:58.861Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops type=entries http.span=684041 role=server
+timestamp=2026-12-26T15:54:58.861Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo type=entries http.span=684041 role=server
+timestamp=2026-12-26T15:54:58.861Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/.config/opencode type=directory http.span=684041 role=server
+timestamp=2026-12-26T15:54:58.861Z level=INFO run=a5efa005 message="watcher stopped" path=/home/runner/.opencode type=directory http.span=684041 role=server
