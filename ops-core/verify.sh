@@ -22,6 +22,15 @@ if grep -rnE "TODO|FIXME|unimplemented!" "$APP_DIR/src" >/dev/null 2>&1; then
     exit 5
 fi
 
+if git -C "$REPO_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    NEW_RB=$( { git -C "$REPO_DIR" ls-files --others --exclude-standard -- "apps/$APP/*.rb" "apps/$APP/**/*.rb"; git -C "$REPO_DIR" diff --cached --name-only --diff-filter=A -- "apps/$APP/*.rb" "apps/$APP/**/*.rb"; } 2>/dev/null || true )
+    if [ -n "$NEW_RB" ]; then
+        echo "[FAIL] Newly created .rb file(s) detected — rename to .rbl (never create new .rb files):" >&2
+        echo "$NEW_RB" >&2
+        exit 9
+    fi
+fi
+
 RB_BIN="$(command -v rb || true)"
 [ -n "$RB_BIN" ] || { echo "[FAIL] 'rb' compiler binary not found on PATH" >&2; exit 6; }
 
