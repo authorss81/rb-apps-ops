@@ -1,0 +1,157 @@
+test "precision: unsafe integer arithmetic fails closed without rejecting large floats"
+    import Spreadsheet
+    set max_safe to 9007199254740991
+    expect Spreadsheet.number_is_safe_integer(0) to be yes
+    expect Spreadsheet.number_is_safe_integer(max_safe) to be yes
+    expect Spreadsheet.number_is_safe_integer(-max_safe) to be yes
+    expect Spreadsheet.number_is_safe_integer(9007199254740992) to be no
+    expect Spreadsheet.number_is_safe_integer(1.5) to be no
+    expect Spreadsheet.number_is_safe_integer(1.7976931348623157e308) to be no
+    expect Spreadsheet.number_is_safe_integer(nothing) to be no
+    expect Spreadsheet.number_is_safe_integer("1") to be no
+
+    expect Spreadsheet.safe_integer_add_overflow(max_safe, 1) to be yes
+    expect Spreadsheet.safe_integer_add_overflow(-max_safe, -1) to be yes
+    expect Spreadsheet.safe_integer_add_overflow(max_safe, 0) to be no
+    expect Spreadsheet.safe_integer_add_overflow(max_safe, -1) to be no
+    expect Spreadsheet.safe_integer_add_overflow(1.5, 1) to be no
+    expect Spreadsheet.safe_integer_add_overflow(1.7976931348623157e308, 1) to be no
+    expect Spreadsheet.safe_integer_sub_overflow(-max_safe, 1) to be yes
+    expect Spreadsheet.safe_integer_sub_overflow(max_safe, -1) to be yes
+    expect Spreadsheet.safe_integer_sub_overflow(max_safe, 1) to be no
+    expect Spreadsheet.safe_integer_mul_overflow(max_safe, 2) to be yes
+    expect Spreadsheet.safe_integer_mul_overflow(max_safe, 1) to be no
+    expect Spreadsheet.safe_integer_mul_overflow(0, max_safe) to be no
+    expect Spreadsheet.safe_integer_mul_overflow(1.5, 2) to be no
+
+    expect Spreadsheet.apply_binary_operator("+", max_safe, 1) to be "#NUM!"
+    expect Spreadsheet.apply_binary_operator("-", -max_safe, 1) to be "#NUM!"
+    expect Spreadsheet.apply_binary_operator("*", max_safe, 2) to be "#NUM!"
+    expect Spreadsheet.sum_numbers([max_safe, 1]) to be "#NUM!"
+    expect Spreadsheet.product_numbers([max_safe, 2]) to be "#NUM!"
+    expect Spreadsheet.sum_numbers([1.7976931348623157e308, 0]) to be 1.7976931348623157e308
+    expect Spreadsheet.product_numbers([1.7976931348623157e308, 1]) to be 1.7976931348623157e308
+
+    set sheet to Spreadsheet.set_cell(Spreadsheet.empty_sheet(), "A1", "=9007199254740991+1")
+    expect Spreadsheet.get_value(sheet, "A1") to be "#NUM!"
+    set sheet to Spreadsheet.set_cell(sheet, "A2", "=9007199254740991*2")
+    expect Spreadsheet.get_value(sheet, "A2") to be "#NUM!"
+    set sheet to Spreadsheet.set_cell(sheet, "A3", "=ROUND(POWER(10,308),-20)")
+    expect Spreadsheet.get_value(sheet, "A3") to be 1e308
+end
+
+test "files: descriptor inspection rejects malformed and missing proc paths"
+    import Spreadsheet
+    expect Spreadsheet.workbook_fdinfo_regular_readable(nothing) to be no
+    expect Spreadsheet.workbook_fdinfo_regular_readable(42) to be no
+    expect Spreadsheet.workbook_fdinfo_regular_readable("") to be no
+    expect Spreadsheet.workbook_fdinfo_regular_readable("tests/fixtures/regular.csv") to be no
+    expect Spreadsheet.workbook_fdinfo_regular_readable("/proc/self/fd/not-a-number") to be no
+    expect Spreadsheet.workbook_fdinfo_regular_readable("/proc/self/fd/999999") to be no
+end
+
+test "paths: derived save sidecars cannot alias loaded or exported inputs"
+    import Spreadsheet
+    expect Spreadsheet.path_is_derived_sidecar(nothing, "book.json") to be no
+    expect Spreadsheet.path_is_derived_sidecar("book.json.bak", nothing) to be no
+    expect Spreadsheet.path_is_derived_sidecar("   ", "book.json") to be no
+    expect Spreadsheet.path_is_derived_sidecar("book.json", "   ") to be no
+    expect Spreadsheet.path_is_derived_sidecar("a" + bytes.text([0]) + "b.bak", "ab") to be no
+    expect Spreadsheet.path_is_derived_sidecar("book.json.bak", "book.json") to be yes
+    expect Spreadsheet.path_is_derived_sidecar("book.json.lock", "book.json") to be yes
+    expect Spreadsheet.path_is_derived_sidecar("book.json.lock.guard", "book.json") to be yes
+    expect Spreadsheet.path_is_derived_sidecar("book.json.lock.guard.1", "book.json") to be yes
+    expect Spreadsheet.path_is_derived_sidecar("book.json.corrupt", "book.json") to be yes
+    expect Spreadsheet.path_is_derived_sidecar("book.json.tmp", "book.json") to be yes
+    expect Spreadsheet.path_is_derived_sidecar("book.json.tmp.123", "book.json") to be yes
+    expect Spreadsheet.path_is_derived_sidecar("book.json", "book.json") to be no
+
+    set backup_collision to Spreadsheet.parse_arguments(["--load", "book.json.bak", "--save", "book.json", "--backup"])
+    expect backup_collision.error is not nothing to be yes
+    expect contains(backup_collision.error, "sidecar") to be yes
+    set lock_collision to Spreadsheet.parse_arguments(["--load", "book.json.lock", "--save", "book.json"])
+    expect contains(lock_collision.error, "sidecar") to be yes
+    set export_collision to Spreadsheet.parse_arguments(["book.json", "--save", "out.json", "--export", "out.json.tmp"])
+    expect contains(export_collision.error, "sidecar") to be yes
+    set guard_collision to Spreadsheet.parse_arguments(["--load", "book.json", "--save", "book.json", "--lock-timeout", "1"])
+    expect guard_collision.error to be "Save path must differ from input path."
+end
+
+test "tui: quoted paths, blank commands, and EOF-safe option parsing"
+    import Spreadsheet
+    set spaced to "tests/.spreadsheet slice20 file.json"
+    set spaced_csv to "tests/.spreadsheet slice20 file.csv"
+    for each candidate in [spaced, spaced + ".bak", spaced_csv]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+
+    set state to Spreadsheet.initial_state(Spreadsheet.set_cell(Spreadsheet.empty_sheet(), "A1", "7"))
+    set blank to Spreadsheet.apply_command(state, "")
+    expect blank.cursor_row to be 0
+    expect blank.message to be state.message
+    expect Spreadsheet.get_value(blank.sheet, "A1") to be 7
+    set blank_space to Spreadsheet.apply_command(state, "   \t  ")
+    expect blank_space.message to be state.message
+    expect blank_space.running to be yes
+
+    expect Spreadsheet.command_words_quoted(nothing) to be []
+    expect Spreadsheet.command_words_quoted(42) to be []
+    expect Spreadsheet.command_words_quoted("") to be []
+    expect Spreadsheet.command_words_quoted("   \t ") to be []
+    expect Spreadsheet.command_words_quoted("a\nb") to be []
+    expect Spreadsheet.command_words_quoted("a\rb") to be []
+    expect Spreadsheet.command_words_quoted("save \"unterminated") to be []
+    expect Spreadsheet.command_words_quoted("save 'unterminated") to be []
+    expect Spreadsheet.command_words_quoted("one \"two three\" four") to be ["one", "two three", "four"]
+    expect Spreadsheet.command_words_quoted("one 'two three' four") to be ["one", "two three", "four"]
+    expect Spreadsheet.command_words_quoted("\"a b\" c") to be ["a b", "c"]
+    expect Spreadsheet.command_words_quoted("a\\ b c") to be ["a b", "c"]
+    expect Spreadsheet.command_words_quoted("a\\z c") to be ["a\\z", "c"]
+    expect Spreadsheet.command_path_at("save \"my file\" backup", 1) to be "my file"
+    expect Spreadsheet.command_path_at("save \"my file\" backup", 2) to be "backup"
+    expect Spreadsheet.command_path_at("save \"my file\"", 9) to be ""
+    expect Spreadsheet.command_path_at("save \"unterminated", 1) to be ""
+
+    set saved to Spreadsheet.apply_command(state, "save \"" + spaced + "\" timeout 1")
+    expect contains(saved.message, "Saved") to be yes
+    expect files.exists(spaced) to be yes
+    set verified to Spreadsheet.apply_command(saved, "verify \"" + spaced + "\"")
+    expect contains(verified.message, "Verified") to be yes
+    set loaded to Spreadsheet.apply_command(Spreadsheet.initial_state(Spreadsheet.empty_sheet()), "load \"" + spaced + "\"")
+    expect contains(loaded.message, "Loaded") to be yes
+    expect Spreadsheet.get_value(loaded.sheet, "A1") to be 7
+    set exported to Spreadsheet.apply_command(state, "export \"" + spaced_csv + "\" delimiter ;")
+    expect contains(exported.message, "Exported") to be yes
+    expect files.exists(spaced_csv) to be yes
+    set imported to Spreadsheet.apply_command(Spreadsheet.initial_state(Spreadsheet.empty_sheet()), "import \"" + spaced_csv + "\" delimiter ;")
+    expect contains(imported.message, "Imported") to be yes
+    set malformed to Spreadsheet.apply_command(state, "save \"unterminated")
+    expect malformed.message to be "save needs a file path."
+
+    for each candidate in [spaced, spaced + ".bak", spaced_csv]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+end
+
+test "cli: script-name stripping preserves real positional script-named files"
+    import Spreadsheet
+    expect Spreadsheet.strip_script_argument(["src/main.rb", "a.csv"]) to be ["src/main.rb", "a.csv"]
+    expect Spreadsheet.strip_script_argument(["/absent/dir/spreadsheet.rbl", "a.csv"]) to be ["a.csv"]
+    expect Spreadsheet.strip_script_argument(["/absent/dir/main.rb", "a.csv"]) to be ["a.csv"]
+    expect Spreadsheet.strip_script_argument(["tests/fixtures/regular.csv", "a.csv"]) to be ["tests/fixtures/regular.csv", "a.csv"]
+
+    set too_long_utf8 to "=" + Spreadsheet.repeat_text("\u00e9", 4097)
+    set tokenized to Spreadsheet.tokenize_formula(too_long_utf8)
+    expect tokenized.ok to be no
+    expect contains(tokenized.message, "too long") to be yes
+    set stdin_probe to Spreadsheet.stdin_is_tty()
+    if stdin_probe is yes then
+        expect Spreadsheet.stdin_is_tty() to be yes
+    else
+        expect Spreadsheet.stdin_is_tty() to be no
+    end
+end

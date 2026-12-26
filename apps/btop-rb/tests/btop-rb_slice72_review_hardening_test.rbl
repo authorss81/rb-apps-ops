@@ -1,0 +1,95 @@
+// Btop-rb Slice 72 (app-fix-128) review hardening: strict typing for the
+// --history/--lock path options, an explicit sensitive-directory deny policy
+// for state paths (including root and root-owned immediate children), a
+// root-only private-parent requirement, and a test-gated/path-validated race
+// injection seam that cannot target absolute system paths.
+
+test "btop slice72: history and lock path options reject non-text values"
+    import btop_core
+    set s72_num_history to btop_core.sanitize_options({history: 42, proc_root: "tests/fixtures/proc"})
+    expect s72_num_history.history is nothing to be yes
+    expect length(s72_num_history.errors) > 0 to be yes
+    expect text.contains(text.join(s72_num_history.errors, " | "), "--history must be text") to be yes
+    set s72_record_history to btop_core.sanitize_options({history: {payload: [1, 2, 3]}, proc_root: "tests/fixtures/proc"})
+    expect s72_record_history.history is nothing to be yes
+    expect text.contains(text.join(s72_record_history.errors, " | "), "--history must be text") to be yes
+    set s72_num_lock to btop_core.sanitize_options({lock_path: 7, use_lock: no, proc_root: "tests/fixtures/proc"})
+    expect s72_num_lock.lock_path is nothing to be yes
+    expect text.contains(text.join(s72_num_lock.errors, " | "), "--lock must be text") to be yes
+    set s72_list_lock to btop_core.sanitize_options({lock_path: ["x"], use_lock: no, proc_root: "tests/fixtures/proc"})
+    expect s72_list_lock.lock_path is nothing to be yes
+    expect text.contains(text.join(s72_list_lock.errors, " | "), "--lock must be text") to be yes
+    // Valid text paths still pass unchanged (after trim), so the new typing
+    // check does not delete working behavior.
+    set s72_ok to btop_core.sanitize_options({history: " tests/fixtures/state.ckpt ", lock_path: " tests/fixtures/state.lock ", use_lock: yes, lock_explicit: yes, proc_root: "tests/fixtures/proc"})
+    expect s72_ok.history to be "tests/fixtures/state.ckpt"
+    expect s72_ok.lock_path to be "tests/fixtures/state.lock"
+    expect s72_ok.errors to be []
+end
+
+test "btop slice72: state paths reject sensitive system directories"
+    import BtopState
+    for each s72_path in ["/", "/etc/btop.ckpt", "/etc", "/boot/btop.ckpt", "/dev/btop.ckpt", "/sys/btop.ckpt", "/proc/btop.ckpt", "/root/btop.ckpt", "/usr/local/btop.ckpt", "/bin/btop.ckpt", "/sbin/btop.ckpt", "/lib/btop.ckpt", "/lib64/btop.ckpt", "/var/lib/btop.ckpt", "/run/btop.ckpt", "/btop-rb-immediate-child.ckpt"]
+        set s72_policy to BtopState.state_path_policy_for_root(s72_path, "tests/fixtures/proc")
+        expect s72_policy.ok to be no
+        expect s72_policy.reason to be "sensitive_parent"
+    end
+    // /var/run remains classified as a shared temp root (also denied).
+    set s72_var_run to BtopState.state_path_policy_for_root("/var/run/btop.ckpt", "tests/fixtures/proc")
+    expect s72_var_run.ok to be no
+    expect s72_var_run.reason to be "shared_temp_dir"
+    // A normal private-ish project path is not rejected by the sensitive list
+    // (it may still fail for mode/uid reasons only when metadata exposes it).
+    set s72_normal to BtopState.state_path_policy_for_root("tests/fixtures/tmp-btop-s72-normal.ckpt", "tests/fixtures/proc")
+    expect s72_normal.reason is not "sensitive_parent" to be yes
+end
+
+test "btop slice72: root must use a private state parent directory"
+    import BtopState
+    // 0o40700 is private and acceptable for uid 0.
+    set s72_root_private to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16832, uid: 0}, 0)
+    expect s72_root_private.ok to be yes
+    expect s72_root_private.reason to be "ok"
+    // 0o40755 exposes group/other bits and is rejected even for root.
+    set s72_root_shared to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16877, uid: 0}, 0)
+    expect s72_root_shared.ok to be no
+    expect s72_root_shared.reason to be "non_private_parent"
+    // 0o40750 (group read/execute) is likewise non-private for root.
+    set s72_root_group to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16872, uid: 0}, 0)
+    expect s72_root_group.ok to be no
+    expect s72_root_group.reason to be "non_private_parent"
+    // Non-root callers keep the existing group/world-writable policy.
+    set s72_user_shared_read to BtopState.state_parent_policy_check({kind: "directory", is_symlink: no, mode: 16877, uid: 4242}, 4242)
+    expect s72_user_shared_read.ok to be yes
+end
+
+test "btop slice72: no production race-injection hook and real symlink swaps fail closed"
+    import BtopState
+    // The previous test-only race-injection seam was a production backdoor
+    // (a hardcoded token enabled arbitrary leaf replacement). It has been
+    // removed; the boundary must now prove its defenses against real
+    // filesystem state rather than a self-reported seam flag.
+    set s72_boundary to BtopState.state_io_boundary_status()
+    expect s72_boundary.race_injection_seam to be no
+    expect s72_boundary.race_seam_test_gated to be no
+    // A planted symlink leaf is refused without following or mutating the
+    // target, and a plain relative state file still reads normally.
+    set s72_nonce to text.replace(uuid.generate(), "-", "")
+    set s72_link to "tests/fixtures/symlink-state.ckpt"
+    set s72_target_before to files.read("tests/fixtures/proc/stat")
+    expect path.lstat(s72_link).is_symlink to be yes
+    set s72_read to BtopState.read_text_status(s72_link)
+    expect s72_read.ok to be no
+    expect s72_read.text to be ""
+    set s72_write to BtopState.write_exclusive_file(s72_link, "attacker\n")
+    expect s72_write.ok to be no
+    // The symlink and its target are untouched by both attempts.
+    expect path.lstat(s72_link).is_symlink to be yes
+    expect files.read("tests/fixtures/proc/stat") to be s72_target_before
+    set s72_plain_path to "tests/fixtures/tmp-btop-s72-plain-" + s72_nonce + ".txt"
+    files.write(s72_plain_path, "plain-safe\n")
+    set s72_plain to BtopState.read_text_status(s72_plain_path)
+    expect s72_plain.ok to be yes
+    expect s72_plain.text to be "plain-safe\n"
+    files.delete(s72_plain_path)
+end
