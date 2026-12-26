@@ -1,0 +1,79 @@
+// Review round 32 findings: fail-closed lstat error handling in rollback,
+// repository reads, and destination checks; prior-byte restoration for staged
+// repository writes; descriptor-pinned private staging.
+
+test "round32 lstat errors fail closed for rollback and repository reads"
+    import AppRestic
+    set t_denied to "/root/restic_round32_no_such_file_or_directory"
+    set t_detail to AppRestic.safe_lstat_detail(t_denied)
+    expect t_detail.ok to be no
+    expect t_detail.conclusive_missing to be no
+    expect t_detail.classification to be "error"
+    expect AppRestic.safe_lstat(t_denied) to be nothing
+    // Previously safe_lstat returning nothing was treated as absence and
+    // rollback reported success; non-conclusive errors must fail closed.
+    set t_rollback to AppRestic.rollback_committed_pinned_output(t_denied, "committed payload")
+    expect t_rollback.ok to be no
+    expect contains(t_rollback.message, "cannot determine") to be yes
+    set t_restore_rollback to AppRestic.restore_rollback_pinned_output(t_denied, t_denied, "child", "expected", no, "")
+    expect t_restore_rollback.ok to be no
+    expect contains(t_restore_rollback.message, "cannot determine") to be yes
+    // Lock/config object reads must not report EACCES/I/O errors as not found.
+    set t_read to AppRestic.safe_local_read(t_denied, 1024)
+    expect t_read.ok to be no
+    expect t_read.found to be no
+    expect contains(t_read.message, "Cannot inspect") to be yes
+    // Conclusive missing path is classified differently (behavioral).
+    set t_missing_detail to AppRestic.safe_lstat_detail("tests/restic_round32_definitely_missing_zzzz.txt")
+    expect t_missing_detail.ok to be no
+    expect t_missing_detail.conclusive_missing to be yes
+    expect t_missing_detail.classification to be "missing"
+end
+
+test "round32 staged repository writes capture and restore prior bytes"
+    import AppRestic
+    set t_dir to "tests/fixtures"
+    set t_file to t_dir + "/restic_round32_mutable_object.txt"
+    if files.exists(t_file) then
+        files.delete(t_file)
+    end
+    expect AppRestic.safe_local_write_staged_in(nothing, t_file, "first committed bytes\n").ok to be yes
+    expect files.read(t_file) to be "first committed bytes\n"
+    expect AppRestic.safe_local_write_staged_in(nothing, t_file, "second committed bytes\n").ok to be yes
+    expect files.read(t_file) to be "second committed bytes\n"
+    // Behavioral: rollback restores prior bytes when prior was present.
+    set t_restore to AppRestic.restore_rollback_pinned_output(t_dir, t_file, "restic_round32_mutable_object.txt", "second committed bytes\n", yes, "first committed bytes\n")
+    expect t_restore.ok to be yes
+    expect files.read(t_file) to be "first committed bytes\n"
+    // Rollback of a file that did not exist before removes it.
+    set t_new to t_dir + "/restic_round32_new_object.txt"
+    if files.exists(t_new) then
+        files.delete(t_new)
+    end
+    files.write(t_new, "temp")
+    set t_restore_new to AppRestic.restore_rollback_pinned_output(t_dir, t_new, "restic_round32_new_object.txt", "temp", no, "")
+    expect t_restore_new.ok to be yes
+    expect files.exists(t_new) to be no
+    files.delete(t_file)
+end
+
+test "round32 exact fallback uses descriptor-pinned staging without files.copy"
+    import AppRestic
+    // Behavioral: exact bounded private copy read preserves bytes through pinned fd path.
+    set t_path to "tests/restic_round32_pinned.txt"
+    set t_text to "a\r\nb\nc\rd"
+    files.write(t_path, t_text)
+    set t_before to AppRestic.live_fd_names()
+    set t_handle to files.open_lines(t_path)
+    set t_after to AppRestic.live_fd_names()
+    set t_fd_path to AppRestic.pinned_new_fd_path(t_before, t_after, AppRestic.path_real_text(t_path))
+    expect t_fd_path is not "" to be yes
+    set t_read to AppRestic.exact_bounded_private_copy_read(t_fd_path, 8, 8, AppRestic.validation_budget_new())
+    expect t_read.ok to be yes
+    expect t_read.text to be t_text
+    // Oversized read must fail closed.
+    set t_oversized to AppRestic.exact_bounded_private_copy_read(t_fd_path, 9, 8, AppRestic.validation_budget_new())
+    expect t_oversized.ok to be no
+    files.close(t_handle)
+    files.delete(t_path)
+end
