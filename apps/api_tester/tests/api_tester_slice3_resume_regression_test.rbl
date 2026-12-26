@@ -1,0 +1,39 @@
+test "cli hardening: unknown options fail closed without throwing"
+    import ApiTester
+    set parsed to ApiTester.parse_arguments(["--bogus-option"])
+    expect parsed.error is nothing to be no
+    expect contains(parsed.error, "Unknown option") to be yes
+    expect parsed.suite_path is nothing to be yes
+    set result to ApiTester.run_cli(["--bogus-option"], nothing, nothing)
+    expect result.ok to be no
+    expect contains(result.error, "--bogus-option") to be yes
+    expect result.action to be "none"
+    expect ApiTester.main(["--bogus-option"]) to be nothing
+    set missing_value to ApiTester.run_cli(["--url"], nothing, nothing)
+    expect missing_value.ok to be no
+    expect contains(missing_value.error, "--url needs a value") to be yes
+    set double_dash to ApiTester.parse_arguments(["--", "--bogus-option"])
+    expect double_dash.error is nothing to be yes
+    expect double_dash.suite_path to be "--bogus-option"
+    expect double_dash.url is nothing to be yes
+end
+
+test "cli hardening: numeric parsers reject malformed and out-of-range values"
+    import ApiTester
+    expect ApiTester.parse_count("0", "count", 0, 10).ok to be yes
+    expect ApiTester.parse_count("0", "count", 0, 10).value to be 0
+    expect ApiTester.parse_count("", "count", 0, 10).ok to be no
+    expect ApiTester.parse_count("1.5", "count", 0, 10).ok to be no
+    expect ApiTester.parse_count("10", "count", 0, 10).ok to be yes
+    expect ApiTester.parse_count("11", "count", 0, 10).ok to be no
+    expect ApiTester.parse_decimal("0.25", "delay", 0, 60).ok to be yes
+    expect ApiTester.parse_decimal("0.25", "delay", 0, 60).value to be 0.25
+    expect ApiTester.parse_decimal("NaN", "delay", 0, 60).ok to be no
+    expect ApiTester.parse_decimal("Infinity", "delay", 0, 60).ok to be no
+    expect ApiTester.parse_decimal("-0.1", "delay", 0, 60).ok to be no
+    expect ApiTester.parse_decimal("60.1", "delay", 0, 60).ok to be no
+    expect ApiTester.valid_format(nothing) to be no
+    expect ApiTester.valid_format("TAP") to be yes
+    expect ApiTester.warnings_add(nothing, "w") to be ["w"]
+    expect ApiTester.warnings_add(["a"], "b") to be ["a", "b"]
+end
