@@ -4,7 +4,7 @@
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
   "pending": 83,
-  "completed": 66,
+  "completed": 68,
   "phases": [
     {
       "id": "app-001",
@@ -3075,6 +3075,32 @@
       "status": "completed",
       "slice": 1,
       "completed_at": "2026-12-27T02:25:09Z",
+      "timeout_min": 90
+    },
+    {
+      "id": "app-193",
+      "app": "app-logtail",
+      "title": "Structured JSONL/text log tailer, level/substring filter, and severity/top-source summarizer",
+      "goal": "Implement pure-Redblue application app-logtail with full error handling and 10+ unit/edge-case tests.",
+      "accept": [
+        "ops-core/verify.sh app-logtail exits 0"
+      ],
+      "status": "completed",
+      "slice": 1,
+      "completed_at": "2026-12-27T14:02:20Z",
+      "timeout_min": 90
+    },
+    {
+      "id": "app-194",
+      "app": "app-portscan-sim",
+      "title": "Deterministic service inventory port-scan simulator with banner probe, risk scoring, and diffing",
+      "goal": "Implement pure-Redblue application app-portscan-sim with full error handling and 10+ unit/edge-case tests.",
+      "accept": [
+        "ops-core/verify.sh app-portscan-sim exits 0"
+      ],
+      "status": "completed",
+      "slice": 1,
+      "completed_at": "2026-12-27T14:02:20Z",
       "timeout_min": 90
     }
   ]
