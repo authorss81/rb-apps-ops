@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 82,
+  "pending": 83,
   "completed": 68,
   "phases": [
     {
@@ -3114,6 +3114,20 @@
       "goal": "Make `ops-core/verify.sh app-goaccess` exit 0. The nightly sweep failed with:\n  - \u001b[31m67. goaccess: write_metrics writes an exposition file\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m68. goaccess: run_once writes metrics for a one-shot analysis\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m69. goaccess: parse_args reads slice two streaming options\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m70. goaccess: run_follow performs a bounded refresh with checkpoint and metrics\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m71. goaccess: prometheus lifetime counters survive truncation and rebuild\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m72. goaccess: tailer tolerates a transiently missing log\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m73. goaccess: apply_key treats an empty command as end-of-input quit\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m74. goaccess: parse_args reports unknown options and invalid formats\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m75. goaccess: run_once returns a failure result for a missing log\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
       "accept": [
         "ops-core/verify.sh app-goaccess exits 0",
+        "Every existing tests/ file for the target passes unchanged"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-fix-196",
+      "app": "app-zoxide",
+      "is_fix": true,
+      "priority": "fix",
+      "title": "Fix failing suite: app-zoxide",
+      "goal": "Make `ops-core/verify.sh app-zoxide` exit 0. The nightly sweep failed with:\n  - \u001b[31m8. corrupt native databases salvage valid entries\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'app_zoxide_core'\n  - \u001b[31m9. a valid backup restores after corruption\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'app_zoxide_core'\n  - \u001b[31m10. concurrent saves merge paths and concurrent increments\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'app_zoxide_core'\n  - \u001b[31m11. persistent add remove and import export round trip\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'app_zoxide_core'\n  - \u001b[31m12. interactive picker navigates filters accepts and cancels\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'app_zoxide_core'\n  - \u001b[31m13. interactive selection supports keys and direct indexes\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'app_zoxide_core'\n  - \u001b[31m14. shell hooks for bash zsh and fish include exclusions\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'app_zoxide_core'\n  - \u001b[31m15. cli option parser handles the full surface and errors\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'app_zoxide_core'\n  - \u001b[31m16. cli adds queries lists exports and removes with exclusions\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'app_zoxide_core'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "accept": [
+        "ops-core/verify.sh app-zoxide exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
       "status": "pending",
