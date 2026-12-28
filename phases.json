@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 81,
+  "pending": 82,
   "completed": 68,
   "phases": [
     {
@@ -3104,6 +3104,20 @@
       "slice": 1,
       "completed_at": "2026-12-27T14:02:20Z",
       "timeout_min": 90
+    },
+    {
+      "id": "app-fix-195",
+      "app": "app-goaccess",
+      "is_fix": true,
+      "priority": "fix",
+      "title": "Fix failing suite: app-goaccess",
+      "goal": "Make `ops-core/verify.sh app-goaccess` exit 0. The nightly sweep failed with:\n  - \u001b[31m67. goaccess: write_metrics writes an exposition file\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m68. goaccess: run_once writes metrics for a one-shot analysis\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m69. goaccess: parse_args reads slice two streaming options\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m70. goaccess: run_follow performs a bounded refresh with checkpoint and metrics\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m71. goaccess: prometheus lifetime counters survive truncation and rebuild\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m72. goaccess: tailer tolerates a transiently missing log\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m73. goaccess: apply_key treats an empty command as end-of-input quit\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m74. goaccess: parse_args reports unknown options and invalid formats\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\n  - \u001b[31m75. goaccess: run_once returns a failure result for a missing log\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'goaccess_core'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "accept": [
+        "ops-core/verify.sh app-goaccess exits 0",
+        "Every existing tests/ file for the target passes unchanged"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
   ]
 }
