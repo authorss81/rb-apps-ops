@@ -1872,7 +1872,7 @@
       "id": "app-119",
       "app": "app-bandwhich",
       "title": "Terminal bandwidth monitor with per-process and per-connection live throughput",
-      "goal": "Implement a cross-platform TUI that samples /proc/net/tcp, /proc/net/udp and socket inode tables to attribute traffic to processes and remote endpoints. Maintain a bounded LRU of connections, refresh at a configurable interval, and degrade gracefully when /proc entries vanish or permissions are insufficient. Provide sortable views, byte/packet counters and a headless snapshot mode for scripting.",
+      "goal": "Known failing sweep assertions (fix these first):\n  - \u001b[31m1. render see6\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'bandwhich_core'\nOriginal goal: Implement a cross-platform TUI that samples /proc/net/tcp, /proc/net/udp and socket inode tables to attribute traffic to processes and remote endpoints. Maintain a bounded LRU of connections, refresh at a configurable interval, and degrade gracefully when /proc entries vanish or permissions are insufficient. Provide sortable views, byte/packet counters and a headless snapshot mode for scripting.",
       "accept": [
         "ops-core/verify.sh app-bandwhich exits 0",
         "TUI refreshes without flicker at 1s default and tolerates disappearing sockets between scans",
