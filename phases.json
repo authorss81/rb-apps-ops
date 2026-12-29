@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 87,
+  "pending": 88,
   "completed": 68,
   "phases": [
     {
@@ -3193,6 +3193,20 @@
       "goal": "Make `ops-core/verify.sh csv_inspector` exit 0. The nightly sweep failed with:\n  - \u001b[31m1. slice3h: snapshot metadata headers and shape are strictly validated\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'CsvInspector'\n  - \u001b[31m2. slice3h: no-recover disables backup fallback and quarantine\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'CsvInspector'\n  - \u001b[31m3. slice3h: no-recover does not use a backup when the main file is missing\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'CsvInspector'\n  - \u001b[31m4. slice3h: lock release verifies both pid and session\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'CsvInspector'\n  - \u001b[31m5. slice3h: count fast path agrees with full parsing across delimiters\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'CsvInspector'\n  - \u001b[31m6. slice3h: run_cli roundtrips delimiter no-header options and unicode\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'CsvInspector'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
       "accept": [
         "ops-core/verify.sh csv_inspector exits 0",
+        "Every existing tests/ file for the target passes unchanged"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-fix-201",
+      "app": "sysmon",
+      "is_fix": true,
+      "priority": "fix",
+      "title": "Fix failing suite: sysmon",
+      "goal": "Make `ops-core/verify.sh sysmon` exit 0. The nightly sweep failed with:\n  - \u001b[31m1. sysmon hardening: checkpoints tolerate a UTF-8 BOM and trailing carriage returns\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'sysmon_core'\n  - \u001b[31m2. sysmon hardening: conflicting output formats are rejected\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'sysmon_core'\n  - \u001b[31m3. sysmon hardening: uid filters must be integers\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'sysmon_core'\n  - \u001b[31m4. sysmon hardening: the lock path cannot alias the checkpoint backup\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'sysmon_core'\n  - \u001b[31m5. sysmon hardening: heartbeats never move backwards under clock skew\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'sysmon_core'\n  - \u001b[31m6. sysmon hardening: a repaired checkpoint remains readable after encoding tolerance\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'sysmon_core'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "accept": [
+        "ops-core/verify.sh sysmon exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
       "status": "pending",
