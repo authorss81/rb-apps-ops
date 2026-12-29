@@ -1,0 +1,1 @@
+{"name": "restore-cli", "requests": [{"name": "good", "request": {"method": "GET", "url": "http://example.test/text"}, "ok": true, "passed": 1, "failed": 0}], "ok": true}
