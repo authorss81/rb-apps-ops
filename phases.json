@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 83,
+  "pending": 84,
   "completed": 68,
   "phases": [
     {
@@ -3157,6 +3157,20 @@
       "reopened_count": 0,
       "claimed_by": "worker-4",
       "claimed_at": "2026-12-29T04:55:28Z"
+    },
+    {
+      "id": "app-fix-198",
+      "app": "app-stern",
+      "is_fix": true,
+      "priority": "fix",
+      "title": "Fix failing suite: app-stern",
+      "goal": "Make `ops-core/verify.sh app-stern` exit 0. The nightly sweep failed with:\n  - \u001b[31m11. stern: watch events add modify and delete pods and close stale streams\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m12. stern: replacement pod with a new UID gets new streams and old closes\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m13. stern: memory transport reconnects retain resource version and dedup lines\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m14. stern: 410 watch errors trigger a relist without duplicate output\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m15. stern: multiplexed output sorts by timestamp and colors active streams distinctly\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m16. stern: include and exclude filters run before rendered output\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m17. stern: cancellation closes streams and exits zero without more requests\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m18. stern: missing server and bad options report non-zero exits\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m19. stern: an empty pod list is a successful no-op\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "accept": [
+        "ops-core/verify.sh app-stern exits 0",
+        "Every existing tests/ file for the target passes unchanged"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
   ]
 }
