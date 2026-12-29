@@ -1,0 +1,61 @@
+ROUND=1
+
+[MAJOR] Huge numeric options are accepted and passed to list `take` without upper clamping
+- `apps/app-xsv/src/app_xsv.rbl:49-88` accepts 15-digit integers; `:260-272` and `:286-298` store them; validation `:426-434` checks only negatives.
+- `apps/app-xsv/src/app_xsv.rbl:891-892` and `apps/app-xsv/src/xsv_index.rbl:262-264` pass these values directly to `take`, risking runtime allocation/overflow differences or denial of service across cores.
+- Fix: clamp `--length`/`--limit` to row/output caps or at least `length(list)` before calling `take`.
+
+[MAJOR] Unvalidated index path reaches filesystem calls before error-safe validation
+- `apps/app-xsv/src/app_xsv.rbl:1804-1806` calls `files.exists(rf_ipath)` before `apps/app-xsv/src/xsv_index.rbl:883-889` (`load_index`/`check_index_path`) validates NUL bytes, symlink components, or path shape.
+- Invalid/NUL/overlong index paths can throw outside the result-record error contract; `apps/app-xsv/src/app-xsv.rbl:11-13` has no exception boundary, so the process can crash with an uncontrolled error.
+- Fix: validate `rf_ipath` with `check_index_path` before any filesystem probe and guard all path probes consistently.
+
+[MAJOR] CSV formula injection is unmitigated in generated output
+- `apps/app-xsv/src/xsv_csv.rbl:1229-1243` quotes only delimiters/quotes/newlines; fields beginning with `=`, `+`, `-`, `@`, tab, or CR are emitted unchanged.
+- Outputs flow from `apps/app-xsv/src/app_xsv.rbl:852`, `:906`, `:1363`, `:1743`, and `:1900`; opening generated files in Excel/Sheets enables formula execution/data exfiltration.
+- Fix: provide an explicit safe-export/formula-neutralization policy (e.g. opt-in prefix/escaping) and document default data-preservation behavior.
+
+[MAJOR] “Durable” atomic writes never `fsync` file or parent directory
+- `apps/app-xsv/src/xsv_index.rbl:463-464` creates the temp file, `:486-494` does a cache readback, `:523-527` renames, and `:540` closes; no fsync of temp data or parent directory occurs.
+- A crash/power loss can leave a missing or zero-length renamed index/output despite the durability claims. Fix: fsync temp before rename and fsync parent after rename, with error handling.
+
+[MAJOR] Tests contain weak/fake assurance and miss the demonstrated bypass classes
+- `apps/app-xsv/tests/app-xsv_adversarial_test.rbl:648-650` only greps source text for `sys.exit` — a comment or dead string would pass; it does not execute the entry point or verify process exit codes/stdout/stderr.
+- Regex tests `apps/app-xsv/tests/app-xsv_adversarial_test.rbl:217-273` and `:462-516` do not cover overlapping classes, wildcard alternation, or `-i` case-fold bypasses.
+- Hardening tests `apps/app-xsv/tests/app-xsv_adversarial_test.rbl:559-630` test only static symlinks, not ancestor swaps, concurrent mutation, same-inode growth, temp cleanup on failure, or huge `--length`/`--limit` values; `apps/app-xsv/tests/app-xsv_hardening_test.rbl:35-70` tests overflow above 15 digits but not accepted 15-digit extremes.
+- Fix: add process-level CLI tests and adversarial race/timeout/boundary tests for the cases above.
+
+[MAJOR] Valid CSV headers with commas, surrounding whitespace, or empty names cannot be selected by name
+- `apps/app-xsv/src/app_xsv.rbl:563` splits the selector on commas and `:584-590` trims each token, while `:455-457` rejects empty tokens.
+- Headers such as `"a,b"`, `" a "`, or `""` cannot be addressed; an exclusion token `!name` also shadows a real header literally named `!name`.
+- Fix: support quoted/escaped selector tokens or an unambiguous header-index syntax, and test these edge cases.
+
+NEEDS_MORE_SLICES: close the ReDoS, ancestor-symlink/read-growth TOCTOU, and unvalidated-path gaps; add fsync durability, safe CSV formula export policy, and adversarial process/race/ReDoS regression tests.
+timestamp=2026-12-29T05:13:37.612Z level=INFO run=3bee6d22 message="Sent HTTP response" http.span=701712 role=server http.method=GET http.url=/api/event http.status=200
+timestamp=2026-12-29T05:13:37.629Z level=INFO run=3bee6d22 message="shutdown started" signal=SIGTERM role=cli
+timestamp=2026-12-29T05:13:37.629Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/.git/HEAD type=file http.span=701843 role=server
+timestamp=2026-12-29T05:13:37.632Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/.config/opencode/skill type=file role=server
+timestamp=2026-12-29T05:13:37.632Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/.config/opencode/skills type=file role=server
+timestamp=2026-12-29T05:13:37.632Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/.opencode/skill type=file role=server
+timestamp=2026-12-29T05:13:37.632Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/.opencode/skills type=file role=server
+timestamp=2026-12-29T05:13:37.634Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/CLAUDE.md type=file role=server
+timestamp=2026-12-29T05:13:37.635Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/AGENTS.md type=file role=server
+timestamp=2026-12-29T05:13:37.635Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/CLAUDE.md type=file role=server
+timestamp=2026-12-29T05:13:37.635Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/AGENTS.md type=file role=server
+timestamp=2026-12-29T05:13:37.635Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-29T05:13:37.635Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-29T05:13:37.635Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-29T05:13:37.635Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-29T05:13:37.635Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/CLAUDE.md type=file role=server
+timestamp=2026-12-29T05:13:37.636Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/AGENTS.md type=file role=server
+timestamp=2026-12-29T05:13:37.636Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/.config/opencode/AGENTS.md type=file role=server
+timestamp=2026-12-29T05:13:37.646Z level=INFO run=3bee6d22 message="watcher stopped" path=/etc type=entries http.span=701860 role=server
+timestamp=2026-12-29T05:13:37.646Z level=INFO run=3bee6d22 message="watcher stopped" path=/ type=entries http.span=701860 role=server
+timestamp=2026-12-29T05:13:37.646Z level=INFO run=3bee6d22 message="watcher stopped" path=/home type=entries http.span=701860 role=server
+timestamp=2026-12-29T05:13:37.647Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner type=entries http.span=701861 role=server
+timestamp=2026-12-29T05:13:37.647Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work type=entries http.span=701861 role=server
+timestamp=2026-12-29T05:13:37.647Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/rb-apps-ops type=entries http.span=701861 role=server
+timestamp=2026-12-29T05:13:37.647Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops type=entries http.span=701861 role=server
+timestamp=2026-12-29T05:13:37.647Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo type=entries http.span=701861 role=server
+timestamp=2026-12-29T05:13:37.647Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/.config/opencode type=directory http.span=701861 role=server
+timestamp=2026-12-29T05:13:37.647Z level=INFO run=3bee6d22 message="watcher stopped" path=/home/runner/.opencode type=directory http.span=701861 role=server
