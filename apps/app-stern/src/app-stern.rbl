@@ -1,0 +1,7 @@
+// app-stern entry point. The implementation lives in src/modules/stern_core.rbl.
+import sys
+import stern_core
+set stern_entry_result to stern_core.main(sys.argv())
+if stern_entry_result.exit_code is not 0 then
+    sys.exit(stern_entry_result.exit_code)
+end

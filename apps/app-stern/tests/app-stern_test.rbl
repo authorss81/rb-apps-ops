@@ -1,0 +1,2510 @@
+// app-stern tests: deterministic unit and integration coverage for options,
+// pod/watch/log parsing, server-side request parameters, color assignment,
+// pod churn, resource-version reconnects, duplicate suppression, multiplexed
+// output and graceful cancellation.
+test "stern: duration timestamp and encoding helpers"
+    import stern_core
+    expect stern_core.stern_parse_duration("1h30m") to be 5400
+    expect stern_core.stern_parse_duration("45s") to be 45
+    expect stern_core.stern_parse_duration("2d") to be 172800
+    expect stern_core.stern_parse_duration("500ms") to be 0.5
+    expect stern_core.stern_parse_duration("1.5h") to be 5400
+    expect stern_core.stern_parse_duration("") is nothing to be yes
+    expect stern_core.stern_parse_duration("10x") is nothing to be yes
+    expect stern_core.stern_parse_duration("abc") is nothing to be yes
+    expect stern_core.stern_parse_timestamp("2026-01-02T03:04:05Z") is nothing to be no
+    expect stern_core.stern_parse_timestamp("not-a-time") is nothing to be yes
+    expect stern_core.stern_percent_encode("team a/b") to be "team%20a%2Fb"
+    expect stern_core.stern_split_csv(" a, b ,,c ") to be ["a", "b", "c"]
+    expect stern_core.stern_tail_list([1, 2, 3, 4], 2) to be [3, 4]
+    expect stern_core.stern_tail_list([1, 2], 5) to be [1, 2]
+    expect stern_core.stern_clamp(9, 1, 5) to be 5
+end
+test "stern: pods parse metadata labels containers and init containers"
+    import stern_core
+    import stern_fixtures
+    set raw to stern_fixtures.pod_full("web-0", "u1", "prod", ["web", "metrics"], ["init-db"], {app: "web", tier: "frontend"})
+    set pod to stern_core.stern_parse_pod(raw)
+    expect pod.name to be "web-0"
+    expect pod.namespace to be "prod"
+    expect pod.uid to be "u1"
+    expect pod.identity to be "u1"
+    expect pod.containers to be ["web", "metrics"]
+    expect pod.init_containers to be ["init-db"]
+    expect pod.labels.app to be "web"
+    expect pod.phase to be "Running"
+    expect pod.present to be yes
+    set body to stern_fixtures.pod_list_body([raw], "17")
+    set parsed to stern_core.stern_parse_pod_list_body(body)
+    expect parsed.ok to be yes
+    expect parsed.resource_version to be "17"
+    expect length(parsed.pods) to be 1
+    expect parsed.pods[0].name to be "web-0"
+    set single to stern_core.stern_parse_pod_list_body(json.stringify(raw))
+    expect single.ok to be yes
+    expect length(single.pods) to be 1
+    expect single.resource_version to be "1"
+    set broken to stern_core.stern_parse_pod_list_body("{not json")
+    expect broken.ok to be no
+    expect text.contains(broken.error, "cannot parse") to be yes
+end
+test "stern: pod queries selectors container filters and namespaces compose"
+    import stern_core
+    import stern_fixtures
+    set pod to stern_core.stern_parse_pod(stern_fixtures.pod_full("web-0", "u1", "prod", ["web", "sidecar"], [], {app: "web", tier: "frontend"}))
+    set options to stern_core.stern_default_options()
+    set options.namespace to "prod"
+    expect stern_core.stern_pod_matches(pod, options) to be yes
+    set options.namespace to "dev"
+    expect stern_core.stern_pod_matches(pod, options) to be no
+    set options.namespace to ""
+    set options.all_namespaces to yes
+    set options.pod_query to "^web"
+    expect stern_core.stern_pod_matches(pod, options) to be yes
+    set options.pod_query to "^api"
+    expect stern_core.stern_pod_matches(pod, options) to be no
+    set options.pod_query to ""
+    set options.selectors to ["app=web"]
+    expect stern_core.stern_pod_matches(pod, options) to be yes
+    set options.selectors to ["app=api"]
+    expect stern_core.stern_pod_matches(pod, options) to be no
+    set options.selectors to ["app!=api", "tier"]
+    expect stern_core.stern_pod_matches(pod, options) to be yes
+    set options.selectors to []
+    set options.containers to ["sidecar"]
+    expect stern_core.stern_container_allowed("sidecar", options) to be yes
+    expect stern_core.stern_container_allowed("web", options) to be no
+    set options.exclude_containers to ["sidecar"]
+    expect stern_core.stern_container_allowed("sidecar", options) to be no
+    set options.init_containers to yes
+    set init_pod to stern_core.stern_parse_pod(stern_fixtures.pod_full("db-0", "u2", "prod", ["db"], ["init-db"], {}))
+    expect stern_core.stern_pod_containers(init_pod, stern_core.stern_default_options()) to be ["db"]
+    set with_init to stern_core.stern_default_options()
+    set with_init.init_containers to yes
+    expect stern_core.stern_pod_containers(init_pod, with_init) to be ["db", "init-db"]
+end
+test "stern: include and exclude regexes filter lines deterministically"
+    import stern_core
+    set options to stern_core.stern_default_options()
+    expect stern_core.stern_line_matches("ERROR failed", options) to be yes
+    set options.includes to ["ERROR", "WARN"]
+    expect stern_core.stern_line_matches("ERROR failed", options) to be yes
+    expect stern_core.stern_line_matches("WARN slow", options) to be yes
+    expect stern_core.stern_line_matches("INFO ready", options) to be no
+    set options.excludes to ["healthz", "debug"]
+    expect stern_core.stern_line_matches("ERROR healthz failed", options) to be no
+    expect stern_core.stern_line_matches("ERROR db failed", options) to be yes
+    expect stern_core.stern_regex_ok("[") to be no
+    expect stern_core.stern_regex_ok("^web-[0-9]+$") to be yes
+end
+test "stern: log lines strip RFC3339 timestamps and CRLF"
+    import stern_core
+    set line to stern_core.stern_parse_log_line("2026-01-02T03:04:05.123456789Z INFO ready\r")
+    expect line.timestamp to be "2026-01-02T03:04:05.123456789Z"
+    expect line.message to be "INFO ready"
+    set offset to stern_core.stern_parse_log_line("2026-01-02T03:04:05+02:00 plain")
+    expect offset.timestamp to be "2026-01-02T03:04:05+02:00"
+    expect offset.message to be "plain"
+    set plain to stern_core.stern_parse_log_line("no timestamp here")
+    expect plain.timestamp to be ""
+    expect plain.message to be "no timestamp here"
+end
+test "stern: watch payload parsing accepts NDJSON arrays and reports bad lines"
+    import stern_core
+    import stern_fixtures
+    set pod_a to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set pod_b to stern_fixtures.pod("web-1", "u2", "default", ["web"])
+    set body to stern_fixtures.event_line("ADDED", pod_a, "11") + stern_fixtures.event_line("MODIFIED", pod_b, "12") + "{bad\n"
+    set parsed to stern_core.stern_parse_watch_body(body)
+    expect length(parsed.events) to be 2
+    expect length(parsed.errors) to be 1
+    expect parsed.events[0].type to be "ADDED"
+    expect parsed.events[0].pod.name to be "web-0"
+    expect parsed.events[0].resource_version to be "11"
+    expect parsed.events[1].type to be "MODIFIED"
+    expect parsed.events[1].pod.name to be "web-1"
+    set array_body to "[{\"type\":\"BOOKMARK\",\"object\":{\"metadata\":{\"resourceVersion\":\"20\"}}}]"
+    set array_parsed to stern_core.stern_parse_watch_body(array_body)
+    expect length(array_parsed.events) to be 1
+    expect array_parsed.events[0].type to be "BOOKMARK"
+    expect array_parsed.events[0].resource_version to be "20"
+    expect stern_core.stern_decode_watch_event({}).ok to be no
+end
+test "stern: argument parsing accepts stern flags equals forms and clamps"
+    import stern_core
+    set options to stern_core.stern_parse_args(["-A", "--namespace=team-a", "-l", "app=web", "--container", "api", "--exclude-container=istio", "--include=ERROR", "-e", "healthz", "--since", "1h30m", "--since-time", "2026-01-02T00:00:00Z", "--tail", "-1", "-t", "--color=always", "--output=json", "--max-log-requests", "99999", "--poll-interval", "0.5", "--max-rounds=3", "--cancel-after", "1,2", "web"])
+    expect options.all_namespaces to be yes
+    expect options.namespace to be "team-a"
+    expect options.selectors to be ["app=web"]
+    expect options.containers to be ["api"]
+    expect options.exclude_containers to be ["istio"]
+    expect options.includes to be ["ERROR"]
+    expect options.excludes to be ["healthz"]
+    expect options.since_seconds to be 5400
+    expect options.since_time to be "2026-01-02T00:00:00Z"
+    expect options.tail to be -1
+    expect options.timestamps to be yes
+    expect options.color to be "always"
+    expect options.output to be "json"
+    expect options.max_log_requests to be 1000
+    expect options.poll_interval to be 0.5
+    expect options.max_rounds to be 3
+    expect options.cancel_after to be [1, 2]
+    expect options.pod_query to be "web"
+    expect length(options.errors) to be 0
+    set once to stern_core.stern_parse_args(["--once"])
+    expect once.once to be yes
+    expect once.max_rounds to be 1
+    set no_follow to stern_core.stern_parse_args(["--no-follow", "--json"])
+    expect no_follow.follow to be no
+    expect no_follow.output to be "json"
+    expect no_follow.max_rounds to be 1
+end
+test "stern: argument parsing rejects invalid values and unknown options"
+    import stern_core
+    set invalid to stern_core.stern_parse_args(["--since", "10x", "--since-time", "bad", "--tail", "abc", "--color", "rainbow", "--output", "xml", "--max-log-requests", "x", "--poll-interval", "-1", "--max-rounds", "-2", "--cancel-after", "0", "[", "--include", "[", "--exclude", "("])
+    expect length(invalid.errors) > 5 to be yes
+    expect invalid.unknown to be []
+    set unknown to stern_core.stern_parse_args(["--bogus", "-Q"])
+    expect length(unknown.errors) to be 2
+    expect unknown.unknown to be ["--bogus", "-Q"]
+    set extra to stern_core.stern_parse_args(["one", "two"])
+    expect text.contains(extra.errors[0], "unexpected argument") to be yes
+    set missing to stern_core.stern_parse_args(["--namespace"])
+    expect text.contains(missing.errors[0], "needs a value") to be yes
+    set help to stern_core.stern_parse_args(["--help"])
+    expect help.help to be yes
+    set version to stern_core.stern_parse_args(["-V"])
+    expect version.version to be yes
+end
+test "stern: server requests push namespace selectors since tail and container"
+    import stern_core
+    set options to stern_core.stern_parse_args(["--server", "http://127.0.0.1:8001/", "--namespace", "team-a", "--selector", "app=web,tier in (front)", "--container", "api", "--since", "30m", "--tail", "5", "--timestamps", "--no-follow"])
+    set list_request to stern_core.stern_list_request(options)
+    expect list_request.kind to be "list"
+    expect text.starts_with(list_request.url, "http://127.0.0.1:8001/api/v1/namespaces/team-a/pods?") to be yes
+    expect text.contains(list_request.url, "limit=500") to be yes
+    expect text.contains(list_request.url, "labelSelector=app%3Dweb%2Ctier%20in%20%28front%29") to be yes
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set watch_request to stern_core.stern_watch_request(state, options)
+    expect text.contains(watch_request.url, "watch=true") to be yes
+    expect text.contains(watch_request.url, "allowWatchBookmarks=true") to be yes
+    expect text.contains(watch_request.url, "labelSelector=") to be yes
+    set all_options to stern_core.stern_parse_args(["--server", "http://api", "-A"])
+    expect stern_core.stern_list_request(all_options).url to be "http://api/api/v1/pods?limit=500"
+    set stream to {key: "u1|team-a/web-0/api", namespace: "team-a", pod_name: "web-0", pod_uid: "u1", container: "api", fetched: no, last_timestamp: ""}
+    set first_log to stern_core.stern_log_request(state, stream, options)
+    expect first_log.key to be "team-a/web-0/api"
+    expect text.contains(first_log.url, "container=api") to be yes
+    expect text.contains(first_log.url, "timestamps=true") to be yes
+    expect text.contains(first_log.url, "tailLines=5") to be yes
+    expect text.contains(first_log.url, "sinceSeconds=1800") to be yes
+    expect text.contains(first_log.url, "follow=true") to be no
+    set stream.fetched to yes
+    set stream.last_timestamp to "2026-01-02T03:04:05Z"
+    set later_log to stern_core.stern_log_request(state, stream, options)
+    expect text.contains(later_log.url, "tailLines=") to be no
+    expect text.contains(later_log.url, "sinceTime=2026-01-02T03%3A04%3A05Z") to be yes
+    expect text.contains(later_log.url, "sinceSeconds=") to be no
+end
+test "stern: standalone helper clamps colors and assigns distinct active colors"
+    import stern_core
+    import stern_fixtures
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set pod_a to stern_core.stern_parse_pod(stern_fixtures.pod("web-0", "u1", "default", ["web"]))
+    set pod_b to stern_core.stern_parse_pod(stern_fixtures.pod("web-1", "u2", "default", ["web"]))
+    set stream_a to stern_core.stern_new_stream(state, pod_a, "web")
+    set state.streams to push(state.streams, stream_a)
+    set stream_b to stern_core.stern_new_stream(state, pod_b, "web")
+    set state.streams to push(state.streams, stream_b)
+    expect stream_a.color_code is not stream_b.color_code to be yes
+    expect stern_core.stern_color_code("same") to be stern_core.stern_color_code("same")
+    expect stern_core.stern_escape_code("31") to be bytes.text([27]) + "[31m"
+end
+test "stern: watch events add modify and delete pods and close stale streams"
+    import stern_core
+    import stern_fixtures
+    set pod_a to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set pod_b to stern_fixtures.pod("web-1", "u2", "default", ["web"])
+    set list_body to stern_fixtures.pod_list_body([pod_a], "1")
+    set memory to stern_fixtures.memory([list_body], [], [])
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, memory, 0)
+    set state to stern_core.stern_bootstrap(state)
+    expect state.listed to be yes
+    expect length(state.streams) to be 1
+    expect state.streams[0].pod_name to be "web-0"
+    expect state.last_resource_version to be "1"
+    set added to stern_core.stern_parse_watch_body(stern_fixtures.event_line("ADDED", pod_b, "2"))
+    set state to stern_core.stern_apply_event(state, added.events[0])
+    expect length(state.streams) to be 2
+    expect state.last_resource_version to be "2"
+    set duplicate to stern_core.stern_parse_watch_body(stern_fixtures.event_line("ADDED", pod_b, "2"))
+    set state to stern_core.stern_apply_event(state, duplicate.events[0])
+    expect length(state.streams) to be 2
+    set grown to stern_fixtures.pod("web-1", "u2", "default", ["web", "sidecar"])
+    set modified to stern_core.stern_parse_watch_body(stern_fixtures.event_line("MODIFIED", grown, "3"))
+    set state to stern_core.stern_apply_event(state, modified.events[0])
+    expect length(state.streams) to be 3
+    set deleted to stern_core.stern_parse_watch_body(stern_fixtures.event_line("DELETED", pod_a, "4"))
+    set state to stern_core.stern_apply_event(state, deleted.events[0])
+    expect state.streams[0].status to be "closed"
+    expect state.streams[0].close_reason to be "pod removed"
+    expect state.streams[1].status is not "closed" to be yes
+    expect state.last_resource_version to be "4"
+    set bookmark to stern_core.stern_parse_watch_body("[{\"type\":\"BOOKMARK\",\"object\":{\"metadata\":{\"resourceVersion\":\"5\"}}}]")
+    set state to stern_core.stern_apply_event(state, bookmark.events[0])
+    expect state.last_resource_version to be "5"
+end
+test "stern: replacement pod with a new UID gets new streams and old closes"
+    import stern_core
+    import stern_fixtures
+    set old_pod to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set new_pod to stern_fixtures.pod("web-0", "u9", "default", ["web"])
+    set memory to stern_fixtures.memory([stern_fixtures.pod_list_body([old_pod], "1")], [], [])
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, memory, 0)
+    set state to stern_core.stern_bootstrap(state)
+    expect state.streams[0].pod_uid to be "u1"
+    set added to stern_core.stern_parse_watch_body(stern_fixtures.event_line("ADDED", new_pod, "2"))
+    set state to stern_core.stern_apply_event(state, added.events[0])
+    expect length(state.streams) to be 2
+    expect state.streams[0].status to be "closed"
+    expect state.streams[1].pod_uid to be "u9"
+end
+test "stern: memory transport reconnects retain resource version and dedup lines"
+    import stern_core
+    import stern_fixtures
+    set pod_a to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set pod_b to stern_fixtures.pod("web-1", "u2", "default", ["web"])
+    set list_body to stern_fixtures.pod_list_body([pod_a], "1")
+    set watch_one to stern_fixtures.event_line("ADDED", pod_b, "2")
+    set memory to stern_fixtures.memory([list_body], [{ok: no, body: "", error: "connection reset"}, watch_one], [stern_fixtures.log_item("default", "web-0", "web", ["2026-01-02T00:00:01Z a1\n", "2026-01-02T00:00:01Z a1\n", "2026-01-02T00:00:01Z a1\n2026-01-02T00:00:02Z a2\n"], no), stern_fixtures.log_item("default", "web-1", "web", ["2026-01-02T00:00:01Z b1\n"], no)])
+    set result to stern_fixtures.run(["--server", "http://api", "--color=never", "--max-rounds", "3"], memory)
+    expect result.exit_code to be 0
+    expect length(result.entries) to be 3
+    expect result.entries[0].message to be "a1"
+    expect result.entries[1].message to be "b1"
+    expect result.entries[2].message to be "a2"
+    expect result.streams[0].seen to be ["u1|web|2026-01-02T00:00:01Z|a1", "u1|web|2026-01-02T00:00:02Z|a2"]
+    set watch_urls to []
+    for each call in result.transport.calls
+        if call.kind is "watch" then
+            set watch_urls to push(watch_urls, call.url)
+        end
+    end
+    expect length(watch_urls) to be 2
+    expect text.contains(watch_urls[0], "resourceVersion=1") to be yes
+    expect text.contains(watch_urls[1], "resourceVersion=1") to be yes
+end
+test "stern: 410 watch errors trigger a relist without duplicate output"
+    import stern_core
+    import stern_fixtures
+    set pod_a to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set first_list to stern_fixtures.pod_list_body([pod_a], "1")
+    set second_list to stern_fixtures.pod_list_body([pod_a], "9")
+    set memory to stern_fixtures.memory([first_list, second_list], [{ok: no, body: "", error: "410 Gone"}], [stern_fixtures.log_item("default", "web-0", "web", ["2026-01-02T00:00:01Z a1\n", "2026-01-02T00:00:01Z a1\n2026-01-02T00:00:02Z a2\n"], no)])
+    set result to stern_fixtures.run(["--server", "http://api", "--color=never", "--max-rounds", "3"], memory)
+    expect result.exit_code to be 0
+    expect length(result.entries) to be 2
+    expect result.entries[0].message to be "a1"
+    expect result.entries[1].message to be "a2"
+    expect result.transport.list_index to be 2
+    expect result.streams[0].status to be "streaming"
+    set relist_urls to []
+    for each call in result.transport.calls
+        if call.kind is "list" then
+            set relist_urls to push(relist_urls, call.url)
+        end
+    end
+    expect length(relist_urls) to be 2
+end
+test "stern: multiplexed output sorts by timestamp and colors active streams distinctly"
+    import stern_core
+    import stern_fixtures
+    set pod_a to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set pod_b to stern_fixtures.pod("web-1", "u2", "default", ["web"])
+    set list_body to stern_fixtures.pod_list_body([pod_a, pod_b], "4")
+    set memory to stern_fixtures.memory([list_body], [], [stern_fixtures.log_item("default", "web-0", "web", ["2026-01-02T00:00:02Z a2\n2026-01-02T00:00:04Z a4\n"], no), stern_fixtures.log_item("default", "web-1", "web", ["2026-01-02T00:00:01Z b1\n2026-01-02T00:00:03Z b3\n"], no)])
+    set result to stern_fixtures.run(["--server", "http://api", "--timestamps", "--color=always", "--max-rounds", "1"], memory)
+    expect result.exit_code to be 0
+    expect length(result.entries) to be 4
+    expect result.entries[0].message to be "b1"
+    expect result.entries[1].message to be "a2"
+    expect result.entries[2].message to be "b3"
+    expect result.entries[3].message to be "a4"
+    expect result.streams[0].color_code is not result.streams[1].color_code to be yes
+    expect text.contains(result.lines[0], "web-1 web") to be yes
+    expect text.contains(result.lines[0], bytes.text([27]) + "[") to be yes
+    expect text.starts_with(result.lines[0], "2026-01-02T00:00:01Z ") to be yes
+    set raw_result to stern_fixtures.run(["--server", "http://api", "--max-rounds", "1", "--output", "raw"], stern_fixtures.memory([list_body], [], [stern_fixtures.log_item("default", "web-0", "web", ["2026-01-02T00:00:01Z hello\n"], no)]))
+    expect raw_result.lines to be ["hello"]
+    set json_result to stern_fixtures.run(["--server", "http://api", "--max-rounds", "1", "--output", "json"], stern_fixtures.memory([list_body], [], [stern_fixtures.log_item("default", "web-0", "web", ["2026-01-02T00:00:01Z hello\n"], no)]))
+    set decoded to json.parse(json_result.lines[0])
+    expect decoded.pod to be "web-0"
+    expect decoded.container to be "web"
+    expect decoded.timestamp to be "2026-01-02T00:00:01Z"
+    expect decoded.message to be "hello"
+end
+test "stern: include and exclude filters run before rendered output"
+    import stern_core
+    import stern_fixtures
+    set pod_a to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set list_body to stern_fixtures.pod_list_body([pod_a], "1")
+    set body to "2026-01-02T00:00:01Z ERROR database down\n2026-01-02T00:00:02Z ERROR healthz failed\n2026-01-02T00:00:03Z INFO ready\n"
+    set memory to stern_fixtures.memory([list_body], [], [stern_fixtures.log_item("default", "web-0", "web", [body], no)])
+    set result to stern_fixtures.run(["--server", "http://api", "--max-rounds", "1", "--color=never", "--include", "ERROR", "--exclude", "healthz"], memory)
+    expect length(result.entries) to be 1
+    expect result.entries[0].message to be "ERROR database down"
+    expect result.lines to be ["web-0 web ERROR database down"]
+end
+test "stern: cancellation closes streams and exits zero without more requests"
+    import stern_core
+    import stern_fixtures
+    set pod_a to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set list_body to stern_fixtures.pod_list_body([pod_a], "1")
+    set memory to stern_fixtures.memory([list_body], [], [stern_fixtures.log_item("default", "web-0", "web", ["2026-01-02T00:00:01Z a1\n"], yes)])
+    set result to stern_fixtures.run(["--server", "http://api", "--color=never", "--max-rounds", "5", "--cancel-after", "2"], memory)
+    expect result.exit_code to be 0
+    expect result.cancelled to be yes
+    expect length(result.entries) to be 1
+    expect result.streams[0].status to be "closed"
+    expect result.streams[0].close_reason to be "cancelled"
+    expect length(result.transport.calls) to be 2
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, memory, 0)
+    set stream to stern_core.stern_new_stream(state, stern_core.stern_parse_pod(pod_a), "web")
+    set state.streams to push(state.streams, stream)
+    set state to stern_core.stern_cancel(state)
+    expect state.cancelled to be yes
+    expect state.exit_code to be 0
+    set state_two to stern_core.stern_initial_state(options, memory, 0)
+    set stream_two to stern_core.stern_new_stream(state_two, stern_core.stern_parse_pod(pod_a), "web")
+    set state_two.streams to push(state_two.streams, stream_two)
+    set state_two to stern_core.stern_apply_key(state_two, "ctrl-c")
+    expect state_two.cancelled to be yes
+    set state_two to stern_core.stern_apply_key(state_two, "not-a-command")
+    expect state_two.cancelled to be yes
+end
+test "stern: missing server and bad options report non-zero exits"
+    import stern_core
+    set no_server to stern_core.stern_run_cli([], {}, 1700000000)
+    expect no_server.ok to be no
+    expect no_server.exit_code to be 2
+    expect text.contains(no_server.errors[0], "no API server") to be yes
+    set bad to stern_core.stern_run_cli(["--output", "xml"], {}, 1700000000)
+    expect bad.ok to be no
+    expect bad.exit_code to be 2
+    set hint to stern_core.stern_run_cli(["--help"], {}, 1700000000)
+    expect hint.ok to be yes
+    expect hint.help to be yes
+    expect text.contains(hint.output, "multi-pod Kubernetes log tailer") to be yes
+    set version to stern_core.stern_run_cli(["--version"], {}, 1700000000)
+    expect version.output to be "app-stern 0.1.0"
+end
+test "stern: an empty pod list is a successful no-op"
+    import stern_core
+    import stern_fixtures
+    set memory to stern_fixtures.memory([stern_fixtures.pod_list_body([], "1")], [], [])
+    set result to stern_fixtures.run(["--server", "http://api", "--max-rounds", "1"], memory)
+    expect result.exit_code to be 0
+    expect result.ok to be yes
+    expect length(result.entries) to be 0
+    expect length(result.streams) to be 0
+end
+test "stern: log request caps rotate across streams without dropping any"
+    import stern_core
+    import stern_fixtures
+    set pod_a to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set pod_b to stern_fixtures.pod("web-1", "u2", "default", ["web"])
+    set pod_c to stern_fixtures.pod("web-2", "u3", "default", ["web"])
+    set list_body to stern_fixtures.pod_list_body([pod_a, pod_b, pod_c], "1")
+    set memory to stern_fixtures.memory([list_body], [], [stern_fixtures.log_item("default", "web-0", "web", ["2026-01-02T00:00:01Z a\n"], no), stern_fixtures.log_item("default", "web-1", "web", ["2026-01-02T00:00:01Z b\n"], no), stern_fixtures.log_item("default", "web-2", "web", ["2026-01-02T00:00:01Z c\n"], no)])
+    set result to stern_fixtures.run(["--server", "http://api", "--max-rounds", "2", "--max-log-requests", "2"], memory)
+    expect result.exit_code to be 0
+    expect length(result.entries) to be 3
+    set log_calls to 0
+    for each call in result.transport.calls
+        if call.kind is "log" then
+            set log_calls to log_calls + 1
+        end
+    end
+    expect log_calls to be 4
+end
+test "stern: numeric bounds reject overflow and invalid values safely"
+    import stern_core
+    set huge to "9"
+    set huge_index to 0
+    while huge_index < 400
+        set huge to huge + "9"
+        set huge_index to huge_index + 1
+    end
+    expect stern_core.stern_parse_int(huge) is nothing to be yes
+    expect stern_core.stern_parse_number(huge) is nothing to be yes
+    expect stern_core.stern_parse_duration(huge + "s") is nothing to be yes
+    expect stern_core.stern_parse_duration("1..5s") is nothing to be yes
+    expect stern_core.stern_parse_duration(".") is nothing to be yes
+    expect stern_core.stern_parse_int("9007199254740991") is nothing to be no
+    expect stern_core.stern_parse_int("9007199254740992") is nothing to be yes
+    expect length(stern_core.stern_parse_args(["--tail", "abc"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--tail", "-5"]).errors) > 0 to be yes
+    expect stern_core.stern_parse_args(["--tail", "-1"]).tail to be -1
+    expect length(stern_core.stern_parse_args(["--tail", huge]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--max-log-requests", "0"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--max-rounds", huge]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--cancel-after", huge]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--poll-interval", "nan"]).errors) > 0 to be yes
+end
+test "stern: in-band 410 watch ERROR triggers a relist without duplicate output"
+    import stern_core
+    import stern_fixtures
+    set pod_a to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set first_list to stern_fixtures.pod_list_body([pod_a], "1")
+    set second_list to stern_fixtures.pod_list_body([pod_a], "9")
+    set expired to "{\"type\":\"ERROR\",\"object\":{\"kind\":\"Status\",\"status\":\"Failure\",\"message\":\"too old resource version: 1 (9)\",\"reason\":\"Expired\",\"code\":410}}\n"
+    set body_one to "2026-01-02T00:00:01Z a1\n2026-01-02T00:00:02Z a2\n"
+    set body_two to "2026-01-02T00:00:02Z a2\n2026-01-02T00:00:03Z a3\n"
+    set memory to stern_fixtures.memory([first_list, second_list], [expired], [stern_fixtures.log_item("default", "web-0", "web", [body_one, body_two], no)])
+    set result to stern_fixtures.run(["--server", "http://api", "--color=never", "--max-rounds", "3"], memory)
+    expect result.exit_code to be 0
+    expect result.transport.list_index to be 2
+    expect length(result.entries) to be 3
+    expect result.entries[0].message to be "a1"
+    expect result.entries[1].message to be "a2"
+    expect result.entries[2].message to be "a3"
+    set decoded to stern_core.stern_parse_watch_body(expired)
+    expect decoded.events[0].code to be "410"
+    expect decoded.events[0].reason to be "Expired"
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, memory, 0)
+    set state.last_resource_version to "7"
+    set state to stern_core.stern_apply_event(state, decoded.events[0])
+    expect state.needs_relist to be yes
+    expect state.last_resource_version to be ""
+end
+test "stern: closed streams reopen for re-added pod without corrupting old stream"
+    import stern_core
+    import stern_fixtures
+    set pod_a to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set memory to stern_fixtures.memory([stern_fixtures.pod_list_body([pod_a], "1")], [], [])
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, memory, 0)
+    set state to stern_core.stern_bootstrap(state)
+    set deleted to stern_core.stern_parse_watch_body(stern_fixtures.event_line("DELETED", pod_a, "2"))
+    set state to stern_core.stern_apply_event(state, deleted.events[0])
+    expect state.streams[0].status to be "closed"
+    set readded to stern_core.stern_parse_watch_body(stern_fixtures.event_line("ADDED", pod_a, "3"))
+    set state to stern_core.stern_apply_event(state, readded.events[0])
+    expect length(state.streams) to be 2
+    expect state.streams[0].status to be "closed"
+    expect state.streams[1].status is not "closed" to be yes
+    expect state.streams[1].pod_uid to be "u1"
+    set state.transport to stern_fixtures.memory([], [], [stern_fixtures.log_item("default", "web-0", "web", ["2026-01-02T00:00:01Z fresh\n"], no)])
+    set collected to stern_core.stern_collect_logs(state)
+    set state to collected.state
+    expect length(collected.entries) to be 1
+    expect state.streams[0].status to be "closed"
+    expect state.streams[0].fetched to be no
+    expect state.streams[1].status to be "streaming"
+    expect state.streams[1].fetched to be yes
+    expect length(state.streams) to be 2
+end
+test "stern: malformed regex entries do not mask later patterns and invalid timestamps are ignored"
+    import stern_core
+    set options to stern_core.stern_default_options()
+    set options.includes to ["[", "ERROR"]
+    expect stern_core.stern_line_matches("ERROR failed", options) to be yes
+    set options.includes to []
+    set options.excludes to ["(", "healthz"]
+    expect stern_core.stern_line_matches("INFO healthz", options) to be no
+    expect stern_core.stern_line_matches("INFO ready", options) to be yes
+    set pod to stern_core.stern_parse_pod({metadata: {name: "web-0", namespace: "default", uid: "u1"}, spec: {containers: [{name: "web"}]}, status: {phase: "Running"}})
+    set state to stern_core.stern_initial_state(stern_core.stern_default_options(), {}, 0)
+    set stream to stern_core.stern_new_stream(state, pod, "web")
+    set appended to stern_core.stern_append_log_body(state, stream, "2026-99-99T99:99:99Z bad\n2026-01-02T00:00:01Z good\n")
+    expect length(appended.entries) to be 2
+    expect appended.stream.last_timestamp to be "2026-01-02T00:00:01Z"
+    expect appended.stream.last_epoch is nothing to be no
+end
+test "stern: utf8 encoding color hashing and parenthesized selectors are byte-accurate"
+    import stern_core
+    import stern_fixtures
+    expect stern_core.stern_percent_encode("é/😀") to be "%C3%A9%2F%F0%9F%98%80"
+    expect stern_core.stern_color_slot("é") to be 4
+    expect stern_core.stern_color_slot("aé") to be 5
+    set pod to stern_core.stern_parse_pod(stern_fixtures.pod_full("web-0", "u1", "prod", ["web"], [], {app: "web", env: "prod", team: ""}))
+    expect stern_core.stern_pod_matches_selector(pod, ["env in (prod,stage)", "app==web", "team"]) to be yes
+    expect stern_core.stern_pod_matches_selector(pod, ["env notin (prod,stage)"]) to be no
+    expect stern_core.stern_pod_matches_selector(pod, ["app != api", "env in (dev,stage)"]) to be no
+    expect stern_core.stern_pod_matches_selector(pod, ["missing"]) to be no
+end
+test "stern: malformed pod and watch schemas return explicit errors without phantom pods"
+    import stern_core
+    import stern_fixtures
+    set scalar to stern_core.stern_parse_pod_list_body("42")
+    expect scalar.ok to be no
+    set bad_items to stern_core.stern_parse_pod_list_body("{\"metadata\":{\"resourceVersion\":\"1\"},\"items\":{\"name\":\"x\"}}")
+    expect bad_items.ok to be no
+    expect text.contains(bad_items.error, "items") to be yes
+    set missing_rv to stern_core.stern_parse_pod_list_body("{\"metadata\":{\"resourceVersion\":\"\"},\"items\":[]}")
+    expect missing_rv.ok to be no
+    set bad_pod to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set bad_pod_spec to stern_core.stern_record_set(bad_pod.spec, "containers", {name: "web"})
+    set bad_pod to stern_core.stern_record_set(bad_pod, "spec", bad_pod_spec)
+    set bad_containers to stern_core.stern_parse_pod_list_body(stern_fixtures.pod_list_body([bad_pod], "1"))
+    expect bad_containers.ok to be no
+    expect text.contains(bad_containers.error, "containers") to be yes
+    set bad_init to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set bad_init_spec to stern_core.stern_record_set(bad_init.spec, "initContainers", "init")
+    set bad_init to stern_core.stern_record_set(bad_init, "spec", bad_init_spec)
+    expect stern_core.stern_parse_pod_list_body(stern_fixtures.pod_list_body([bad_init], "1")).ok to be no
+    set no_object to stern_core.stern_decode_watch_event(json.parse("{\"type\":\"ADDED\",\"object\":null}"))
+    expect no_object.ok to be no
+    set null_object to stern_core.stern_decode_watch_event(json.parse("{\"type\":\"DELETED\"}"))
+    expect null_object.ok to be no
+    set unknown_type to stern_core.stern_decode_watch_event(json.parse("{\"type\":\"MYSTERY\",\"object\":{}}"))
+    expect unknown_type.ok to be no
+    set parsed_unknown to stern_core.stern_parse_watch_body("{\"type\":\"MYSTERY\",\"object\":{}}\nnull\n")
+    expect length(parsed_unknown.errors) to be 2
+    expect length(parsed_unknown.events) to be 0
+    set state to stern_core.stern_initial_state(stern_core.stern_default_options(), {}, 0)
+    set state.last_resource_version to "5"
+    set state to stern_core.stern_apply_event(state, {ok: yes, type: "ADDED", pod: nothing, resource_version: "6", message: "", code: "", reason: "", status: ""})
+    expect state.last_resource_version to be "5"
+    expect length(state.errors) > 0 to be yes
+end
+test "stern: list pagination follows continue tokens and handles missing or repeated tokens"
+    import stern_core
+    import stern_fixtures
+    set page_one_pods to []
+    set page_index to 0
+    while page_index < 300
+        set page_one_pods to push(page_one_pods, stern_fixtures.pod("web-" + to_text(page_index), "u" + to_text(page_index), "default", ["web"]))
+        set page_index to page_index + 1
+    end
+    set page_two_pods to []
+    while page_index < 501
+        set page_two_pods to push(page_two_pods, stern_fixtures.pod("web-" + to_text(page_index), "u" + to_text(page_index), "default", ["web"]))
+        set page_index to page_index + 1
+    end
+    set page_one to json.stringify({metadata: {resourceVersion: "10", continue: "tok/1"}, items: page_one_pods})
+    set page_two to json.stringify({metadata: {resourceVersion: "10"}, items: page_two_pods})
+    set memory to stern_fixtures.memory([page_one, page_two], [], [])
+    set result to stern_fixtures.run(["--server", "http://api", "--once"], memory)
+    expect result.exit_code to be 0
+    expect length(result.streams) to be 501
+    expect result.transport.list_index to be 2
+    expect text.contains(result.transport.calls[1].url, "continue=tok%2F1") to be yes
+    set repeat_memory to stern_fixtures.memory([page_one, page_one], [], [])
+    set repeated to stern_fixtures.run(["--server", "http://api", "--once"], repeat_memory)
+    expect repeated.exit_code to be 3
+    expect repeated.ok to be no
+    expect text.contains(repeated.errors[0], "pagination") to be yes
+    set missing_rv_memory to stern_fixtures.memory(["{\"metadata\":{},\"items\":[]}"], [], [])
+    set missing_rv_result to stern_fixtures.run(["--server", "http://api", "--once"], missing_rv_memory)
+    expect missing_rv_result.exit_code to be 3
+    expect missing_rv_result.ok to be no
+end
+test "stern: base URL validation status handling and request URL checks are strict"
+    import stern_core
+    expect stern_core.stern_validate_base_url("http://127.0.0.1:8001/") to be ""
+    expect length(stern_core.stern_parse_args(["--server", "http://"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--server", "ftp://api"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--server", "http://api?x=1"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--server", "http://user@api"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--server", "http://api", "--namespace", "../prod"]).errors) > 0 to be yes
+    set options to stern_core.stern_parse_args(["--server", "http://api///"])
+    expect stern_core.stern_list_request(options).url to be "http://api/api/v1/namespaces/default/pods?limit=500"
+    set ok_response to stern_core.stern_normalize_response_text({status: 200, body: "{\"items\":[]}", error: ""})
+    expect ok_response.ok to be yes
+    expect ok_response.status to be 200
+    set gone_response to stern_core.stern_normalize_response_text({status: 410, body: "", error: ""})
+    expect gone_response.ok to be no
+    expect stern_core.stern_response_is_gone(gone_response) to be yes
+    expect stern_core.stern_response_is_gone({status: 0, error: "4100 Bad Request"}) to be no
+    expect stern_core.stern_response_is_gone({status: 0, error: "gone fishing"}) to be no
+    set bad_response to stern_core.stern_normalize_response_text({status: 500, body: "boom", error: ""})
+    expect bad_response.ok to be no
+    expect text.contains(bad_response.error, "500") to be yes
+    expect stern_core.stern_normalize_response_text({body: 5, ok: yes, error: ""}).ok to be no
+    expect stern_core.stern_live_request({url: "ftp://example.invalid"}).ok to be no
+    expect stern_core.stern_live_request({url: "http://example.invalid"}).ok to be no
+end
+test "stern: bootstrap and watch failures return non-zero exits and bounded retries"
+    import stern_core
+    import stern_fixtures
+    set failed_list to stern_fixtures.memory([{ok: no, body: "", error: "connection refused"}], [], [])
+    set bootstrap_failure to stern_fixtures.run(["--server", "http://api", "--once"], failed_list)
+    expect bootstrap_failure.exit_code to be 3
+    expect bootstrap_failure.ok to be no
+    expect text.contains(bootstrap_failure.errors[0], "pod list failed") to be yes
+    set malformed_list to stern_fixtures.memory(["{bad"], [], [])
+    set malformed_failure to stern_fixtures.run(["--server", "http://api", "--once"], malformed_list)
+    expect malformed_failure.exit_code to be 3
+    expect malformed_failure.ok to be no
+    set pod to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set list_body to stern_fixtures.pod_list_body([pod], "1")
+    set failures to []
+    set failure_index to 0
+    while failure_index < 6
+        set failures to push(failures, {ok: no, body: "", error: "connection reset"})
+        set failure_index to failure_index + 1
+    end
+    set retry_memory to stern_fixtures.memory([list_body], failures, [stern_fixtures.log_item("default", "web-0", "web", ["2026-01-02T00:00:01Z a\n"], no)])
+    set retry_result to stern_fixtures.run(["--server", "http://api", "--max-rounds", "10"], retry_memory)
+    expect retry_result.exit_code to be 4
+    expect retry_result.ok to be no
+    expect retry_result.transport.watch_index to be 5
+    set options to stern_core.stern_parse_args(["--server", "http://api", "--max-rounds", "0"])
+    set state to stern_core.stern_initial_state(options, stern_fixtures.memory([list_body], [], [stern_fixtures.log_item("default", "web-0", "web", [], no)]), 0)
+    set failing_sleeper to to (seconds)
+        set boom to 1 / 0
+        give back seconds + boom
+    end
+    set state to stern_core.stern_run_session_with(state, failing_sleeper)
+    expect state.exit_code to be 5
+    expect state.running to be no
+    set state_two to stern_core.stern_initial_state(options, stern_fixtures.memory([list_body], [], []), 0)
+    set state_two to stern_core.stern_bootstrap(state_two)
+    set state_two.transport to stern_fixtures.memory([], [{ok: no, body: "", error: "use proxy"}], [])
+    set state_two to stern_core.stern_watch_once(state_two)
+    expect state_two.consecutive_failures to be 1
+    expect state_two.backoff > 0 to be yes
+    set poll_cap to stern_core.stern_parse_args(["--poll-interval", "999999"])
+    expect poll_cap.poll_interval to be 3600
+    expect length(stern_core.stern_parse_args(["--poll-interval", "999999"]).errors) to be 0
+end
+test "stern: non-410 errors unknown events and regressing resource versions are safe"
+    import stern_core
+    import stern_fixtures
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set state.needs_relist to no
+    set state.last_resource_version to "10"
+    set error_event to stern_core.stern_decode_watch_event(json.parse("{\"type\":\"ERROR\",\"object\":{\"status\":\"Failure\",\"code\":500,\"reason\":\"InternalError\",\"message\":\"service gone fishing 4100\"}}"))
+    expect error_event.ok to be yes
+    expect stern_core.stern_event_is_expired(error_event) to be no
+    set state to stern_core.stern_apply_event(state, error_event)
+    expect state.needs_relist to be no
+    expect state.last_resource_version to be "10"
+    set expired_event to stern_core.stern_decode_watch_event(json.parse("{\"type\":\"ERROR\",\"object\":{\"status\":\"Failure\",\"code\":410,\"reason\":\"Expired\",\"message\":\"old\"}}"))
+    expect stern_core.stern_event_is_expired(expired_event) to be yes
+    set state.last_resource_version to "10"
+    set regress to stern_core.stern_decode_watch_event(json.parse("{\"type\":\"BOOKMARK\",\"object\":{\"metadata\":{\"resourceVersion\":\"9\"}}}"))
+    expect regress.ok to be yes
+    set state to stern_core.stern_apply_event(state, regress)
+    expect state.last_resource_version to be "10"
+    expect state.needs_relist to be no
+    set bookmark to stern_core.stern_decode_watch_event(json.parse("{\"type\":\"BOOKMARK\",\"object\":{\"metadata\":{\"resourceVersion\":\"11\"}}}"))
+    set state to stern_core.stern_apply_event(state, bookmark)
+    expect state.last_resource_version to be "11"
+end
+test "stern: timestamps use UTC offset and fractional ordering while invalid stamps stay plain messages"
+    import stern_core
+    set offset_ts to stern_core.stern_parse_timestamp("2026-01-02T00:00:01+02:00")
+    set utc_ts to stern_core.stern_parse_timestamp("2026-01-02T00:00:00Z")
+    expect stern_core.stern_compare_text(offset_ts.key, utc_ts.key) < 0 to be yes
+    set early_ns to stern_core.stern_parse_timestamp("2026-01-02T00:00:00.100000001Z")
+    set late_ns to stern_core.stern_parse_timestamp("2026-01-02T00:00:00.100000002Z")
+    expect early_ns.nanos to be 100000001
+    expect late_ns.nanos to be 100000002
+    expect early_ns.seconds to be late_ns.seconds
+    expect stern_core.stern_compare_text(early_ns.key, late_ns.key) < 0 to be yes
+    expect stern_core.stern_parse_timestamp("2026-02-30T00:00:00Z") is nothing to be yes
+    expect stern_core.stern_parse_timestamp("2026-01-02T25:00:00Z") is nothing to be yes
+    expect stern_core.stern_parse_timestamp("2024-02-29T00:00:00.123456789Z") is nothing to be no
+    set invalid_line to stern_core.stern_parse_log_line("2026-99-99T99:99:99Z bad")
+    expect invalid_line.timestamp to be ""
+    expect invalid_line.message to be "2026-99-99T99:99:99Z bad"
+    set pod to stern_core.stern_parse_pod({metadata: {name: "web-0", namespace: "default", uid: "u1"}, spec: {containers: [{name: "web"}]}, status: {phase: "Running"}})
+    set state to stern_core.stern_initial_state(stern_core.stern_default_options(), {}, 0)
+    set stream_a to stern_core.stern_new_stream(state, pod, "web")
+    set stream_b to stern_core.stern_new_stream(state, pod, "web")
+    set appended_a to stern_core.stern_append_log_body(state, stream_a, "2026-01-02T02:00:00+02:00 early\n")
+    set appended_b to stern_core.stern_append_log_body(state, stream_b, "2026-01-02T00:30:00Z late\n")
+    set combined to []
+    for each entry in appended_a.entries
+        set combined to push(combined, entry)
+    end
+    for each entry in appended_b.entries
+        set combined to push(combined, entry)
+    end
+    set ordered to sort(combined, "sort_key")
+    expect ordered[0].message to be "early"
+    expect ordered[1].message to be "late"
+end
+test "stern: bounds apply to bodies lines items and ring de-duplication"
+    import stern_core
+    import stern_fixtures
+    set options to stern_core.stern_parse_args(["--server", "http://api", "--max-rounds", "1"])
+    set pod to stern_core.stern_parse_pod(stern_fixtures.pod("web-0", "u1", "default", ["web"]))
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set stream to stern_core.stern_new_stream(state, pod, "web")
+    set state.round_entries to []
+    set state.events to []
+    set state.errors to []
+    set state.warnings to []
+    set lines to ""
+    set index to 0
+    while index < 20
+        set lines to lines + "2026-01-02T00:00:" + to_text(index) + "Z m" + to_text(index) + "\n"
+        set index to index + 1
+    end
+    set appended to stern_core.stern_append_log_body(state, stream, lines)
+    expect length(appended.entries) to be 20
+    expect length(appended.state.errors) to be 0
+    set duplicate to stern_core.stern_append_log_body(appended.state, appended.stream, lines)
+    expect length(duplicate.entries) to be 0
+    set huge to "x"
+    while length(huge) < 1100000
+        set huge to huge + huge
+    end
+    expect stern_core.stern_parse_pod_list_body(huge).ok to be no
+    expect stern_core.stern_parse_watch_body(huge).errors[0] to be "watch body exceeds size limit"
+    set oversized_line to stern_core.stern_parse_log_line("2026-01-02T00:00:01Z " + stern_core.stern_left_pad("y", 20000, "y"))
+    set oversize_state to stern_core.stern_initial_state(options, {}, 0)
+    set oversize_stream to stern_core.stern_new_stream(oversize_state, pod, "web")
+    set oversize_appended to stern_core.stern_append_log_body(oversize_state, oversize_stream, stern_core.stern_left_pad("z", 20000, "z") + "\n")
+    expect length(oversize_appended.entries) to be 0
+    expect length(oversize_appended.state.errors) > 0 to be yes
+    set event_result to stern_core.stern_initial_state(options, {}, 0)
+    set event_index to 0
+    while event_index < 1500
+        set event_result to stern_core.stern_state_event(event_result, {type: "BOOKMARK", identity: "", resource_version: to_text(event_index), message: ""})
+        set event_result to stern_core.stern_state_error(event_result, "e" + to_text(event_index))
+        set event_index to event_index + 1
+    end
+    expect length(event_result.events) to be 1000
+    expect length(event_result.errors) to be 200
+end
+test "stern: numeric parsing argument consistency unicode slicing and control output"
+    import stern_core
+    import stern_fixtures
+    expect stern_core.stern_parse_number("nan") is nothing to be yes
+    expect stern_core.stern_parse_number("1e3") is nothing to be yes
+    expect stern_core.stern_parse_number("inf") is nothing to be yes
+    expect stern_core.stern_parse_number("0x10") is nothing to be yes
+    expect stern_core.stern_parse_number("0.5") is nothing to be no
+    set follow_reset to stern_core.stern_parse_args(["--no-follow", "--follow"])
+    expect follow_reset.follow to be yes
+    expect follow_reset.once to be no
+    expect follow_reset.max_rounds to be 0
+    set color_error to stern_core.stern_parse_args(["--color", "web"])
+    expect length(color_error.errors) > 0 to be yes
+    set color_ok to stern_core.stern_parse_args(["--color=always", "web"])
+    expect color_ok.color to be "always"
+    expect color_ok.pod_query to be "web"
+    set now_options to stern_core.stern_parse_args(["--server", "http://api", "--now", "123.5"])
+    set now_state to stern_core.stern_initial_state(now_options, {}, 0)
+    expect now_state.now to be 123.5
+    expect length(stern_core.stern_parse_args(["--now", "soon"]).errors) > 0 to be yes
+    set unicode_args to stern_core.stern_parse_args(["--include=é=ERROR", "wéb"])
+    expect unicode_args.includes to be ["é=ERROR"]
+    expect unicode_args.pod_query to be "wéb"
+    set raw_pod to stern_fixtures.pod_full("wéb-0", "u1", "prod", ["web"], [], {})
+    set raw_meta to stern_core.stern_record_set(raw_pod.metadata, "labels", json.parse("{\"téam\":\"web\"}"))
+    set raw_pod to stern_core.stern_record_set(raw_pod, "metadata", raw_meta)
+    set pod to stern_core.stern_parse_pod(raw_pod)
+    expect stern_core.stern_pod_matches_selector(pod, ["téam=web"]) to be yes
+    set line to stern_core.stern_parse_log_line("2026-01-02T00:00:01Z é message")
+    expect line.message to be "é message"
+    set options to stern_core.stern_default_options()
+    set options.output to "raw"
+    set escape to stern_core.stern_escape_code(31)
+    set entry to {namespace: "default", pod: "web-0", container: "web", timestamp: "", message: escape + "red", color_code: "31"}
+    set rendered to stern_core.stern_render_entry(entry, options)
+    expect text.contains(rendered, bytes.text([27])) to be no
+    expect text.contains(rendered, "\\x1B") to be yes
+end
+test "stern: production main entrypoint reports help version and option failures"
+    import stern_core
+    set version_result to stern_core.main(["--version"])
+    expect version_result.ok to be yes
+    expect version_result.exit_code to be 0
+    expect version_result.output to be "app-stern 0.1.0"
+    set bad_result to stern_core.main(["--output", "xml"])
+    expect bad_result.ok to be no
+    expect bad_result.exit_code to be 2
+end
+test "stern: pod validation rejects hostile UIDs resourceVersions labels and empty containers"
+    import stern_core
+    import stern_fixtures
+    set valid to stern_core.stern_validate_pod(stern_fixtures.pod("web-0", "u1", "default", ["web"]))
+    expect valid.ok to be yes
+    set raw to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set meta to stern_core.stern_record_set(raw.metadata, "uid", "")
+    expect stern_core.stern_validate_pod(stern_core.stern_record_set(raw, "metadata", meta)).ok to be no
+    set meta to stern_core.stern_record_set(raw.metadata, "uid", "u1|namespace/name")
+    expect stern_core.stern_validate_pod(stern_core.stern_record_set(raw, "metadata", meta)).ok to be no
+    set meta to stern_core.stern_record_set(raw.metadata, "uid", "-bad")
+    expect stern_core.stern_validate_pod(stern_core.stern_record_set(raw, "metadata", meta)).ok to be no
+    set meta to stern_core.stern_record_set(raw.metadata, "resourceVersion", "")
+    expect stern_core.stern_validate_pod(stern_core.stern_record_set(raw, "metadata", meta)).ok to be no
+    set meta to stern_core.stern_record_set(raw.metadata, "resourceVersion", "1\n2")
+    expect stern_core.stern_validate_pod(stern_core.stern_record_set(raw, "metadata", meta)).ok to be no
+    set raw_ns to stern_fixtures.pod("web-0", "u1", "../prod", ["web"])
+    expect stern_core.stern_validate_pod(raw_ns).ok to be no
+    set empty_ns to stern_fixtures.pod("web-0", "u1", "", ["web"])
+    set empty_ns_result to stern_core.stern_validate_pod(empty_ns)
+    expect empty_ns_result.ok to be no
+    expect text.contains(empty_ns_result.error, "non-empty string") to be yes
+    expect stern_core.stern_parse_pod(empty_ns).namespace to be ""
+    set zero to stern_fixtures.pod("web-0", "u1", "default", [])
+    expect stern_core.stern_validate_pod(zero).ok to be no
+    set bad_name to stern_fixtures.pod_full("web-0", "u1", "default", ["../web"], [], {})
+    expect stern_core.stern_validate_pod(bad_name).ok to be no
+    set label_raw to stern_fixtures.pod_full("web-0", "u1", "default", ["web"], [], {})
+    set label_meta to stern_core.stern_record_set(label_raw.metadata, "labels", {app: "bad" + bytes.text([27])})
+    expect stern_core.stern_validate_pod(stern_core.stern_record_set(label_raw, "metadata", label_meta)).ok to be no
+    set many_labels to {}
+    set label_index to 0
+    while label_index < 257
+        set many_labels to stern_core.stern_record_set(many_labels, "k" + to_text(label_index), "v")
+        set label_index to label_index + 1
+    end
+    set many_meta to stern_core.stern_record_set(label_raw.metadata, "labels", many_labels)
+    expect stern_core.stern_validate_pod(stern_core.stern_record_set(label_raw, "metadata", many_meta)).ok to be no
+    set invalid_list to stern_core.stern_parse_pod_list_body(stern_fixtures.pod_list_body([zero], "1"))
+    expect invalid_list.ok to be no
+    expect text.contains(invalid_list.error, "invalid pod") to be yes
+    set null_items to stern_core.stern_parse_pod_list_body("{\"metadata\":{\"resourceVersion\":\"1\"},\"items\":null}")
+    expect null_items.ok to be no
+    expect text.contains(null_items.error, "items") to be yes
+    set collision_pod to stern_core.stern_parse_pod(stern_core.stern_record_set({metadata: {name: "a/b", namespace: "default", uid: "bad|uid"}, spec: {containers: [{name: "web"}]}, status: {}}, "metadata", {name: "a/b", namespace: "default", uid: "bad|uid"}))
+    set collision_key to stern_core.stern_stream_key(collision_pod, "web")
+    expect text.contains(collision_key, "|default/a%2Fb/web") to be yes
+end
+test "stern: errors and terminal output sanitize control bytes and truncate safely"
+    import stern_core
+    import stern_fixtures
+    set esc to bytes.text([27])
+    set hostile to "bad" + esc + "[31m\nnext"
+    expect text.contains(stern_core.stern_sanitize_text(hostile), esc) to be no
+    expect text.contains(stern_core.stern_sanitize_text(hostile), "\\x1B") to be yes
+    set bad_response to stern_core.stern_normalize_response_text({ok: no, body: "", error: hostile})
+    expect text.contains(bad_response.error, esc) to be no
+    expect text.contains(bad_response.error, "\\x1B") to be yes
+    set bad_args to stern_core.stern_parse_args(["--output", hostile])
+    expect length(bad_args.errors) > 0 to be yes
+    expect text.contains(bad_args.errors[0], esc) to be no
+    set state to stern_core.stern_initial_state(stern_core.stern_default_options(), {}, 0)
+    set state to stern_core.stern_state_error(state, hostile)
+    expect text.contains(state.errors[0], esc) to be no
+    set long_error to stern_core.stern_sanitize_error(stern_core.stern_left_pad("z", 2000, "z"))
+    expect length(long_error) <= 1027 to be yes
+    expect text.ends_with(long_error, "...") to be yes
+    set bad_memory to stern_fixtures.memory([{ok: no, body: "", error: hostile}], [], [])
+    set bad_run to stern_fixtures.run(["--server", "http://api", "--once"], bad_memory)
+    expect bad_run.exit_code to be 3
+    expect text.contains(bad_run.errors[0], esc) to be no
+end
+test "stern: regex complexity limits reject nested quantifiers and oversized patterns"
+    import stern_core
+    expect stern_core.stern_regex_ok("^web-[0-9]+$") to be yes
+    expect stern_core.stern_regex_ok("(a+)+") to be no
+    expect stern_core.stern_regex_ok("(a*)*") to be no
+    expect stern_core.stern_regex_ok("(a+)*") to be no
+    set open_brace to bytes.text([123])
+    set close_brace to bytes.text([125])
+    expect stern_core.stern_regex_ok("a" + open_brace + "1001" + close_brace) to be no
+    expect stern_core.stern_regex_ok("a" + open_brace + "1000" + close_brace) to be yes
+    set huge to stern_core.stern_left_pad("a", 600, "a")
+    expect stern_core.stern_regex_ok(huge) to be no
+    expect length(stern_core.stern_parse_args(["--include", "(a+)+"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["web", "--exclude", "(a*)*"]).errors) > 0 to be yes
+end
+test "stern: URL validation accepts uppercase schemes and rejects traversal and malformed hosts"
+    import stern_core
+    expect stern_core.stern_validate_base_url("HTTP://api:8080/base") to be ""
+    expect stern_core.stern_validate_base_url("http://[::1]:8080/base") to be ""
+    expect stern_core.stern_validate_base_url("http://[::1]") to be ""
+    expect stern_core.stern_validate_base_url("http://api:") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api::80") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api:99999") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api|evil") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://[:::]") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://.api") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api..example") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://_bad") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://127.0.0.1:8001") to be ""
+    expect stern_core.stern_validate_base_url("http://999.999.999.999") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://1.2.3") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%2e%2e/secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%5csecret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/\\secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%252e%252e/secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%252E%252E/secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%00") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%0d%0a") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%0D%0A") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%2f../secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%2e./secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/.%2e/secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%252f") is not "" to be yes
+    expect stern_core.stern_validate_request_url("HTTP://api/api/v1/pods") to be yes
+    expect stern_core.stern_validate_request_url("http://api/%2e%2e/x") to be no
+    expect stern_core.stern_validate_request_url("http://api/%252e%252e/secret") to be no
+    expect stern_core.stern_validate_request_url("http://api/%00") to be no
+    expect stern_core.stern_validate_request_url("http://api/%0d%0a") to be no
+    expect stern_core.stern_validate_request_url("http://api/%2e./secret") to be no
+    expect stern_core.stern_validate_request_url("http://api::80/x") to be no
+    set upper to stern_core.stern_parse_args(["--server", "HTTP://api///"])
+    expect length(upper.errors) to be 0
+    expect stern_core.stern_list_request(upper).url to be "http://api/api/v1/namespaces/default/pods?limit=500"
+end
+test "stern: options enforce positive poll intervals fractional since and explicit config errors"
+    import stern_core
+    import stern_fixtures
+    expect length(stern_core.stern_parse_args(["--poll-interval", "0"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--poll-interval", "0.0"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--poll-interval", "-0.5"]).errors) > 0 to be yes
+    expect stern_core.stern_parse_args(["--poll-interval", "0.5"]).poll_interval to be 0.5
+    expect length(stern_core.stern_parse_args(["--since-time="]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--server="]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--kubeconfig="]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--context="]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--namespace="]).errors) > 0 to be yes
+    expect stern_core.stern_parse_args(["--since", "0.5s"]).since_seconds to be 1
+    expect stern_core.stern_parse_args(["--since", "500ms"]).since_seconds to be 1
+    expect stern_core.stern_parse_args(["--since", "1.2s"]).since_seconds to be 2
+    expect stern_core.stern_parse_args(["--since", "0s"]).since_seconds to be 0
+    set frac_options to stern_core.stern_parse_args(["--server", "http://api", "--since", "0.5s"])
+    set frac_stream to {key: "u1|default/web-0/web", namespace: "default", pod_name: "web-0", pod_uid: "u1", container: "web", fetched: no, last_timestamp: ""}
+    set frac_request to stern_core.stern_log_request(stern_core.stern_initial_state(frac_options, {}, 0), frac_stream, frac_options)
+    expect text.contains(frac_request.url, "sinceSeconds=1") to be yes
+    expect length(stern_core.stern_parse_args(["--exclude-container", "../istio"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--exclude-container="]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--container", ""]).errors) > 0 to be yes
+    set kube_err to stern_core.stern_parse_args(["--kubeconfig", "/tmp/kubeconfig"])
+    expect length(kube_err.errors) > 0 to be yes
+    expect text.contains(kube_err.errors[0], "kubeconfig") to be yes
+    set context_err to stern_core.stern_parse_args(["--context", "dev"])
+    expect length(context_err.errors) > 0 to be yes
+    expect text.contains(context_err.errors[0], "context") to be yes
+    expect stern_core.stern_run_cli(["--kubeconfig", "/tmp/k"], {}, 0).exit_code to be 2
+    expect stern_core.stern_run_cli(["--context", "dev"], {}, 0).exit_code to be 2
+    set pod to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set list_body to stern_fixtures.pod_list_body([pod], "1")
+    set options to stern_core.stern_parse_args(["--server", "http://api", "--poll-interval", "0.5"])
+    set options.max_rounds to 0
+    set options.cancel_after to [2]
+    set memory to stern_fixtures.memory([list_body], [], [])
+    set state to stern_core.stern_initial_state(options, memory, 0)
+    set slept to []
+    set recorder to to (seconds)
+        set slept to push(slept, seconds)
+    end
+    set options.poll_interval to 0
+    set state to stern_core.stern_run_session_with(state, recorder)
+    expect state.exit_code to be 0
+    expect length(slept) to be 1
+    expect slept[0] > 0 to be yes
+end
+test "stern: default namespace isolation field selectors and color TTY detection"
+    import stern_core
+    import stern_fixtures
+    set default_options to stern_core.stern_default_options()
+    expect default_options.namespace to be "default"
+    set prod_pod to stern_core.stern_parse_pod(stern_fixtures.pod_full("api-0", "u1", "prod", ["api"], [], {}))
+    set default_pod to stern_core.stern_parse_pod(stern_fixtures.pod_full("web-0", "u2", "default", ["web"], [], {}))
+    expect stern_core.stern_pod_matches(prod_pod, default_options) to be no
+    expect stern_core.stern_pod_matches(default_pod, default_options) to be yes
+    set all_options to stern_core.stern_default_options()
+    set all_options.all_namespaces to yes
+    expect stern_core.stern_pod_matches(prod_pod, all_options) to be yes
+    expect length(stern_core.stern_parse_args(["--server", "http://api", "--namespace", ""]).errors) > 0 to be yes
+    set field_options to stern_core.stern_parse_args(["--server", "http://api", "--field-selector", "status.phase=Running"])
+    expect field_options.field_selectors to be ["status.phase=Running"]
+    expect text.contains(stern_core.stern_list_request(field_options).url, "fieldSelector=status.phase%3DRunning") to be yes
+    set field_state to stern_core.stern_initial_state(field_options, {}, 0)
+    expect text.contains(stern_core.stern_watch_request(field_state, field_options).url, "fieldSelector=status.phase%3DRunning") to be yes
+    expect stern_core.stern_pod_matches(default_pod, field_options) to be yes
+    set pending_spec to default_pod
+    set pending_raw to stern_fixtures.pod_full("web-0", "u2", "default", ["web"], [], {})
+    set pending_status to stern_core.stern_record_set(pending_raw.status, "phase", "Pending")
+    set pending_pod to stern_core.stern_parse_pod(stern_core.stern_record_set(pending_raw, "status", pending_status))
+    expect stern_core.stern_pod_matches(pending_pod, field_options) to be no
+    expect stern_core.stern_pod_matches_field_selector(default_pod, ["metadata.name!=web-0"]) to be no
+    expect stern_core.stern_pod_matches_field_selector(default_pod, ["metadata.name=web-0"]) to be yes
+    expect stern_core.stern_pod_matches_field_selector(default_pod, ["spec.nodeName"]) to be yes
+    expect stern_core.stern_pod_matches_field_selector(default_pod, ["status.phase=Pending"]) to be no
+    expect stern_core.stern_fdinfo_is_tty("flags:\t02\n") to be yes
+    expect stern_core.stern_fdinfo_is_tty("flags:\t01\n") to be no
+    set render_options to stern_core.stern_default_options()
+    set entry to {namespace: "default", pod: "web-0", container: "web", timestamp: "", message: "hello", color_code: "31"}
+    set auto_result to stern_core.stern_render_entry(entry, render_options)
+    expect text.contains(auto_result, bytes.text([27])) to be no
+    set render_options.stdout_tty to yes
+    set tty_result to stern_core.stern_render_entry(entry, render_options)
+    expect text.contains(tty_result, bytes.text([27])) to be yes
+    set render_options.stdout_tty to nothing
+    set render_options.color to "always"
+    expect text.contains(stern_core.stern_render_entry(entry, render_options), bytes.text([27])) to be yes
+end
+test "stern: nanosecond pre-1970 timestamps sort correctly and only trailing CR is stripped"
+    import stern_core
+    set line_one to stern_core.stern_parse_log_line("2026-01-02T00:00:00.000000001Z one")
+    set line_two to stern_core.stern_parse_log_line("2026-01-02T00:00:00.000000002Z two")
+    set key_one to stern_core.stern_timestamp_sort_key(line_one.timestamp)
+    set key_two to stern_core.stern_timestamp_sort_key(line_two.timestamp)
+    expect stern_core.stern_compare_text(key_one, key_two) < 0 to be yes
+    set old_line to stern_core.stern_parse_log_line("1969-12-31T23:59:59.999999999Z old")
+    set epoch_line to stern_core.stern_parse_log_line("1970-01-01T00:00:00Z epoch")
+    expect stern_core.stern_later_timestamp(epoch_line.timestamp, old_line.timestamp) to be yes
+    expect stern_core.stern_later_timestamp(old_line.timestamp, epoch_line.timestamp) to be no
+    set entries to [{sort_key: stern_core.stern_timestamp_sort_key(epoch_line.timestamp), message: "epoch"}, {sort_key: stern_core.stern_timestamp_sort_key(old_line.timestamp), message: "old"}, {sort_key: stern_core.stern_timestamp_sort_key(line_two.timestamp), message: "two"}, {sort_key: stern_core.stern_timestamp_sort_key(line_one.timestamp), message: "one"}]
+    set ordered to sort(entries, "sort_key")
+    expect ordered[0].message to be "old"
+    expect ordered[1].message to be "epoch"
+    expect ordered[2].message to be "one"
+    expect ordered[3].message to be "two"
+    expect stern_core.stern_compare_text(stern_core.stern_timestamp_sort_key("bad"), key_one) > 0 to be yes
+    set cr_line to stern_core.stern_parse_log_line("a\rb\r")
+    expect cr_line.message to be "a\rb"
+    set escaped to stern_core.stern_render_entry({namespace: "default", pod: "p", container: "c", timestamp: "", message: cr_line.message, color_code: "31"}, stern_core.stern_default_options())
+    expect text.contains(escaped, "\\x0D") to be yes
+end
+test "stern: fixture events escape hostile event types and memory bounds cap dedup and streams"
+    import stern_core
+    import stern_fixtures
+    set pod to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set raw_event to stern_fixtures.event_line("EVIL\"\n", pod, "2")
+    set parsed_line to json.parse(text.trim(raw_event))
+    expect parsed_line.type to be "EVIL\"\n"
+    set set_value to stern_core.stern_new_set()
+    set index to 0
+    while index < 20000
+        set added to stern_core.stern_set_add(set_value, "k" + to_text(index))
+        set set_value to added.updated
+        set index to index + 1
+    end
+    expect stern_core.stern_get(set_value, "total", 0) to be 20000
+    set duplicate_added to stern_core.stern_set_add(set_value, "k19999")
+    expect duplicate_added.added to be no
+    expect duplicate_added.duplicate to be yes
+    expect duplicate_added.overflow to be no
+    set overflow_added to stern_core.stern_set_add(set_value, "k-new-after-cap")
+    expect overflow_added.added to be yes
+    expect overflow_added.overflow to be yes
+    expect overflow_added.evicted to be yes
+    expect overflow_added.evicted_item is nothing to be no
+    set set_value to overflow_added.updated
+    expect stern_core.stern_get(set_value, "total", 0) to be 20000
+    set preserved_duplicate to stern_core.stern_set_add(set_value, "k19999")
+    expect preserved_duplicate.added to be no
+    expect preserved_duplicate.duplicate to be yes
+    set new_repeat to stern_core.stern_set_add(set_value, "k-new-after-cap")
+    expect new_repeat.added to be no
+    expect new_repeat.duplicate to be yes
+    set evicted_readd to stern_core.stern_set_add(set_value, overflow_added.evicted_item)
+    expect evicted_readd.added to be yes
+    expect evicted_readd.overflow to be yes
+    set options to stern_core.stern_default_options()
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set streams to []
+    set index to 0
+    while index < 1100
+        set streams to push(streams, {key: "closed-" + to_text(index), namespace: "default", pod_name: "p", pod_uid: "u", container: "c", status: "closed", connected: no, close_reason: "pod removed"})
+        set index to index + 1
+    end
+    set state.streams to streams
+    set synced to stern_core.stern_sync_streams(state)
+    expect length(synced.streams) <= 1024 to be yes
+    set state.cancelled to yes
+    set memory to stern_fixtures.memory([stern_fixtures.pod_list_body([pod], "1")], [], [])
+    set state.transport to memory
+    set state to stern_core.stern_bootstrap(state)
+    set state to stern_core.stern_watch_once(state)
+    set state to stern_core.stern_pump_round(state)
+    set collected to stern_core.stern_collect_logs(state)
+    expect length(collected.entries) to be 0
+    expect length(memory.calls) to be 0
+end
+test "stern: transport deadline checks bound slow injected transports"
+    import stern_core
+    import stern_fixtures
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set options.request_timeout to 0.002
+    set request to stern_core.stern_list_request(options)
+    set virtual_now to 0
+    set aborted_flag to no
+    set virtual_clock to to ()
+        give back virtual_now
+    end
+    set request to stern_core.stern_record_set(request, "clock", virtual_clock)
+    set abortable_transport to to (req)
+        set should_abort to req.should_abort
+        while should_abort() is no
+            set virtual_now to virtual_now + 1000000
+        end
+        set aborted_flag to yes
+        give back {ok: no, body: "", error: "aborted by request deadline"}
+    end
+    set timed_out to stern_core.stern_transport_call(request, abortable_transport)
+    expect timed_out.response.ok to be no
+    expect aborted_flag to be yes
+    expect virtual_now >= 2000000 to be yes
+    set virtual_now to 0
+    set slow_transport to to (req)
+        set virtual_now to virtual_now + 5000000
+        give back "ok"
+    end
+    set post_hoc to stern_core.stern_transport_call(request, slow_transport)
+    expect post_hoc.response.ok to be no
+    expect text.contains(post_hoc.response.error, "timed out") to be yes
+    set virtual_now to 0
+    set fast_transport to to (req)
+        give back "{\"metadata\":{\"resourceVersion\":\"1\"},\"items\":[]}"
+    end
+    set fast_result to stern_core.stern_transport_call(request, fast_transport)
+    expect fast_result.response.ok to be yes
+    set live_blocked to stern_core.stern_transport_call(request, nothing)
+    expect live_blocked.response.ok to be no
+    expect text.contains(live_blocked.response.error, "BLOCKED_BY_CORE") to be yes
+    set stream_options to stern_core.stern_parse_args(["--server", "http://api"])
+    set stream_options.request_timeout to 0.003
+    set stream_request to stern_core.stern_list_request(stream_options)
+    set virtual_now to 0
+    set stream_request to stern_core.stern_record_set(stream_request, "clock", virtual_clock)
+    set stream_closed to no
+    set chunks_read to 0
+    set slow_stream_transport to {kind: "stream", open: to (req)
+        give back {next: to (max_chars)
+            set virtual_now to virtual_now + 2000000
+            set chunks_read to chunks_read + 1
+            give back {ok: yes, chunk: "x", done: no}
+        end, close: to ()
+            set stream_closed to yes
+        end}
+    end}
+    set stream_timeout to stern_core.stern_transport_call(stream_request, slow_stream_transport)
+    expect stream_timeout.response.ok to be no
+    expect text.contains(stream_timeout.response.error, "timed out") to be yes
+    expect stream_closed to be yes
+    expect chunks_read <= 3 to be yes
+    set large_options to stern_core.stern_parse_args(["--server", "http://api"])
+    set large_options.request_timeout to 5
+    set large_request to stern_core.stern_list_request(large_options)
+    set large_closed to no
+    set large_chunks to 0
+    set large_stream_transport to {kind: "stream", open: to (req)
+        give back {next: to (max_chars)
+            set large_chunks to large_chunks + 1
+            give back {ok: yes, chunk: stern_core.stern_left_pad("z", 200000, "z"), done: no}
+        end, close: to ()
+            set large_closed to yes
+        end}
+    end}
+    set capped to stern_core.stern_transport_call(large_request, large_stream_transport)
+    expect capped.response.ok to be no
+    expect text.contains(capped.response.error, "size limit") to be yes
+    expect large_closed to be yes
+    expect large_chunks <= 7 to be yes
+end
+
+test "stern: regex validation rejects ambiguous alternation optional and brace repetition"
+    import stern_core
+    expect stern_core.stern_regex_ok("(a|aa)+$") to be no
+    expect stern_core.stern_regex_ok("(a?)+$") to be no
+    expect stern_core.stern_regex_ok("(a+)?$") to be no
+    expect stern_core.stern_regex_ok("(?:a|aa)+") to be no
+    set open_brace to bytes.text([123])
+    set close_brace to bytes.text([125])
+    expect stern_core.stern_regex_ok("(a" + open_brace + "1,2" + close_brace + ")+") to be no
+    expect stern_core.stern_regex_ok("(abc)+") to be yes
+    expect stern_core.stern_regex_ok("^web-[0-9]+$") to be yes
+    expect length(stern_core.stern_parse_args(["--include", "(a|aa)+$"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--exclude", "(a?)+$", "--once"]).errors) > 0 to be yes
+    expect stern_core.stern_line_matches("aaaa", {includes: ["(a|aa)+$"], excludes: []}) to be no
+end
+test "stern: IPv6 validation rejects empty groups trailing colons and bad scopes"
+    import stern_core
+    expect stern_core.stern_valid_ipv6_text("::") to be yes
+    expect stern_core.stern_valid_ipv6_text("::1") to be yes
+    expect stern_core.stern_valid_ipv6_text("1::") to be yes
+    expect stern_core.stern_valid_ipv6_text("1:2:3:4:5:6:7:8") to be yes
+    expect stern_core.stern_valid_ipv6_text("::ffff:192.0.2.1") to be yes
+    expect stern_core.stern_valid_ipv6_text("fe80::1%eth0") to be yes
+    expect stern_core.stern_valid_ipv6_text(":1:2:3:4:5:6:7") to be no
+    expect stern_core.stern_valid_ipv6_text("1:2:3:4:5:6:7:") to be no
+    expect stern_core.stern_valid_ipv6_text("1::2:") to be no
+    expect stern_core.stern_valid_ipv6_text("::1::2") to be no
+    expect stern_core.stern_valid_ipv6_text("1:2:3:4:5:6:7::8") to be no
+    expect stern_core.stern_valid_ipv6_text("1::2:3:4:5:6:7:8") to be no
+    expect stern_core.stern_valid_ipv6_text("1:2:3:4:5:6:7:8:9") to be no
+    expect stern_core.stern_valid_ipv6_text("::ffff:999.1.1.1") to be no
+    expect stern_core.stern_valid_ipv6_text("fe80::1%") to be no
+    expect stern_core.stern_valid_ipv6_text("1:::2") to be no
+    expect stern_core.stern_validate_base_url("http://[::1]:8080") to be ""
+    expect stern_core.stern_validate_base_url("http://[:1:2:3:4:5:6:7]") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://[1::2:]:80") is not "" to be yes
+end
+test "stern: Unicode controls bidi separators and zero-width characters are sanitized and rejected"
+    import stern_core
+    set c1 to bytes.text([194, 133])
+    set bidi to bytes.text([226, 128, 174])
+    set line_sep to bytes.text([226, 128, 168])
+    set zero_width to bytes.text([226, 128, 139])
+    set bom to bytes.text([239, 187, 191])
+    set hostile to "a" + c1 + "b" + bidi + "c" + line_sep + "d" + zero_width + "e" + bom + "f"
+    set clean to stern_core.stern_sanitize_text(hostile)
+    expect text.contains(clean, c1) to be no
+    expect text.contains(clean, bidi) to be no
+    expect text.contains(clean, line_sep) to be no
+    expect text.contains(clean, zero_width) to be no
+    expect text.contains(clean, bom) to be no
+    expect text.contains(clean, "\\u0085") to be yes
+    expect text.contains(clean, "\\u202E") to be yes
+    expect text.contains(clean, "\\u2028") to be yes
+    expect text.contains(clean, "\\u200B") to be yes
+    expect text.contains(clean, "\\uFEFF") to be yes
+    set rendered to stern_core.stern_render_entry({namespace: "default", pod: "p", container: "c", timestamp: "", message: hostile, color_code: "31"}, stern_core.stern_default_options())
+    expect text.contains(rendered, bidi) to be no
+    expect text.contains(rendered, line_sep) to be no
+    expect stern_core.stern_safe_label_text("bad" + bidi, 32) to be no
+    expect stern_core.stern_safe_label_text("bad" + c1, 32) to be no
+    expect stern_core.stern_safe_label_text("téam", 32) to be yes
+end
+test "stern: option parser does not swallow following flags as values"
+    import stern_core
+    set ns_swallow to stern_core.stern_parse_args(["--namespace", "--output", "json"])
+    expect ns_swallow.namespace to be "default"
+    expect ns_swallow.output to be "json"
+    expect ns_swallow.pod_query to be ""
+    expect text.contains(text.join(ns_swallow.errors, " "), "namespace needs a value") to be yes
+    set container_swallow to stern_core.stern_parse_args(["--container", "--output", "json"])
+    expect container_swallow.containers to be []
+    expect container_swallow.output to be "json"
+    expect length(container_swallow.errors) > 0 to be yes
+    set selector_swallow to stern_core.stern_parse_args(["--selector", "--foo"])
+    expect selector_swallow.selectors to be []
+    expect stern_core.stern_list_has(selector_swallow.unknown, "--foo") to be yes
+    expect length(selector_swallow.errors) > 1 to be yes
+    set color_swallow to stern_core.stern_parse_args(["--color", "--once"])
+    expect color_swallow.color to be "auto"
+    expect color_swallow.once to be yes
+    expect length(color_swallow.errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--output", "--namespace", "prod"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--selector", "-l", "a=b"]).errors) > 0 to be yes
+end
+test "stern: Kubernetes identifiers enforce DNS-1123 labels and subdomains"
+    import stern_core
+    import stern_fixtures
+    expect length(stern_core.stern_parse_args(["--namespace", "team a"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--namespace", "Team"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--namespace", "-team"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--namespace", "team-"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--namespace", "team?"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--namespace", "team.a"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--container", "Api"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--container", "web side"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--container", "-web"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--container", "web?"]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--namespace", "team-a", "--container", "web-1"]).errors) to be 0
+    set bad_pod to stern_fixtures.pod_full("Web_0", "u1", "default", ["web"], [], {})
+    expect stern_core.stern_validate_pod(bad_pod).ok to be no
+    set bad_ns to stern_fixtures.pod_full("web-0", "u1", "bad ns", ["web"], [], {})
+    expect stern_core.stern_validate_pod(bad_ns).ok to be no
+    set bad_container to stern_fixtures.pod_full("web-0", "u1", "default", ["Web?"], [], {})
+    expect stern_core.stern_validate_pod(bad_container).ok to be no
+    set valid_dot_pod to stern_fixtures.pod_full("web.0", "u1", "default", ["web"], [], {})
+    expect stern_core.stern_validate_pod(valid_dot_pod).ok to be yes
+    set bad_label to stern_fixtures.pod_full("web-0", "u1", "default", ["web"], [], {})
+    set bad_meta to stern_core.stern_record_set(bad_label.metadata, "labels", {app: "bad" + bytes.text([226, 128, 174])})
+    expect stern_core.stern_validate_pod(stern_core.stern_record_set(bad_label, "metadata", bad_meta)).ok to be no
+end
+test "stern: JSON nesting depth and structural budget are checked before parsing"
+    import stern_core
+    set open_obj to "{\"a\":"
+    set close_obj to "}"
+    set deep to ""
+    set index to 0
+    while index < 80
+        set deep to deep + open_obj
+        set index to index + 1
+    end
+    set index to 0
+    while index < 80
+        set deep to deep + close_obj
+        set index to index + 1
+    end
+    expect stern_core.stern_json_depth_ok(deep) to be no
+    expect stern_core.stern_json_depth_ok("{\"a\":" + stern_core.stern_left_pad("", 0, "x") + "{\"b\":1}}") to be yes
+    expect stern_core.stern_json_depth_ok("{\"a\":\"[[[[{{{{\"}") to be yes
+    set deep_list to "{\"metadata\":{\"resourceVersion\":\"1\"},\"items\":[" + deep + "]}"
+    set parsed to stern_core.stern_parse_pod_list_body(deep_list)
+    expect parsed.ok to be no
+    expect text.contains(parsed.error, "nesting") to be yes
+    set watch to stern_core.stern_parse_watch_body(deep)
+    expect length(watch.events) to be 0
+    expect text.contains(watch.errors[0], "nesting") to be yes
+    set shallow to "{\"type\":\"BOOKMARK\",\"object\":{\"metadata\":{\"resourceVersion\":\"9\"}}}"
+    expect length(stern_core.stern_parse_watch_body(shallow).events) to be 1
+end
+test "stern: dedup saturation still emits new log lines and preserves recent duplicates"
+    import stern_core
+    import stern_fixtures
+    set pod to stern_core.stern_parse_pod(stern_fixtures.pod("web-0", "u1", "default", ["web"]))
+    set options to stern_core.stern_default_options()
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set stream to stern_core.stern_new_stream(state, pod, "web")
+    set seen to stern_core.stern_new_set()
+    set index to 0
+    while index < 20000
+        set seen_add to stern_core.stern_set_add(seen, "old-" + to_text(index))
+        set seen to seen_add.updated
+        set index to index + 1
+    end
+    set stream.seen_set to seen
+    set appended to stern_core.stern_append_log_body(state, stream, "2026-01-02T00:00:01Z post-cap-new\n")
+    expect length(appended.entries) to be 1
+    expect appended.entries[0].message to be "post-cap-new"
+    set duplicate to stern_core.stern_append_log_body(appended.state, appended.stream, "2026-01-02T00:00:01Z post-cap-new\n")
+    expect length(duplicate.entries) to be 0
+    set second_new to stern_core.stern_append_log_body(duplicate.state, duplicate.stream, "2026-01-02T00:00:02Z post-cap-second\n")
+    expect length(second_new.entries) to be 1
+end
+
+test "stern: container and stream caps are enforced before allocation"
+    import stern_core
+    import stern_fixtures
+    set many_containers to []
+    set index to 0
+    while index < 65
+        set many_containers to push(many_containers, {name: "c" + to_text(index)})
+        set index to index + 1
+    end
+    set raw to stern_fixtures.pod_full("web-0", "u1", "default", ["web"], [], {})
+    set bad_spec to stern_core.stern_record_set(raw.spec, "containers", many_containers)
+    set bad_pod to stern_core.stern_record_set(raw, "spec", bad_spec)
+    expect stern_core.stern_validate_pod(bad_pod).ok to be no
+    set parsed to stern_core.stern_parse_pod({metadata: {name: "web-0", namespace: "default", uid: "u1", resourceVersion: "1"}, spec: {containers: many_containers}, status: {phase: "Running"}})
+    set options to stern_core.stern_default_options()
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set state.pods to [parsed]
+    set synced to stern_core.stern_sync_streams(state)
+    expect length(synced.streams) <= 64 to be yes
+    expect length(synced.errors) > 0 to be yes
+    expect text.contains(text.join(synced.errors, " "), "per-pod stream limit") to be yes
+    set many_pods to []
+    set index to 0
+    while index < 1035
+        set pod to {name: "web-" + to_text(index), namespace: "default", uid: "u" + to_text(index), identity: "u" + to_text(index), resource_version: "1", labels: {}, containers: ["web"], init_containers: [], phase: "Running", node: "", terminating: no, present: yes}
+        set many_pods to push(many_pods, pod)
+        set index to index + 1
+    end
+    set global_state to stern_core.stern_initial_state(options, {}, 0)
+    set global_state.pods to many_pods
+    set global_synced to stern_core.stern_sync_streams(global_state)
+    expect length(global_synced.streams) <= 1024 to be yes
+    expect length(global_synced.errors) > 0 to be yes
+    expect text.contains(text.join(global_synced.errors, " "), "stream limit") to be yes
+end
+test "stern: dedup sets use per-bucket and global FIFO eviction bounds"
+    import stern_core
+    set keys to text.split("skew-178,skew-196,skew-259,skew-277,skew-295,skew-358,skew-376,skew-394,skew-439,skew-457,skew-475,skew-493,skew-538,skew-556,skew-574,skew-592,skew-619,skew-637,skew-655,skew-673,skew-691,skew-718,skew-736,skew-754,skew-772,skew-790,skew-817,skew-835,skew-853,skew-871,skew-916,skew-934,skew-952,skew-970,skew-5999,skew-6989,skew-7799,skew-7898,skew-7979,skew-7997,skew-8789,skew-8888,skew-8969,skew-8987,skew-9599,skew-9698,skew-9779,skew-9797,skew-9878,skew-9896,skew-9959,skew-9977,skew-9995,skew-10069,skew-10087,skew-10168,skew-10186,skew-10249,skew-10267,skew-10285,skew-10348,skew-10366,skew-10384,skew-10429,skew-10447,skew-10465,skew-10483,skew-10528,skew-10546,skew-10564,skew-10582,skew-10609,skew-10627,skew-10645,skew-10663,skew-10681,skew-10708,skew-10726,skew-10744,skew-10762,skew-10780,skew-10807,skew-10825,skew-10843,skew-10861,skew-10906,skew-10924,skew-10942,skew-10960,skew-11059,skew-11077,skew-11095,skew-11158,skew-11176,skew-11194,skew-11239,skew-11257,skew-11275,skew-11293,skew-11338,skew-11356,skew-11374,skew-11392,skew-11419,skew-11437,skew-11455,skew-11473,skew-11491,skew-11518,skew-11536,skew-11554,skew-11572,skew-11590,skew-11617,skew-11635,skew-11653,skew-11671,skew-11716,skew-11734,skew-11752,skew-11770,skew-11815,skew-11833,skew-11851,skew-11914,skew-11932,skew-11950,skew-12049,skew-12067,skew-12085,skew-12148,skew-12166,skew-12184,skew-12229,skew-12247,skew-12265,skew-12283,skew-12328,skew-12346,skew-12364,skew-12382,skew-12409,skew-12427,skew-12445,skew-12463,skew-12481,skew-12508,skew-12526,skew-12544,skew-12562,skew-12580,skew-12607,skew-12625,skew-12643,skew-12661,skew-12706,skew-12724,skew-12742,skew-12760,skew-12805,skew-12823,skew-12841,skew-12904,skew-12922,skew-12940,skew-13039,skew-13057,skew-13075,skew-13093,skew-13138,skew-13156,skew-13174,skew-13192,skew-13219,skew-13237,skew-13255,skew-13273,skew-13291,skew-13318,skew-13336,skew-13354,skew-13372,skew-13390,skew-13417,skew-13435,skew-13453,skew-13471,skew-13516,skew-13534,skew-13552,skew-13570,skew-13615,skew-13633,skew-13651,skew-13714,skew-13732,skew-13750,skew-13813,skew-13831,skew-13912,skew-13930,skew-14029,skew-14047,skew-14065,skew-14083,skew-14128,skew-14146,skew-14164,skew-14182,skew-14209,skew-14227,skew-14245,skew-14263,skew-14281,skew-14308,skew-14326,skew-14344,skew-14362,skew-14380,skew-14407,skew-14425,skew-14443,skew-14461,skew-14506,skew-14524,skew-14542,skew-14560,skew-14605,skew-14623,skew-14641,skew-14704,skew-14722,skew-14740,skew-14803,skew-14821,skew-14902,skew-14920,skew-15019,skew-15037,skew-15055,skew-15073,skew-15091,skew-15118,skew-15136,skew-15154,skew-15172,skew-15190,skew-15217,skew-15235,skew-15253,skew-15271,skew-15316,skew-15334,skew-15352,skew-15370,skew-15415,skew-15433,skew-15451,skew-15514,skew-15532,skew-15550,skew-15613,skew-15631,skew-15712,skew-15730,skew-15811,skew-15910,skew-16009,skew-16027,skew-16045,skew-16063,skew-16081,skew-16108,skew-16126,skew-16144,skew-16162,skew-16180,skew-16207,skew-16225,skew-16243,skew-16261,skew-16306,skew-16324,skew-16342,skew-16360,skew-16405,skew-16423,skew-16441,skew-16504,skew-16522,skew-16540,skew-16603,skew-16621,skew-16702,skew-16720,skew-16801,skew-16900,skew-17017,skew-17035,skew-17053,skew-17071,skew-17116,skew-17134,skew-17152,skew-17170,skew-17215,skew-17233,skew-17251,skew-17314,skew-17332,skew-17350,skew-17413,skew-17431,skew-17512,skew-17530,skew-17611,skew-17710,skew-18007,skew-18025,skew-18043,skew-18061,skew-18106,skew-18124,skew-18142,skew-18160,skew-18205,skew-18223,skew-18241,skew-18304,skew-18322,skew-18340,skew-18403,skew-18421,skew-18502,skew-18520,skew-18601,skew-18700,skew-19015,skew-19033,skew-19051,skew-19114,skew-19132,skew-19150,skew-19213,skew-19231,skew-19312,skew-19330,skew-19411,skew-19510,skew-20068,skew-20086,skew-20149,skew-20167,skew-20185,skew-20248,skew-20266,skew-20284,skew-20329,skew-20347,skew-20365,skew-20383,skew-20428,skew-20446,skew-20464,skew-20482,skew-20509,skew-20527,skew-20545,skew-20563,skew-20581,skew-20608,skew-20626,skew-20644,skew-20662,skew-20680,skew-20707,skew-20725,skew-20743,skew-20761,skew-20806,skew-20824,skew-20842,skew-20860,skew-20905,skew-20923,skew-20941,skew-21058,skew-21076,skew-21094,skew-21139,skew-21157,skew-21175,skew-21193,skew-21238,skew-21256,skew-21274,skew-21292,skew-21319,skew-21337,skew-21355,skew-21373,skew-21391,skew-21418,skew-21436,skew-21454,skew-21472,skew-21490,skew-21517,skew-21535,skew-21553", ",")
+    set set_value to stern_core.stern_new_set()
+    set last to nothing
+    for each key in keys
+        set last to stern_core.stern_set_add(set_value, key)
+        set set_value to last.updated
+    end
+    expect stern_core.stern_get(set_value, "total", 0) <= 384 to be yes
+    expect last.evicted to be yes
+    expect last.evicted_item to be "skew-790"
+    set duplicate_recent to stern_core.stern_set_add(set_value, "skew-21553")
+    expect duplicate_recent.duplicate to be yes
+    expect duplicate_recent.added to be no
+    set full_set to stern_core.stern_new_set()
+    set index to 0
+    while index < 20000
+        set added to stern_core.stern_set_add(full_set, "k" + to_text(index))
+        set full_set to added.updated
+        set index to index + 1
+    end
+    expect stern_core.stern_get(full_set, "total", 0) to be 20000
+    set overflow to stern_core.stern_set_add(full_set, "k-new-after-cap")
+    expect overflow.evicted_item to be "k0"
+    expect stern_core.stern_get(overflow.updated, "total", 0) to be 20000
+    set still_there to stern_core.stern_set_add(overflow.updated, "k19999")
+    expect still_there.duplicate to be yes
+end
+test "stern: watch parsing bounds errors and item accounting"
+    import stern_core
+    set bad_lines to []
+    set index to 0
+    while index < 260
+        set bad_lines to push(bad_lines, "{not-json\n")
+        set index to index + 1
+    end
+    set parsed to stern_core.stern_parse_watch_body(text.join(bad_lines, ""))
+    expect length(parsed.events) to be 0
+    expect length(parsed.errors) <= 200 to be yes
+    expect length(parsed.errors) > 0 to be yes
+    set items to []
+    set index to 0
+    while index < 2001
+        set items to push(items, "{\"type\":\"BOOKMARK\",\"object\":{\"metadata\":{\"resourceVersion\":\"9\"}}}")
+        set index to index + 1
+    end
+    set array_body to "[" + text.join(items, ",") + "]"
+    set array_parsed to stern_core.stern_parse_watch_body(array_body)
+    expect length(array_parsed.events) <= 2000 to be yes
+    expect text.contains(text.join(array_parsed.errors, " "), "item limit") to be yes
+end
+test "stern: URL validation canonicalizes once and rejects encoded controls and percent nesting"
+    import stern_core
+    expect stern_core.stern_validate_base_url("http://api/%252e%252e/secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%252E%252E/secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%00") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%0d%0a") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%2") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%zz") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%2e%2e%2fsecret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%2e/secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/a/%2e%2e/b") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%c0%ae%c0%ae/secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/base/path-1") to be ""
+    expect stern_core.stern_validate_request_url("http://api/api/%252e%252e") to be no
+    expect stern_core.stern_validate_request_url("http://api/api/%00") to be no
+    expect stern_core.stern_validate_request_url("http://api/api?x=%0d%0a") to be no
+    expect stern_core.stern_validate_request_url("http://api/api?continue=tok%2F1") to be yes
+end
+test "stern: strict UTF-8 and additional invisible codepoints are sanitized"
+    import stern_core
+    expect stern_core.stern_utf8_codepoint([128]) to be -1
+    expect stern_core.stern_utf8_codepoint([192, 175]) to be -1
+    expect stern_core.stern_utf8_codepoint([237, 160, 128]) to be -1
+    expect stern_core.stern_utf8_codepoint([244, 144, 128, 128]) to be -1
+    expect stern_core.stern_utf8_codepoint([226, 128]) to be -1
+    set cgj to bytes.text([205, 143])
+    set mongolian to bytes.text([225, 160, 139])
+    set variation to bytes.text([239, 184, 143])
+    set variation_supp to bytes.text([243, 160, 132, 128])
+    set nonchar_a to bytes.text([239, 183, 144])
+    set nonchar_b to bytes.text([239, 191, 190])
+    set khmer_cf to bytes.text([225, 158, 180])
+    set shorthand_cf to bytes.text([240, 155, 178, 160])
+    set hostile to cgj + mongolian + variation + variation_supp + nonchar_a + nonchar_b + khmer_cf + shorthand_cf
+    set clean to stern_core.stern_sanitize_text(hostile)
+    expect text.contains(clean, cgj) to be no
+    expect text.contains(clean, mongolian) to be no
+    expect text.contains(clean, variation) to be no
+    expect text.contains(clean, variation_supp) to be no
+    expect text.contains(clean, nonchar_a) to be no
+    expect text.contains(clean, nonchar_b) to be no
+    expect text.contains(clean, "\\u034F") to be yes
+    expect text.contains(clean, "\\u180B") to be yes
+    expect text.contains(clean, "\\uFE0F") to be yes
+    set open_brace to bytes.text([123])
+    set close_brace to bytes.text([125])
+    expect text.contains(clean, "\\u" + open_brace + "E0100" + close_brace) to be yes
+    expect stern_core.stern_safe_label_text("x" + variation, 32) to be no
+    expect stern_core.stern_safe_label_text("x" + cgj, 32) to be no
+end
+test "stern: empty inline option values report needs a value errors"
+    import stern_core
+    expect text.contains(text.join(stern_core.stern_parse_args(["--since-time="]).errors, " "), "needs a value") to be yes
+    expect text.contains(text.join(stern_core.stern_parse_args(["--server="]).errors, " "), "needs a value") to be yes
+    expect text.contains(text.join(stern_core.stern_parse_args(["--kubeconfig="]).errors, " "), "needs a value") to be yes
+    expect text.contains(text.join(stern_core.stern_parse_args(["--context="]).errors, " "), "needs a value") to be yes
+    expect text.contains(text.join(stern_core.stern_parse_args(["--since="]).errors, " "), "needs a value") to be yes
+    expect text.contains(text.join(stern_core.stern_parse_args(["--selector="]).errors, " "), "needs a value") to be yes
+    expect text.contains(text.join(stern_core.stern_parse_args(["--tail="]).errors, " "), "needs a value") to be yes
+    expect text.contains(text.join(stern_core.stern_parse_args(["--cancel-after="]).errors, " "), "needs a value") to be yes
+    expect text.contains(text.join(stern_core.stern_parse_args(["--now="]).errors, " "), "needs a value") to be yes
+    expect length(stern_core.stern_parse_args(["--server=http://api", "--once"]).errors) to be 0
+end
+test "stern: adversarial regex patterns are rejected"
+    import stern_core
+    set open_brace to bytes.text([123])
+    set close_brace to bytes.text([125])
+    expect stern_core.stern_regex_ok("(a|a)*$") to be no
+    expect stern_core.stern_regex_ok("(a+)" + open_brace + "2" + close_brace + "$") to be no
+    expect stern_core.stern_regex_ok("(?:a*)*") to be no
+    expect stern_core.stern_regex_ok("([a-z]+)*") to be no
+    expect stern_core.stern_regex_ok("(.*a)" + open_brace + "10" + close_brace) to be no
+    expect stern_core.stern_regex_ok("a" + open_brace + "1,2" + close_brace + "+") to be no
+    expect stern_core.stern_regex_ok(stern_core.stern_left_pad("a?", 80, "a?")) to be no
+    expect stern_core.stern_regex_ok("^ERROR|WARN$") to be yes
+    expect stern_core.stern_regex_ok("(abc)+") to be yes
+end
+test "stern: nested quantified groups cannot bypass the linear-time regex guard"
+    import stern_core
+    expect stern_core.stern_regex_ok("((a*))*$") to be no
+    expect stern_core.stern_regex_ok("(a(b+))+$") to be no
+    expect stern_core.stern_regex_ok("((a|aa))*$") to be no
+    expect stern_core.stern_regex_ok("(?:([a-z]+))+$") to be no
+    expect stern_core.stern_regex_ok("(a(b){1,2})+$") to be no
+    expect stern_core.stern_regex_ok("^([a-z]+):([0-9]+)$") to be yes
+    expect stern_core.stern_regex_ok("(abc)(def)+") to be yes
+end
+test "stern: remaining Unicode format codepoints are sanitized and rejected"
+    import stern_core
+    set halfwidth_filler to bytes.text([239, 190, 160])
+    set language_tag to bytes.text([243, 160, 128, 129])
+    expect stern_core.stern_unicode_unsafe_cp(65440) to be yes
+    expect stern_core.stern_unicode_unsafe_cp(917505) to be yes
+    expect stern_core.stern_has_unicode_control("ok" + halfwidth_filler) to be yes
+    expect stern_core.stern_has_unicode_control("ok" + language_tag) to be yes
+    expect text.contains(stern_core.stern_sanitize_text("x" + halfwidth_filler), "\\uFFA0") to be yes
+    set open_brace to bytes.text([123])
+    set close_brace to bytes.text([125])
+    expect text.contains(stern_core.stern_sanitize_text("x" + language_tag), "\\u" + open_brace + "E0001" + close_brace) to be yes
+    expect stern_core.stern_safe_label_text("x" + halfwidth_filler, 32) to be no
+end
+test "stern: Egyptian extended-A format controls U+13440-U+13455 are rejected"
+    import stern_core
+    set eg_low to bytes.text([240, 147, 145, 128])
+    set eg_high to bytes.text([240, 147, 145, 149])
+    expect stern_core.stern_unicode_unsafe_cp(78912) to be yes
+    expect stern_core.stern_unicode_unsafe_cp(78933) to be yes
+    expect stern_core.stern_unicode_unsafe_cp(78911) to be yes
+    expect stern_core.stern_unicode_unsafe_cp(78934) to be yes
+    expect stern_core.stern_unicode_unsafe_cp(78943) to be yes
+    expect stern_core.stern_has_unicode_control("pod" + eg_low) to be yes
+    expect stern_core.stern_has_unicode_control("pod" + eg_high) to be yes
+    set sanitized to stern_core.stern_sanitize_text("a" + eg_low + "b")
+    expect stern_core.stern_has_unicode_control(sanitized) to be no
+    expect text.contains(sanitized, "\\u") to be yes
+    expect stern_core.stern_safe_label_text("x" + eg_low, 32) to be no
+    expect stern_core.stern_safe_label_text("x" + eg_high, 32) to be no
+end
+test "stern: legacy flat dedup bucket entries evict whole items safely"
+    import stern_core
+    set slot to stern_core.stern_hash_slot("fresh-item")
+    set buckets to stern_core.stern_new_set_buckets()
+    set flat_items to []
+    set index to 0
+    while index < 384
+        set flat_items to push(flat_items, "legacy-" + to_text(index))
+        set index to index + 1
+    end
+    set buckets to stern_core.stern_list_set(buckets, slot, flat_items)
+    set legacy to {total: 384, seq: 0, buckets: buckets}
+    set per_bucket to stern_core.stern_set_add_bounded(legacy, "fresh-item", 20000)
+    expect per_bucket.evicted to be yes
+    expect per_bucket.evicted_item to be "legacy-0"
+    expect per_bucket.added to be yes
+end
+test "stern: global legacy flat dedup eviction removes whole items"
+    import stern_core
+    set global_buckets to stern_core.stern_list_set(stern_core.stern_new_set_buckets(), stern_core.stern_hash_slot("flat-oldest"), ["flat-oldest"])
+    set global_buckets to stern_core.stern_list_set(global_buckets, stern_core.stern_hash_slot("flat-other"), [["flat-other", 1]])
+    set global_legacy to {total: 20000, seq: 0, buckets: global_buckets}
+    set global_evicted to stern_core.stern_set_add_bounded(global_legacy, "fresh-global", 20000)
+    expect global_evicted.evicted to be yes
+    expect global_evicted.evicted_item to be "flat-oldest"
+    expect stern_core.stern_set_has(global_evicted.updated, "flat-other") to be yes
+end
+test "stern: stream transports cannot spin indefinitely on empty chunks"
+    import stern_core
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set options.request_timeout to 5
+    set request to stern_core.stern_list_request(options)
+    set spin_closed to no
+    set spin_reads to 0
+    set spin_transport to {kind: "stream", open: to (req)
+        give back {next: to (max_chars)
+            set spin_reads to spin_reads + 1
+            give back {ok: yes, chunk: "", done: no}
+        end, close: to ()
+            set spin_closed to yes
+        end}
+    end}
+    set result to stern_core.stern_transport_call(request, spin_transport)
+    expect result.response.ok to be no
+    expect text.contains(result.response.error, "chunk limit") to be yes
+    expect spin_closed to be yes
+    expect spin_reads <= 4096 to be yes
+end
+test "stern: canonical URL query validation rejects double-encoded controls and backslashes"
+    import stern_core
+    expect stern_core.stern_validate_request_url("http://api/api?x=%250d%250a") to be no
+    expect stern_core.stern_validate_request_url("http://api/api?continue=tok%252F1") to be no
+    expect stern_core.stern_validate_request_url("http://api/api?x=%5c") to be no
+    expect stern_core.stern_validate_request_url("http://api/api?x=\\") to be no
+    expect stern_core.stern_validate_request_url("http://api/api?x=%23frag") to be no
+    expect stern_core.stern_validate_request_url("http://api/api?continue=tok%2F1") to be yes
+    expect stern_core.stern_validate_base_url("http://api/%252E%252e/x") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%2500") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/%2e%2e%2f%2e%2e/x") is not "" to be yes
+end
+test "stern: watch parser counts empty arrays toward item budget"
+    import stern_core
+    set lines to []
+    set index to 0
+    while index < 2100
+        set lines to push(lines, "[]")
+        set index to index + 1
+    end
+    set parsed to stern_core.stern_parse_watch_body(text.join(lines, "\n"))
+    expect length(parsed.events) to be 0
+    expect text.contains(text.join(parsed.errors, " "), "item limit") to be yes
+end
+test "stern: existing active streams are trimmed to the global active cap"
+    import stern_core
+    set options to stern_core.stern_default_options()
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set pod to {name: "web-0", namespace: "default", uid: "u1", identity: "u1", resource_version: "1", labels: {}, containers: ["c"], init_containers: [], phase: "Running", node: "", terminating: no, present: yes}
+    set state.pods to [pod]
+    set key to stern_core.stern_stream_key(pod, "c")
+    set streams to []
+    set index to 0
+    while index < 1300
+        set streams to push(streams, {key: key, namespace: "default", pod_name: "web-0", pod_uid: "u1", identity: "u1", container: "c", status: "streaming", connected: yes, seen: [], seen_set: nothing, color_code: "31", restarts: 0, close_reason: "", request_count: 0})
+        set index to index + 1
+    end
+    set state.streams to streams
+    set synced to stern_core.stern_sync_streams(state)
+    set active_count to 0
+    for each stream in synced.streams
+        if stream.status is not "closed" then
+            set active_count to active_count + 1
+        end
+    end
+    expect active_count <= 1024 to be yes
+    expect text.contains(text.join(synced.errors, " "), "stream limit") to be yes
+end
+test "stern: oversized pod container arrays are bounded before parsing and syncing"
+    import stern_core
+    set raw_containers to []
+    set index to 0
+    while index < 5000
+        set raw_containers to push(raw_containers, {name: "c" + to_text(index)})
+        set index to index + 1
+    end
+    set raw to {metadata: {name: "web-0", namespace: "default", uid: "u1", resourceVersion: "1"}, spec: {containers: raw_containers}, status: {phase: "Running"}}
+    set parsed to stern_core.stern_parse_pod(raw)
+    expect length(parsed.containers) <= 65 to be yes
+    set options to stern_core.stern_default_options()
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set state.pods to [parsed]
+    set synced to stern_core.stern_sync_streams(state)
+    expect length(synced.streams) <= 64 to be yes
+    expect text.contains(text.join(synced.errors, " "), "per-pod stream limit") to be yes
+end
+test "stern: every value-taking option rejects an empty inline value"
+    import stern_core
+    for each option in ["--namespace", "--selector", "--field-selector", "--container", "--exclude-container", "--include", "--exclude", "--since", "--since-time", "--tail", "--color", "--output", "--max-log-requests", "--poll-interval", "--max-rounds", "--cancel-after", "--server", "--kubeconfig", "--context", "--now"]
+        set parsed to stern_core.stern_parse_args([option + "="])
+        expect text.contains(text.join(parsed.errors, " "), "needs a value") to be yes
+    end
+end
+test "stern: additional invisible format controls are sanitized"
+    import stern_core
+    set fvs to bytes.text([225, 160, 143])
+    set hangul_filler to bytes.text([227, 133, 164])
+    set tag_space to bytes.text([243, 160, 128, 128])
+    expect stern_core.stern_unicode_unsafe_cp(6159) to be yes
+    expect stern_core.stern_unicode_unsafe_cp(8293) to be yes
+    expect stern_core.stern_unicode_unsafe_cp(12644) to be yes
+    expect stern_core.stern_has_unicode_control("x" + fvs) to be yes
+    expect stern_core.stern_has_unicode_control("x" + hangul_filler) to be yes
+    expect stern_core.stern_has_unicode_control("x" + tag_space) to be yes
+    set clean to stern_core.stern_sanitize_text("x" + fvs + hangul_filler + tag_space)
+    expect text.contains(clean, fvs) to be no
+    expect text.contains(clean, hangul_filler) to be no
+    expect text.contains(clean, "\\u180F") to be yes
+end
+test "stern: overlapping unbounded quantifiers and repeat budgets are rejected"
+    import stern_core
+    set open_brace to bytes.text([123])
+    set close_brace to bytes.text([125])
+    expect stern_core.stern_regex_ok("a*a*a*a*b") to be no
+    expect stern_core.stern_regex_ok(".*a.*b.*") to be no
+    expect stern_core.stern_regex_ok("(abc)*.*x") to be no
+    expect stern_core.stern_regex_ok("(abc)+(def)+") to be no
+    expect stern_core.stern_regex_ok("[a-z]+[a-z]+") to be no
+    expect stern_core.stern_regex_ok("a?a?") to be no
+    expect stern_core.stern_regex_ok("a" + open_brace + "1," + close_brace + "a" + open_brace + "1," + close_brace) to be no
+    expect stern_core.stern_regex_ok("a" + open_brace + "1000" + close_brace + "a" + open_brace + "1000" + close_brace) to be no
+    expect stern_core.stern_regex_ok("a" + open_brace + "1000" + close_brace) to be yes
+    expect stern_core.stern_regex_ok("^([a-z]+):([0-9]+)$") to be yes
+    expect stern_core.stern_regex_ok("^web-[0-9]+$") to be yes
+end
+test "stern: URL validation is ASCII-only and rejects encoded octets above 127"
+    import stern_core
+    set non_ascii to bytes.text([195, 169])
+    expect stern_core.stern_validate_base_url("http://api/caf" + non_ascii) is not "" to be yes
+    expect stern_core.stern_validate_request_url("http://api/api?x=" + non_ascii) to be no
+    expect stern_core.stern_validate_request_url("http://api/api?x=%c3%a9") to be no
+    expect stern_core.stern_validate_request_url("http://api/api?x=%2500") to be no
+    expect stern_core.stern_validate_request_url("http://api/api?x=%252e%252e") to be no
+    expect stern_core.stern_validate_base_url("http://api/%c0%ae%c0%ae/secret") is not "" to be yes
+    expect stern_core.stern_validate_base_url("http://api/base/path-1") to be ""
+end
+test "stern: watch dedup fingerprints are sanitized and bounded"
+    import stern_core
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set hostile to stern_core.stern_left_pad("z", 3000, "z") + bytes.text([27]) + bytes.text([226, 128, 139])
+    set event to {ok: yes, type: "ERROR", resource_version: "12", message: hostile, code: 500, reason: "Failure", status: "Failure"}
+    set state to stern_core.stern_apply_event(state, event)
+    expect length(state.seen_events) to be 1
+    expect length(state.seen_events[0]) <= 1027 to be yes
+    expect text.contains(state.seen_events[0], bytes.text([27])) to be no
+    expect text.contains(state.seen_events[0], bytes.text([226, 128, 139])) to be no
+    set state to stern_core.stern_apply_event(state, event)
+    expect length(state.seen_events) to be 1
+end
+test "stern: boolean inline values and raw non-ASCII URL components are rejected"
+    import stern_core
+    set non_ascii to bytes.text([195, 169])
+    expect text.contains(text.join(stern_core.stern_parse_args(["--once=yes"]).errors, " "), "does not take a value") to be yes
+    expect text.contains(text.join(stern_core.stern_parse_args(["--once="]).errors, " "), "does not take a value") to be yes
+    expect text.contains(text.join(stern_core.stern_parse_args(["--help=x"]).errors, " "), "does not take a value") to be yes
+    expect stern_core.stern_query_safe_ok("x=" + non_ascii) to be no
+    expect stern_core.stern_canonical_path_ok("/x/" + non_ascii) to be no
+    expect stern_core.stern_validate_request_url("http://api/api?x=" + non_ascii) to be no
+end
+
+test "stern: selector parser rejects malformed operators and missing labels"
+    import stern_core
+    import stern_fixtures
+    set pod to stern_core.stern_parse_pod(stern_fixtures.pod_full("web-0", "u1", "prod", ["web"], [], {app: "web", env: ""}))
+    set missing to stern_core.stern_parse_pod(stern_fixtures.pod_full("web-1", "u2", "prod", ["web"], [], {app: "web"}))
+    expect stern_core.stern_pod_matches_selector(pod, ["app=foo in bar"]) to be no
+    expect stern_core.stern_pod_matches_selector(pod, ["app in (web"]) to be no
+    expect stern_core.stern_pod_matches_selector(pod, ["app in web)"]) to be no
+    expect stern_core.stern_pod_matches_selector(pod, ["app in (web,)"]) to be no
+    expect length(stern_core.stern_parse_selector("app=foo in bar")) to be 0
+    expect length(stern_core.stern_parse_selector("app in (web")) to be 0
+    expect stern_core.stern_selector_valid("app in (web,api)") to be yes
+    expect stern_core.stern_selector_valid("app in (web") to be no
+    expect stern_core.stern_pod_matches_selector(missing, ["env="]) to be no
+    expect stern_core.stern_pod_matches_selector(missing, ["env in (,"]) to be no
+    set pod_with_empty to stern_core.stern_parse_pod(stern_fixtures.pod_full("web-2", "u3", "prod", ["web"], [], {env: ""}))
+    expect stern_core.stern_pod_matches_selector(pod_with_empty, ["env="]) to be yes
+    expect stern_core.stern_pod_matches_selector(pod_with_empty, ["env in (prod,)"]) to be no
+    expect stern_core.stern_pod_matches_selector(pod, ["app != api"]) to be yes
+    expect stern_core.stern_pod_matches_selector(missing, ["envnot in (x)"]) to be no
+end
+test "stern: regex validator rejects overlapping classes and escaped classes"
+    import stern_core
+    expect stern_core.stern_regex_ok("[a-z]+[a-z0-9]+") to be no
+    expect stern_core.stern_regex_ok("[0-9]+[a-z0-9]+") to be no
+    expect stern_core.stern_regex_ok("[a-z]+[0-9]+") to be yes
+    expect stern_core.stern_regex_ok("\\w+\\d+") to be no
+    expect stern_core.stern_regex_ok("\\d+[0-9]+") to be no
+    expect stern_core.stern_regex_ok("\\w+[a-f]+") to be no
+    expect stern_core.stern_regex_ok("\\s+[^a]+") to be no
+    expect stern_core.stern_regex_ok("^\\w+:@+$") to be yes
+end
+test "stern: control watch events are never deduplicated and event messages are capped"
+    import stern_core
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set state.needs_relist to no
+    set state.last_resource_version to "10"
+    set expired to stern_core.stern_decode_watch_event(json.parse("{\"type\":\"ERROR\",\"object\":{\"status\":\"Failure\",\"code\":410,\"reason\":\"Expired\",\"message\":\"old\"}}"))
+    set state to stern_core.stern_apply_event(state, expired)
+    expect state.needs_relist to be yes
+    set state.needs_relist to no
+    set state.last_resource_version to "10"
+    set state to stern_core.stern_apply_event(state, expired)
+    expect state.needs_relist to be yes
+    set bookmark to stern_core.stern_decode_watch_event(json.parse("{\"type\":\"BOOKMARK\",\"object\":{\"metadata\":{\"resourceVersion\":\"11\"}}}"))
+    set state to stern_core.stern_apply_event(state, bookmark)
+    expect state.last_resource_version to be "11"
+    set state.last_resource_version to "12"
+    set older to stern_core.stern_decode_watch_event(json.parse("{\"type\":\"BOOKMARK\",\"object\":{\"metadata\":{\"resourceVersion\":\"11\"}}}"))
+    set state to stern_core.stern_apply_event(state, older)
+    expect state.last_resource_version to be "12"
+    set huge to stern_core.stern_left_pad("z", 3000, "z")
+    set state to stern_core.stern_apply_event(state, {ok: yes, type: "ERROR", resource_version: "", message: huge, code: 500, reason: "Failure", status: "Failure"})
+    expect length(state.events[length(state.events) - 1].message) <= 1027 to be yes
+    set state to stern_core.stern_state_event(state, {type: "BOOKMARK", identity: "", resource_version: "1", message: huge})
+    expect length(state.events[length(state.events) - 1].message) <= 1027 to be yes
+end
+test "stern: distinct long watch messages do not collide and global dedup accounting resets"
+    import stern_core
+    import stern_fixtures
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set pod to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set prefix to stern_core.stern_left_pad("p", 1200, "p")
+    set parsed_first to stern_core.stern_parse_watch_body(stern_fixtures.event_line("ADDED", pod, "2"))
+    set first to parsed_first.events[0]
+    set state to stern_core.stern_apply_event(state, first)
+    expect length(state.streams) to be 1
+    set second to stern_core.stern_record_set(first, "message", prefix + "A")
+    set third to stern_core.stern_record_set(first, "message", prefix + "B")
+    set state to stern_core.stern_apply_event(state, second)
+    expect length(state.seen_events) to be 2
+    set state to stern_core.stern_apply_event(state, third)
+    expect length(state.seen_events) to be 3
+    set stream to stern_core.stern_new_stream(state, stern_core.stern_parse_pod(pod), "web")
+    set state.dedup_entries to 200000
+    set appended to stern_core.stern_append_log_body(state, stream, "2026-01-02T00:00:01Z after-reset\n")
+    expect length(appended.entries) to be 1
+    expect appended.state.dedup_entries < 200000 to be yes
+    set duplicate to stern_core.stern_append_log_body(appended.state, appended.stream, "2026-01-02T00:00:01Z after-reset\n")
+    expect length(duplicate.entries) to be 0
+    set second_line to stern_core.stern_append_log_body(duplicate.state, duplicate.stream, "2026-01-02T00:00:02Z second\n")
+    expect length(second_line.entries) to be 1
+end
+test "stern: newer Egyptian format controls are rejected and sanitized"
+    import stern_core
+    set new_cf to bytes.text([240, 147, 145, 128])
+    expect stern_core.stern_unicode_unsafe_cp(78912) to be yes
+    expect stern_core.stern_unicode_unsafe_cp(78959) to be yes
+    expect stern_core.stern_has_unicode_control("ok" + new_cf) to be yes
+    set sanitized to stern_core.stern_sanitize_text("x" + new_cf)
+    expect text.contains(sanitized, new_cf) to be no
+    expect text.contains(sanitized, "13440") to be yes
+    expect stern_core.stern_unicode_unsafe_cp(78949) to be yes
+    expect stern_core.stern_safe_label_text("x" + new_cf, 32) to be no
+end
+test "stern: empty pod namespaces are rejected and never coerced to default"
+    import stern_core
+    import stern_fixtures
+    set raw to stern_fixtures.pod("web-0", "u1", "", ["web"])
+    expect stern_core.stern_validate_pod(raw).ok to be no
+    expect stern_core.stern_parse_pod(raw).namespace to be ""
+    set parsed to stern_core.stern_parse_pod_list_body(stern_fixtures.pod_list_body([raw], "1"))
+    expect parsed.ok to be no
+    set event to stern_core.stern_decode_watch_event(json.parse(stern_fixtures.event_line("ADDED", raw, "2")))
+    expect event.ok to be no
+end
+test "stern: newline-heavy watch bodies are rejected before line materialization"
+    import stern_core
+    set flood to text.pad("", 5000, "\n")
+    set flood_parsed to stern_core.stern_parse_watch_body(flood)
+    expect length(flood_parsed.events) to be 0
+    expect text.contains(text.join(flood_parsed.errors, " "), "line limit") to be yes
+    set chunk to text.pad("", 4096, "\n")
+    set chunks to []
+    set chunk_index to 0
+    while chunk_index < 256
+        set chunks to push(chunks, chunk)
+        set chunk_index to chunk_index + 1
+    end
+    set big to text.join(chunks, "")
+    set big_parsed to stern_core.stern_parse_watch_body(big)
+    expect length(big_parsed.events) to be 0
+    expect text.contains(text.join(big_parsed.errors, " "), "line limit") to be yes
+end
+test "stern: malformed dedup bucket lists are normalized before indexing"
+    import stern_core
+    set empty_buckets to {total: 0, seq: 0, buckets: []}
+    set added to stern_core.stern_set_add_bounded(empty_buckets, "fresh", 10)
+    expect added.added to be yes
+    expect length(added.updated.buckets) to be 64
+    expect stern_core.stern_set_has(added.updated, "fresh") to be yes
+    set short_buckets to {total: 0, seq: 0, buckets: [[]]}
+    set short_added to stern_core.stern_set_add_bounded(short_buckets, "short-fresh", 10)
+    expect short_added.added to be yes
+    expect length(short_added.updated.buckets) to be 64
+    expect stern_core.stern_set_has(short_added.updated, "short-fresh") to be yes
+    set full_truncated to {total: 10, seq: 10, buckets: []}
+    set overflow to stern_core.stern_set_add_bounded(full_truncated, "overflow-fresh", 10)
+    expect overflow.reason to be "full"
+    set long_buckets to {total: 0, seq: 0, buckets: [1, 2, 3]}
+    set long_added to stern_core.stern_set_add_bounded(long_buckets, "long-fresh", 10)
+    expect long_added.added to be yes
+    expect length(long_added.updated.buckets) to be 64
+end
+test "stern: watch event code reason and status are sanitized and capped"
+    import stern_core
+    set esc to bytes.text([27])
+    set hostile to "bad" + esc + "[31m\n" + stern_core.stern_left_pad("x", 500, "x")
+    set hostile_obj to stern_core.stern_record_set({}, "code", hostile)
+    set hostile_obj to stern_core.stern_record_set(hostile_obj, "reason", hostile)
+    set hostile_obj to stern_core.stern_record_set(hostile_obj, "status", hostile)
+    set hostile_obj to stern_core.stern_record_set(hostile_obj, "message", hostile)
+    set hostile_raw to stern_core.stern_record_set({type: "ERROR"}, "object", hostile_obj)
+    set event to stern_core.stern_decode_watch_event(hostile_raw)
+    expect event.ok to be yes
+    expect text.contains(event.code, esc) to be no
+    expect text.contains(event.reason, esc) to be no
+    expect text.contains(event.status, esc) to be no
+    expect length(event.code) <= 67 to be yes
+    expect length(event.reason) <= 131 to be yes
+    expect length(event.status) <= 67 to be yes
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set state to stern_core.stern_apply_event(state, event)
+    set stored to state.events[length(state.events) - 1]
+    expect text.contains(stored.code, esc) to be no
+    expect text.contains(stored.reason, esc) to be no
+    expect text.contains(stored.status, esc) to be no
+    expect length(stored.reason) <= 131 to be yes
+    set direct to stern_core.stern_state_event(state, {type: "ERROR", code: hostile, reason: hostile, status: hostile, message: hostile})
+    set stored_direct to direct.events[length(direct.events) - 1]
+    expect text.contains(stored_direct.code, esc) to be no
+    expect text.contains(stored_direct.reason, esc) to be no
+    expect text.contains(stored_direct.status, esc) to be no
+end
+test "stern: option parsing validates label and field selectors"
+    import stern_core
+    set bad_label to stern_core.stern_parse_args(["--server", "http://api", "--selector", "app in (web"])
+    expect length(bad_label.errors) > 0 to be yes
+    expect text.contains(text.join(bad_label.errors, " "), "selector") to be yes
+    set bad_field to stern_core.stern_parse_args(["--server", "http://api", "--field-selector", "unknown.field=web"])
+    expect length(bad_field.errors) > 0 to be yes
+    expect text.contains(text.join(bad_field.errors, " "), "field selector") to be yes
+    set malformed_field to stern_core.stern_parse_args(["--server", "http://api", "--field-selector", "status.phase=(Running"])
+    expect length(malformed_field.errors) > 0 to be yes
+    set good to stern_core.stern_parse_args(["--server", "http://api", "--selector", "app=web,tier in (front)", "--field-selector", "status.phase=Running,metadata.name!=web-0"])
+    expect length(good.errors) to be 0
+    expect stern_core.stern_field_selector_valid("status.phase=Running,metadata.name!=web-0") to be yes
+    expect stern_core.stern_field_selector_valid("unknown.field=web") to be no
+end
+test "stern: log line parser accepts lowercase RFC3339 timestamps"
+    import stern_core
+    set line to stern_core.stern_parse_log_line("2026-01-02t03:04:05z lower message")
+    expect line.timestamp to be "2026-01-02t03:04:05z"
+    expect line.message to be "lower message"
+    set parsed to stern_core.stern_parse_timestamp(line.timestamp)
+    expect parsed is nothing to be no
+end
+
+test "stern: complete Unicode Cf coverage spans every format-control block"
+    import stern_core
+    import stern_fixtures
+    set cf_codepoints to [173, 1536, 1541, 1564, 1757, 1807, 2192, 2193, 2274, 6158, 8203, 8204, 8205, 8206, 8207, 8232, 8233, 8234, 8238, 8288, 8292, 8293, 8294, 8303, 65279, 65529, 65531, 69821, 69837, 78896, 78911, 78912, 78933, 78943, 78959, 113824, 113827, 119155, 119162, 917505, 917536, 917631]
+    for each cp in cf_codepoints
+        expect stern_core.stern_unicode_unsafe_cp(cp) to be yes
+    end
+    // Explicit UTF-8 byte vectors for boundary Cf characters across blocks.
+    set u_00ad to bytes.text([194, 173])
+    set u_061c to bytes.text([216, 156])
+    set u_202e to bytes.text([226, 128, 174])
+    set u_2066 to bytes.text([226, 129, 166])
+    set u_13430 to bytes.text([240, 147, 144, 176])
+    set u_1343f to bytes.text([240, 147, 144, 191])
+    set u_13440 to bytes.text([240, 147, 145, 128])
+    set u_13455 to bytes.text([240, 147, 145, 149])
+    set u_1bca0 to bytes.text([240, 155, 178, 160])
+    set u_1d173 to bytes.text([240, 157, 133, 179])
+    set u_e0020 to bytes.text([243, 160, 128, 160])
+    set hostile_mix to "a" + u_00ad + u_061c + u_202e + u_2066 + u_13430 + u_1343f + u_13440 + u_13455 + u_1bca0 + u_1d173 + u_e0020 + "b"
+    expect stern_core.stern_has_unicode_control(hostile_mix) to be yes
+    set clean to stern_core.stern_sanitize_text(hostile_mix)
+    expect stern_core.stern_has_unicode_control(clean) to be no
+    for each raw_cf in [u_00ad, u_061c, u_202e, u_2066, u_13430, u_1343f, u_13440, u_13455, u_1bca0, u_1d173, u_e0020]
+        expect text.contains(clean, raw_cf) to be no
+        expect stern_core.stern_has_unicode_control("x" + raw_cf + "y") to be yes
+        expect stern_core.stern_safe_label_text("x" + raw_cf + "y", 32) to be no
+    end
+    expect text.contains(clean, "a") to be yes
+    expect text.contains(clean, "b") to be yes
+    // Non-Cf printable Unicode and emoji must not be rejected as false positives.
+    set emoji to bytes.text([240, 159, 152, 128])
+    set normal_text to "pod-" + emoji + " ready"
+    expect stern_core.stern_has_unicode_control(normal_text) to be no
+    expect stern_core.stern_sanitize_text(normal_text) to be normal_text
+    // Label values and label keys carrying the new Egyptian format controls are rejected.
+    set bad_label_pod to stern_fixtures.pod_full("web-0", "u1", "default", ["web"], [], {app: "ok" + u_13440})
+    expect stern_core.stern_validate_pod(bad_label_pod).ok to be no
+    set bad_key_pod to stern_fixtures.pod_full("web-0", "u1", "default", ["web"], [], {app: "ok"})
+    set bad_key_labels to stern_core.stern_record_set({}, "k" + u_13455, "v")
+    set bad_key_pod to stern_core.stern_record_set(bad_key_pod, "metadata", stern_core.stern_record_set(bad_key_pod.metadata, "labels", bad_key_labels))
+    expect stern_core.stern_validate_pod(bad_key_pod).ok to be no
+end
+
+test "stern: pod namespace null wrong type and malformed values are rejected end to end"
+    import stern_core
+    import stern_fixtures
+    set missing_ns to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+    set missing_meta to stern_core.stern_record_set(missing_ns, "metadata", {name: "web-0", uid: "u1", resourceVersion: "1"})
+    expect stern_core.stern_validate_pod(missing_meta).ok to be yes
+    expect stern_core.stern_parse_pod(missing_meta).namespace to be "default"
+    for each bad_ns in ["", nothing, 123, "Default", "-bad", "bad_", "ns/sub"]
+        set raw to stern_fixtures.pod("web-0", "u1", "default", ["web"])
+        set raw to stern_core.stern_record_set(raw, "metadata", stern_core.stern_record_set(raw.metadata, "namespace", bad_ns))
+        expect stern_core.stern_validate_pod(raw).ok to be no
+        set list_parsed to stern_core.stern_parse_pod_list_body(stern_fixtures.pod_list_body([raw], "1"))
+        expect list_parsed.ok to be no
+        for each ev_type in ["ADDED", "MODIFIED", "DELETED"]
+            set ev to stern_core.stern_decode_watch_event(json.parse(stern_fixtures.event_line(ev_type, raw, "2")))
+            expect ev.ok to be no
+        end
+    end
+    // Direct apply_event cannot bypass namespace attribution with an empty namespace.
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set empty_ns_pod to stern_core.stern_parse_pod(stern_fixtures.pod("web-0", "u1", "", ["web"]))
+    set after to stern_core.stern_apply_event(state, {ok: yes, type: "ADDED", pod: empty_ns_pod, resource_version: "5", message: "", code: "", reason: "", status: ""})
+    expect length(after.pods) to be 0
+    expect length(after.streams) to be 0
+    expect length(after.errors) > 0 to be yes
+end
+
+test "stern: watch and log newline floods are bounded before list materialization"
+    import stern_core
+    import stern_fixtures
+    // Exact body-size boundary made entirely of newlines must hit the line limit, not allocate 1M items.
+    set exact_1mib_flood to stern_core.stern_left_pad("", 1048576, "\n")
+    set watch_flood to stern_core.stern_parse_watch_body(exact_1mib_flood)
+    expect length(watch_flood.events) to be 0
+    expect text.contains(text.join(watch_flood.errors, " "), "line limit") to be yes
+    // Boundary line counts: 4095 newlines stays within STERN_MAX_WATCH_LINES (4096), 4096 exceeds it.
+    set within_lines to stern_core.stern_parse_watch_body(stern_core.stern_left_pad("", 4095, "\n"))
+    expect length(within_lines.errors) to be 0
+    set over_lines to stern_core.stern_parse_watch_body(stern_core.stern_left_pad("", 4096, "\n"))
+    expect text.contains(text.join(over_lines.errors, " "), "line limit") to be yes
+    // Valid bookmark items up to the 2000 item cap succeed; item 2001 reports item limit and stops.
+    set bm_lines to []
+    set i to 0
+    while i < 2001
+        set bm_lines to push(bm_lines, "{\"type\":\"BOOKMARK\",\"object\":{\"metadata\":{\"resourceVersion\":\"9\"}}}")
+        set i to i + 1
+    end
+    set ok_items to stern_core.stern_parse_watch_body(text.join(take(bm_lines, 2000), "\n"))
+    expect length(ok_items.events) to be 2000
+    expect length(ok_items.errors) to be 0
+    set over_items to stern_core.stern_parse_watch_body(text.join(bm_lines, "\n"))
+    expect length(over_items.events) to be 2000
+    expect text.contains(text.join(over_items.errors, " "), "item limit") to be yes
+    // Log bodies apply the same pre-split raw line bound while preserving normal log parsing.
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set pod to stern_core.stern_parse_pod(stern_fixtures.pod("web-0", "u1", "default", ["web"]))
+    set stream to stern_core.stern_new_stream(state, pod, "web")
+    set log_flood to stern_core.stern_append_log_body(state, stream, exact_1mib_flood)
+    expect length(log_flood.entries) <= 1 to be yes
+    expect text.contains(text.join(log_flood.state.errors, " "), "log body truncated at line limit") to be yes
+    set many_lines to stern_core.stern_left_pad("", 5001, "\n")
+    set capped_logs to stern_core.stern_append_log_body(log_flood.state, log_flood.stream, many_lines)
+    expect length(capped_logs.entries) <= 5000 to be yes
+    expect text.contains(text.join(capped_logs.state.errors, " "), "log body truncated at line limit") to be yes
+    set normal_log to stern_core.stern_append_log_body(log_flood.state, log_flood.stream, "2026-01-02T00:00:01Z after flood\n")
+    expect length(normal_log.entries) to be 1
+    expect normal_log.entries[0].message to be "after flood"
+end
+
+test "stern: corrupt and legacy dedup state shapes never crash or lose normalization"
+    import stern_core
+    import stern_fixtures
+    for each bad_set in [{buckets: []}, {buckets: nothing}, {buckets: "bad"}, {buckets: [1, "x", {}, []]}, nothing, []]
+        expect stern_core.stern_set_has(bad_set, "absent") to be no
+        set added to stern_core.stern_set_add_bounded(bad_set, "new-item", 10)
+        expect added.added to be yes
+        expect length(added.updated.buckets) to be 64
+        expect stern_core.stern_set_has(added.updated, "new-item") to be yes
+    end
+    set negative_counters to {buckets: [1, "x", {}, []], total: -3, seq: -9}
+    set neg_added to stern_core.stern_set_add_bounded(negative_counters, "neg-item", 10)
+    expect neg_added.updated.total to be 1
+    expect neg_added.updated.seq to be 1
+    expect neg_added.updated.buckets[stern_core.stern_hash_slot("neg-item")][0][0] to be "neg-item"
+    // Duplicate result on a legacy flat-bucket set still returns a normalized buckets list.
+    set slot to stern_core.stern_hash_slot("legacy-dup")
+    set legacy_flat to {total: 1, seq: 1}
+    set legacy_flat to stern_core.stern_record_set(legacy_flat, stern_core.stern_set_bucket_name(slot), [["legacy-dup", 1]])
+    set dup to stern_core.stern_set_add_bounded(legacy_flat, "legacy-dup", 10)
+    expect dup.duplicate to be yes
+    expect length(dup.updated.buckets) to be 64
+    expect stern_core.stern_set_has(dup.updated, "legacy-dup") to be yes
+    set next_add to stern_core.stern_set_add_bounded(dup.updated, "next-item", 10)
+    expect next_add.added to be yes
+    expect stern_core.stern_set_has(next_add.updated, "legacy-dup") to be yes
+    // Stream index helpers bounds-check arbitrary bucket lists too.
+    expect stern_core.stern_index_has(nothing, "x") to be no
+    expect stern_core.stern_index_has([1], "x") to be no
+    expect stern_core.stern_index_has([[]], "x") to be no
+    set idx to stern_core.stern_index_add([] , "idx-item")
+    expect length(idx) to be 64
+    expect stern_core.stern_index_has(idx, "idx-item") to be yes
+    expect stern_core.stern_index_has(idx, "other") to be no
+    set idx_short to stern_core.stern_index_add([[]], "short-idx")
+    expect length(idx_short) to be 64
+    expect stern_core.stern_index_has(idx_short, "short-idx") to be yes
+    // Corrupted stream seen_set is rebuilt into a working dedup set on first append.
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set pod to stern_core.stern_parse_pod(stern_fixtures.pod("web-0", "u1", "default", ["web"]))
+    set stream to stern_core.stern_new_stream(state, pod, "web")
+    set stream.seen_set to {total: 0, seq: 0, buckets: []}
+    set first to stern_core.stern_append_log_body(state, stream, "2026-01-02T00:00:01Z once\n")
+    expect length(first.entries) to be 1
+    set second to stern_core.stern_append_log_body(first.state, first.stream, "2026-01-02T00:00:01Z once\n")
+    expect length(second.entries) to be 0
+    // Corrupt non-list or non-list-entry shapes inside buckets must never throw.
+    set corrupt_inner to {total: 2, seq: 2, buckets: stern_core.stern_normalize_set_buckets(nothing)}
+    set slot_neg to stern_core.stern_hash_slot("x")
+    set messy_buckets to stern_core.stern_new_set_buckets()
+    set messy_buckets to stern_core.stern_list_set(messy_buckets, slot_neg, [nothing, "x", ["x", nothing], 7, {}])
+    set messy_set to {total: 5, seq: 5, buckets: messy_buckets}
+    set messy_out to stern_core.stern_set_add_bounded(messy_set, "brand-new", 2)
+    expect messy_out.added to be yes
+    expect stern_core.stern_set_has(messy_out.updated, "brand-new") to be yes
+    // Non-text values passed to text/list guards return clean results without throwing.
+    for each bad_val in [nothing, 42, {}, yes, ["a"]]
+        expect stern_core.stern_set_has({buckets: bad_val}, "x") to be no
+        expect stern_core.stern_selector_valid(bad_val) to be no
+        expect stern_core.stern_field_selector_valid(bad_val) to be no
+        expect stern_core.stern_selector_token_ok(bad_val, no) to be no
+        expect stern_core.stern_valid_uid(bad_val) to be no
+        expect stern_core.stern_valid_dns_label(bad_val) to be no
+        expect stern_core.stern_valid_port_text(bad_val) to be no
+        expect stern_core.stern_valid_ipv6_group(bad_val) to be no
+        expect stern_core.stern_hex_value(bad_val) to be -1
+        expect stern_core.stern_option_like(bad_val) to be no
+        expect length(stern_core.stern_split_selector_parts(bad_val)) to be 0
+        expect length(stern_core.stern_split_csv(bad_val)) to be 0
+        expect length(stern_core.stern_normalize_set_buckets(bad_val)) to be 64
+    end
+    expect stern_core.stern_regex_any("text", nothing) to be no
+    expect stern_core.stern_pod_matches_selector({labels: {}}, nothing) to be yes
+    expect stern_core.stern_pod_matches_field_selector({name: "a"}, nothing) to be yes
+    // Non-text uid / resourceVersion in pod JSON must fail validation cleanly, not crash.
+    for each bad_uid in [123, nothing, ["u"], {v: 1}, yes]
+        set raw_uid_pod to stern_core.stern_record_set(stern_fixtures.pod("web-0", "u1", "default", ["web"]), "metadata", {name: "web-0", uid: bad_uid, namespace: "default", resourceVersion: "1"})
+        expect stern_core.stern_validate_pod(raw_uid_pod).ok to be no
+        expect stern_core.stern_decode_watch_event(stern_core.stern_record_set({type: "ADDED"}, "object", raw_uid_pod)).ok to be no
+    end
+end
+
+test "stern: stored watch events are allowlisted sanitized and bounded on every field"
+    import stern_core
+    set esc to bytes.text([27])
+    set bidi to bytes.text([226, 128, 174])
+    set cf_new to bytes.text([240, 147, 145, 128])
+    set hostile to "x" + esc + bidi + cf_new + stern_core.stern_left_pad("y", 5000, "y")
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set hostile_event to {type: hostile, identity: hostile, resource_version: hostile, message: hostile, code: hostile, reason: hostile, status: hostile, extra_payload: hostile, nested: {evil: hostile}}
+    set next_state to stern_core.stern_state_event(state, hostile_event)
+    set stored to next_state.events[length(next_state.events) - 1]
+    expect stern_core.stern_has_field(stored, "message") to be yes
+    expect stern_core.stern_has_field(stored, "extra_payload") to be no
+    expect stern_core.stern_has_field(stored, "nested") to be no
+    expect length(keys(stored)) <= 7 to be yes
+    for each field_name in ["type", "identity", "resource_version", "message", "code", "reason", "status"]
+        set field_value to stern_core.stern_get(stored, field_name, "")
+        expect stern_core.stern_has_unicode_control(field_value) to be no
+        expect text.contains(field_value, esc) to be no
+        expect text.contains(field_value, bidi) to be no
+        expect text.contains(field_value, cf_new) to be no
+        expect length(field_value) <= 1027 to be yes
+    end
+    expect length(stored.type) <= 67 to be yes
+    expect length(stored.identity) <= 259 to be yes
+    expect length(stored.resource_version) <= 131 to be yes
+    expect length(stored.code) <= 67 to be yes
+    expect length(stored.reason) <= 131 to be yes
+    expect length(stored.status) <= 67 to be yes
+    // Non-record and numeric fields cannot inject raw strings into state.events.
+    set non_record to stern_core.stern_state_event(state, "raw" + hostile)
+    set non_record_item to non_record.events[length(non_record.events) - 1]
+    expect stern_core.stern_has_field(non_record_item, "message") to be yes
+    expect stern_core.stern_has_unicode_control(non_record_item.message) to be no
+    set numeric_code to stern_core.stern_state_event(state, {type: "ERROR", code: 503, reason: 12, status: "Failure"})
+    expect numeric_code.events[length(numeric_code.events) - 1].code to be "503"
+    // Decoded watch ERROR events carry sanitized code/reason/status all the way into state.
+    set raw_err to stern_core.stern_record_set({type: "ERROR"}, "object", {code: hostile, reason: hostile, status: hostile, message: hostile})
+    set decoded to stern_core.stern_decode_watch_event(raw_err)
+    expect decoded.ok to be yes
+    set applied to stern_core.stern_apply_event(state, decoded)
+    set applied_event to applied.events[length(applied.events) - 1]
+    expect stern_core.stern_has_unicode_control(applied_event.code) to be no
+    expect stern_core.stern_has_unicode_control(applied_event.reason) to be no
+    expect stern_core.stern_has_unicode_control(applied_event.status) to be no
+end
+
+test "stern: option parsing rejects empty blank comma and control selector clauses"
+    import stern_core
+    set esc to bytes.text([27])
+    set cf_new to bytes.text([240, 147, 145, 128])
+    set bad_selectors to ["", "   ", "app=web,", ",app=web", "app=web,,tier=1", "!app", "app" + esc + "=web", "app=web" + cf_new, stern_core.stern_left_pad("a", 5000, "a") + "=b"]
+    for each bad_sel in bad_selectors
+        expect stern_core.stern_selector_valid(bad_sel) to be no
+        set parsed to stern_core.stern_parse_args(["--server", "http://api", "--selector", bad_sel])
+        expect length(parsed.errors) > 0 to be yes
+        expect stern_core.stern_has_unicode_control(text.join(parsed.errors, " ")) to be no
+    end
+    set bad_field_selectors to ["", "   ", "status.phase=Running,", ",status.phase=Running", "status.phase=Running,,metadata.name=x", "metadata.namespace in (a,b)", "status.phase=" + esc]
+    for each bad_fsel in bad_field_selectors
+        expect stern_core.stern_field_selector_valid(bad_fsel) to be no
+        set parsed_f to stern_core.stern_parse_args(["--server", "http://api", "--field-selector", bad_fsel])
+        expect length(parsed_f.errors) > 0 to be yes
+        expect stern_core.stern_has_unicode_control(text.join(parsed_f.errors, " ")) to be no
+    end
+    // Valid label and field selectors continue to parse cleanly.
+    set good to stern_core.stern_parse_args(["--server", "http://api", "-l", "app in (web,api),env!=prod,team", "--field-selector", "status.phase=Running,metadata.name!=web-0"])
+    expect length(good.errors) to be 0
+    expect length(good.selectors) to be 1
+    expect length(good.field_selectors) to be 1
+end
+
+test "stern: lowercase RFC3339 timestamps sort and deduplicate like uppercase ones"
+    import stern_core
+    import stern_fixtures
+    expect stern_core.stern_timestamp_sort_key("2026-01-02t03:04:05z") to be stern_core.stern_timestamp_sort_key("2026-01-02T03:04:05Z")
+    expect stern_core.stern_later_timestamp("2026-01-02t03:04:05z", "2026-01-02T03:04:04Z") to be yes
+    expect stern_core.stern_later_timestamp("2026-01-02T03:04:04Z", "2026-01-02t03:04:05z") to be no
+    // Space-delimited RFC3339 is the log format; check offset lowercase t as well.
+    set offset_line to stern_core.stern_parse_log_line("2026-01-02t03:04:05+01:00 offset msg")
+    expect offset_line.timestamp to be "2026-01-02t03:04:05+01:00"
+    expect offset_line.message to be "offset msg"
+    set frac_ok to stern_core.stern_parse_log_line("2026-01-02t03:04:05.123456789z frac msg")
+    expect frac_ok.timestamp to be "2026-01-02t03:04:05.123456789z"
+    expect frac_ok.message to be "frac msg"
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set pod to stern_core.stern_parse_pod(stern_fixtures.pod("web-0", "u1", "default", ["web"]))
+    set stream to stern_core.stern_new_stream(state, pod, "web")
+    set appended to stern_core.stern_append_log_body(state, stream, "2026-01-02t03:04:05z first\n2026-01-02t03:04:04z earlier\n")
+    expect length(appended.entries) to be 2
+    expect appended.stream.last_timestamp to be "2026-01-02t03:04:05z"
+    expect appended.entries[1].sort_key is not "" to be yes
+    set dup to stern_core.stern_append_log_body(appended.state, appended.stream, "2026-01-02t03:04:05z first\n")
+    expect length(dup.entries) to be 0
+end
+
+test "stern: oversized corrupt dedup buckets are truncated during normalization"
+    import stern_core
+    set big_items to []
+    set i to 0
+    while i < 500
+        set big_items to push(big_items, "corrupt-" + to_text(i))
+        set i to i + 1
+    end
+    set slot to stern_core.stern_hash_slot("post-flood")
+    set buckets to stern_core.stern_list_set(stern_core.stern_new_set_buckets(), slot, big_items)
+    set normalized to stern_core.stern_normalize_set_buckets(buckets)
+    expect length(normalized[slot]) to be 384
+    set corrupt to {total: 500, seq: 500, buckets: buckets}
+    set added to stern_core.stern_set_add_bounded(corrupt, "post-flood", 20000)
+    expect added.added to be yes
+    expect length(added.updated.buckets) to be 64
+    expect length(added.updated.buckets[slot]) <= 384 to be yes
+    expect stern_core.stern_set_has(added.updated, "post-flood") to be yes
+end
+
+test "stern: watch dedup fingerprints sanitize and cap resource version and identity"
+    import stern_core
+    import stern_fixtures
+    set esc to bytes.text([27])
+    set cf_new to bytes.text([240, 147, 145, 128])
+    set hostile to "x" + esc + cf_new + stern_core.stern_left_pad("y", 1000, "y")
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set event to {ok: yes, type: "BOOKMARK", resource_version: hostile, message: "", code: "", reason: "", status: ""}
+    set after to stern_core.stern_apply_event(state, event)
+    expect length(after.seen_events) to be 1
+    expect stern_core.stern_has_unicode_control(after.seen_events[0]) to be no
+    expect text.contains(after.seen_events[0], esc) to be no
+    expect text.contains(after.seen_events[0], cf_new) to be no
+    expect length(after.seen_events[0]) <= 450 to be yes
+    expect stern_core.stern_has_unicode_control(after.last_resource_version) to be no
+    expect stern_core.stern_has_unicode_control(after.events[length(after.events) - 1].resource_version) to be no
+    expect length(after.events[length(after.events) - 1].resource_version) <= 131 to be yes
+    // Identity from a direct pod event cannot smuggle controls or unbounded text either.
+    set hostile_pod to stern_core.stern_record_set(stern_core.stern_parse_pod(stern_fixtures.pod("web-0", "u1", "default", ["web"])), "identity", hostile)
+    set pod_event to {ok: yes, type: "ADDED", pod: hostile_pod, resource_version: "9"}
+    set pod_after to stern_core.stern_apply_event(state, pod_event)
+    expect length(pod_after.seen_events) to be 1
+    expect stern_core.stern_has_unicode_control(pod_after.seen_events[0]) to be no
+    expect text.contains(pod_after.seen_events[0], esc) to be no
+    expect text.contains(pod_after.seen_events[0], cf_new) to be no
+    expect length(pod_after.seen_events[0]) <= 450 to be yes
+end
+
+test "stern: direct line splitting is bounded against newline floods"
+    import stern_core
+    set three to stern_core.stern_split_lines("a\nb\nc")
+    expect length(three) to be 3
+    expect three[0] to be "a"
+    expect three[2] to be "c"
+    expect stern_core.stern_split_lines(nothing) to be []
+    // Even a caller that bypasses the watch/log pre-checks cannot allocate 1M lines.
+    set flood to stern_core.stern_left_pad("", 1048576, "\n")
+    expect length(stern_core.stern_split_lines(flood)) <= 5001 to be yes
+    set at_limit to stern_core.stern_left_pad("", 5000, "\n")
+    expect length(stern_core.stern_split_lines(at_limit)) to be 5001
+    set over_limit to stern_core.stern_left_pad("", 5001, "\n")
+    expect length(stern_core.stern_split_lines(over_limit)) <= 5001 to be yes
+end
+
+test "stern: newer Cf controls never leak into option errors or stored event fields"
+    import stern_core
+    set cf_low to bytes.text([240, 147, 145, 128])
+    set cf_high to bytes.text([240, 147, 145, 149])
+    set parsed to stern_core.stern_parse_args(["--server", "http://api", "--selector", "app=web" + cf_low, "--field-selector", "status.phase=Running" + cf_high, "--namespace", "ns" + cf_low, "--container", "c" + cf_high])
+    expect length(parsed.errors) >= 4 to be yes
+    set errors_text to text.join(parsed.errors, " ")
+    expect text.contains(errors_text, cf_low) to be no
+    expect text.contains(errors_text, cf_high) to be no
+    expect stern_core.stern_has_unicode_control(errors_text) to be no
+    // Nested records, lists and booleans in ERROR fields are coerced, sanitized and capped.
+    set hostile_obj to {code: {nested: cf_low}, reason: [cf_high, "bad"], status: yes, message: {text: "bad" + cf_low}}
+    set raw_err to stern_core.stern_record_set({type: "ERROR"}, "object", hostile_obj)
+    set decoded to stern_core.stern_decode_watch_event(raw_err)
+    expect decoded.ok to be yes
+    expect stern_core.stern_has_unicode_control(decoded.code) to be no
+    expect stern_core.stern_has_unicode_control(decoded.reason) to be no
+    expect stern_core.stern_has_unicode_control(decoded.status) to be no
+    expect stern_core.stern_has_unicode_control(decoded.message) to be no
+    set state to stern_core.stern_initial_state(parsed, {}, 0)
+    set applied to stern_core.stern_apply_event(state, decoded)
+    set stored to applied.events[length(applied.events) - 1]
+    expect stern_core.stern_has_unicode_control(stored.code) to be no
+    expect stern_core.stern_has_unicode_control(stored.reason) to be no
+    expect stern_core.stern_has_unicode_control(stored.status) to be no
+    expect stern_core.stern_has_unicode_control(stored.message) to be no
+    expect length(stored.code) <= 67 to be yes
+    expect length(stored.reason) <= 131 to be yes
+    expect length(stored.status) <= 67 to be yes
+end
+
+test "stern: mixed corrupt dedup buckets and counters normalize without crashing"
+    import stern_core
+    set slot_a to stern_core.stern_hash_slot("a")
+    set bad_slot_one to (slot_a + 1) % 64
+    set bad_slot_two to (slot_a + 2) % 64
+    set corrupt_buckets to stern_core.stern_list_set(stern_core.stern_new_set_buckets(), slot_a, [["a", "x"]])
+    set corrupt_buckets to stern_core.stern_list_set(corrupt_buckets, bad_slot_one, 42)
+    set corrupt_buckets to stern_core.stern_list_set(corrupt_buckets, bad_slot_two, stern_core.stern_left_pad("z", 500, "z"))
+    set corrupt to {total: -7, seq: "bad", buckets: corrupt_buckets}
+    expect stern_core.stern_set_has(corrupt, "a") to be yes
+    expect stern_core.stern_set_has(corrupt, "safe") to be no
+    set added to stern_core.stern_set_add_bounded(corrupt, "safe", 10)
+    expect added.added to be yes
+    expect length(added.updated.buckets) to be 64
+    expect stern_core.stern_set_has(added.updated, "safe") to be yes
+    set index to stern_core.stern_index_add(stern_core.stern_index_new(), "a")
+    expect stern_core.stern_index_has(index, "a") to be yes
+    expect stern_core.stern_index_has(added.updated.buckets, "safe") to be no
+end
+
+test "stern: lowercase RFC3339 offsets and fractional seconds order and dedup correctly"
+    import stern_core
+    import stern_fixtures
+    set early to "2026-01-02t03:04:05.250000000+01:00"
+    set late to "2026-01-02T03:04:05.750000000z"
+    expect stern_core.stern_later_timestamp(late, early) to be yes
+    expect stern_core.stern_later_timestamp(early, late) to be no
+    expect stern_core.stern_timestamp_sort_key(early) is not "" to be yes
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set pod to stern_core.stern_parse_pod(stern_fixtures.pod("web-0", "u1", "default", ["web"]))
+    set stream to stern_core.stern_new_stream(state, pod, "web")
+    set first to stern_core.stern_append_log_body(state, stream, early + " alpha\n" + late + " beta\n")
+    expect length(first.entries) to be 2
+    expect first.stream.last_timestamp to be late
+    set dup to stern_core.stern_append_log_body(first.state, first.stream, early + " alpha\n")
+    expect length(dup.entries) to be 0
+end
+
+test "stern: final hardening covers malformed full-length buckets and empty namespaces"
+    import stern_core
+    import stern_fixtures
+    expect stern_core.stern_unicode_unsafe_cp(1114111) to be yes
+    expect stern_core.stern_has_unicode_control(bytes.text([244, 143, 191, 191])) to be yes
+    // Full-length bucket lists with bad or oversized bucket entries are normalized.
+    set bad_buckets to stern_core.stern_new_set_buckets()
+    set bad_buckets to stern_core.stern_list_set(bad_buckets, 3, "not-a-list")
+    set oversized to []
+    set oi to 0
+    while oi < 400
+        set oversized to push(oversized, ["filler-" + to_text(oi), oi])
+        set oi to oi + 1
+    end
+    set bad_buckets to stern_core.stern_list_set(bad_buckets, 5, oversized)
+    set corrupt_state to {total: 999, seq: "bad", buckets: bad_buckets}
+    set repaired to stern_core.stern_set_add_bounded(corrupt_state, "safe", 10)
+    expect repaired.added to be yes
+    expect length(repaired.updated.buckets) to be 64
+    expect stern_core.stern_set_has(repaired.updated, "safe") to be yes
+    expect length(repaired.updated.buckets[5]) <= 384 to be yes
+    // Empty pod namespaces are rejected in watch parsing and never coerced to default.
+    set empty_ns_pod to stern_fixtures.pod("web-0", "u1", "", ["web"])
+    set empty_ns_pod_event to stern_core.stern_record_set({type: "ADDED"}, "object", empty_ns_pod)
+    set empty_ns_line to json.stringify(empty_ns_pod_event)
+    set empty_ns_batch to stern_core.stern_parse_watch_body(empty_ns_line)
+    expect length(empty_ns_batch.events) to be 0
+    expect length(empty_ns_batch.errors) > 0 to be yes
+    // A full 1 MiB newline flood is rejected before line materialization.
+    set flood to stern_core.stern_left_pad("", 1048576, "\n")
+    set flood_batch to stern_core.stern_parse_watch_body(flood)
+    expect length(flood_batch.events) to be 0
+    expect text.contains(text.join(flood_batch.errors, " "), "line limit") to be yes
+end
+
+test "stern: watch event fields reject invisible Cf controls and non-list buckets recover"
+    import stern_core
+    set esc to bytes.text([27])
+    set eg to bytes.text([240, 147, 145, 128])
+    set hostile to "bad" + eg + esc + "[31m"
+    set raw_obj to {code: hostile, reason: hostile, status: hostile, message: hostile}
+    set raw_event to stern_core.stern_record_set({type: "ERROR"}, "object", raw_obj)
+    set decoded to stern_core.stern_decode_watch_event(raw_event)
+    expect decoded.ok to be yes
+    for each field_value in [decoded.code, decoded.reason, decoded.status, decoded.message]
+        expect text.contains(field_value, eg) to be no
+        expect text.contains(field_value, esc) to be no
+        expect stern_core.stern_has_unicode_control(field_value) to be no
+    end
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set state to stern_core.stern_apply_event(state, decoded)
+    set stored to state.events[length(state.events) - 1]
+    for each stored_value in [stored.code, stored.reason, stored.status, stored.message]
+        expect text.contains(stored_value, eg) to be no
+        expect text.contains(stored_value, esc) to be no
+    end
+    set corrupt to {total: 0, seq: 0, buckets: "not-a-list"}
+    set repaired to stern_core.stern_set_add_bounded(corrupt, "recovered", 10)
+    expect repaired.added to be yes
+    expect length(repaired.updated.buckets) to be 64
+    expect stern_core.stern_set_has(repaired.updated, "recovered") to be yes
+    expect length(stern_core.stern_parse_args(["--server", "http://api", "--selector", "   "]).errors) > 0 to be yes
+    expect length(stern_core.stern_parse_args(["--server", "http://api", "--field-selector", "   "]).errors) > 0 to be yes
+end
+
+test "stern: extended Cf boundaries CRLF floods and option list caps are enforced"
+    import stern_core
+    import stern_fixtures
+    // Upper Egyptian extended-A Cf codepoints stay invisible and sanitized.
+    for each cp in [78912, 78934, 78949, 78950, 78959]
+        expect stern_core.stern_unicode_unsafe_cp(cp) to be yes
+    end
+    set cf_tail to bytes.text([240, 147, 145, 150])
+    set cf_end to bytes.text([240, 147, 145, 159])
+    for each raw_cf in [cf_tail, cf_end]
+        expect stern_core.stern_has_unicode_control("x" + raw_cf + "y") to be yes
+        expect stern_core.stern_safe_label_text("x" + raw_cf + "y", 32) to be no
+        set clean_cf to stern_core.stern_sanitize_text("x" + raw_cf + "y")
+        expect text.contains(clean_cf, raw_cf) to be no
+        expect stern_core.stern_has_unicode_control(clean_cf) to be no
+    end
+    set esc to bytes.text([27])
+    set hostile_field to "bad" + cf_tail + esc + "[31m"
+    set raw_error to stern_core.stern_record_set({type: "ERROR"}, "object", {code: hostile_field, reason: hostile_field, status: hostile_field, message: hostile_field})
+    set decoded to stern_core.stern_decode_watch_event(raw_error)
+    expect decoded.ok to be yes
+    set options to stern_core.stern_parse_args(["--server", "http://api"])
+    set state to stern_core.stern_initial_state(options, {}, 0)
+    set state to stern_core.stern_apply_event(state, decoded)
+    set stored to state.events[length(state.events) - 1]
+    for each stored_value in [stored.code, stored.reason, stored.status, stored.message]
+        expect text.contains(stored_value, cf_tail) to be no
+        expect text.contains(stored_value, esc) to be no
+        expect stern_core.stern_has_unicode_control(stored_value) to be no
+    end
+    // CRLF newline floods hit the raw line cap before list materialization.
+    set crlf_flood to stern_core.stern_left_pad("", 8192, "\r\n")
+    set crlf_batch to stern_core.stern_parse_watch_body(crlf_flood)
+    expect length(crlf_batch.events) to be 0
+    expect text.contains(text.join(crlf_batch.errors, " "), "line limit") to be yes
+    set crlf_under to stern_core.stern_left_pad("", 8190, "\r\n")
+    expect length(stern_core.stern_parse_watch_body(crlf_under).errors) to be 0
+    // Repeated list-valued options are capped to bound per-pod matching work.
+    for each flag_pair in [["--selector", "selectors"], ["--field-selector", "field_selectors"], ["--include", "includes"]]
+        set many_args to []
+        set mi to 0
+        while mi < 130
+            set many_args to push(many_args, flag_pair[0])
+            set many_args to push(many_args, "app=web")
+            set mi to mi + 1
+        end
+        set capped to stern_core.stern_parse_args(many_args)
+        expect length(capped.errors) > 0 to be yes
+        expect text.contains(text.join(capped.errors, " "), "too many " + flag_pair[1] + " options") to be yes
+    end
+end

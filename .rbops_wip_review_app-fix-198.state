@@ -1,0 +1,61 @@
+ROUND=3
+timestamp=2026-12-29T17:56:07.737Z level=INFO run=7feba370 message="watcher started" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/.git/HEAD type=file backend=node ignores=0 http.span=738 role=server
+[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m✱ [0mGlob "apps/app-stern/**/*" [90m7 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-stern/src/app-stern.rbl 
+[0m→ [0mRead apps/app-stern/src/modules/stern_core.rbl 
+[0m→ [0mRead apps/app-stern/src/modules/stern_fixtures.rbl 
+[0m→ [0mRead apps/app-stern/tests/app-stern_test.rbl 
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-stern/tests/app-stern_test.rbl [90m[offset=835, limit=2000][0m
+[0m→ [0mRead apps/app-stern/src/modules/stern_core.rbl [90m[offset=1060, limit=2000][0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-stern/src/modules/stern_core.rbl [90m[offset=1977, limit=2000][0m
+[0m→ [0mRead apps/app-stern/tests/app-stern_test.rbl [90m[offset=1602, limit=2000][0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-stern/src/modules/stern_core.rbl [90m[offset=2704, limit=1874][0m
+> reviewer · deepseek-v4.1-flash-free
+[93m[1m! [0mretrying (attempt 2): The provider response ended with an unknown finish reason.
+> reviewer · deepseek-v4.1-flash-free
+No BLOCKER found in inspected code, but several MAJOR hardening gaps remain:
+
+- **[MAJOR] Unicode sanitizer misses newer Cf format controls** — `src/modules/stern_core.rbl:383` stops the Egyptian format-control range at U+1343F (`78911`); U+13440–U+13455 (`78912–78949`) are still invisible Cf characters that pass `stern_unicode_unsafe_cp`, `stern_has_unicode_control`, `stern_sanitize_text`, and `stern_safe_label_text`. This enables invisible log/label spoofing. Extend the range/table and add regression cases in `tests/app-stern_test.rbl:1538-1551`.
+- **[MAJOR] Empty pod namespace is accepted then coerced into `default`** — `src/modules/stern_core.rbl:2526` allows `metadata.namespace == ""`, while `src/modules/stern_core.rbl:2596-2598` rewrites it to `"default"`. A malformed/hostile pod object can therefore bypass namespace attribution and enter the default-namespace stream scope. Reject empty namespaces in validation and parsing; add negative tests near `tests/app-stern_test.rbl:830-872`.
+- **[MAJOR] Watch blank-line flood bypasses the item cap** — `src/modules/stern_core.rbl:2834-2838` checks only the 1 MiB body size, then `stern_split_lines` eagerly materializes every line; blank lines are skipped before `STERN_MAX_WATCH_ITEMS` is checked at `src/modules/stern_core.rbl:2839-2843`. A 1 MiB `"\n"` body allocates ~1,048,577 list entries and loops through them, enabling memory/CPU DoS. Bound raw line count or parse incrementally; add a newline-flood test alongside `tests/app-stern_test.rbl:1428-1450`.
+- **[MAJOR] Malformed dedup state causes out-of-bounds indexing** — `src/modules/stern_core.rbl:646-662` and `src/modules/stern_core.rbl:723` index `buckets[slot]` without verifying the bucket list has `STERN_SET_BUCKETS` entries (or padding it first). A legacy/corrupt state with `buckets: []` or a short list can crash the session. Normalize/pad and bounds-check before indexing; add truncated-bucket tests near `tests/app-stern_test.rbl:1552-1578`.
+- **[MAJOR] Watch event records keep unsanitized attacker-controlled fields** — `src/modules/stern_core.rbl:508-524` sanitizes only `message`, `type`, `identity`, and `resource_version`, while `src/modules/stern_core.rbl:2787-2795` copies raw `code`, `reason`, and `status` from watch JSON. Those values remain raw in `state.events` and can become terminal/log injection or state-amplification material if rendered/exported. Validate/sanitize and cap every stored event string field; extend tests at `tests/app-stern_test.rbl:1773-1798` with hostile `code`/`reason`/`status`.
+- **[MAJOR] Selectors and field selectors are not validated during option parsing** — `src/modules/stern_core.rbl:2394-2414` validates regexes, namespace, containers, and server URL, but never validates `options.selectors` or `options.field_selectors`. Invalid selectors produce zero option errors, then silently match nothing at `src/modules/stern_core.rbl:3070` / `src/modules/stern_core.rbl:3131`, causing silent observability loss. Validate both selector lists during `stern_parse_args`; add cases near `tests/app-stern_test.rbl:163-179` or `tests/app-stern_test.rbl:1741-1761`.
+
+Minor edge gap: `stern_parse_log_line` recognizes only uppercase `T` at `src/modules/stern_core.rbl:3418`, while `stern_timestamp_parts` accepts lowercase `t`/`z` at `src/modules/stern_core.rbl:1897`, so valid RFC3339 lowercase timestamps are treated as plain messages and miss timestamp ordering/dedup.
+
+NEEDS_MORE_SLICES: Complete Unicode Cf coverage, enforce non-empty validated pod namespaces/selectors, bound watch line allocation, harden malformed state handling, and sanitize all stored watch-event fields with adversarial regression tests.
+timestamp=2026-12-29T17:59:24.751Z level=INFO run=7feba370 message="Sent HTTP response" http.span=197597 role=server http.method=GET http.url=/api/event http.status=200
+timestamp=2026-12-29T17:59:24.763Z level=INFO run=7feba370 message="shutdown started" signal=SIGTERM role=cli
+timestamp=2026-12-29T17:59:24.763Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/.git/HEAD type=file http.span=197764 role=server
+timestamp=2026-12-29T17:59:24.769Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/CLAUDE.md type=file role=server
+timestamp=2026-12-29T17:59:24.770Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/AGENTS.md type=file role=server
+timestamp=2026-12-29T17:59:24.770Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/CLAUDE.md type=file role=server
+timestamp=2026-12-29T17:59:24.770Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/AGENTS.md type=file role=server
+timestamp=2026-12-29T17:59:24.771Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-29T17:59:24.771Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-29T17:59:24.771Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-29T17:59:24.771Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-29T17:59:24.772Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/CLAUDE.md type=file role=server
+timestamp=2026-12-29T17:59:24.772Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/AGENTS.md type=file role=server
+timestamp=2026-12-29T17:59:24.772Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/.config/opencode/AGENTS.md type=file role=server
+timestamp=2026-12-29T17:59:24.773Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/.config/opencode/skill type=file role=server
+timestamp=2026-12-29T17:59:24.774Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/.config/opencode/skills type=file role=server
+timestamp=2026-12-29T17:59:24.774Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/.opencode/skill type=file role=server
+timestamp=2026-12-29T17:59:24.774Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/.opencode/skills type=file role=server
+timestamp=2026-12-29T17:59:24.787Z level=INFO run=7feba370 message="watcher stopped" path=/etc type=entries http.span=197788 role=server
+timestamp=2026-12-29T17:59:24.787Z level=INFO run=7feba370 message="watcher stopped" path=/ type=entries http.span=197788 role=server
+timestamp=2026-12-29T17:59:24.787Z level=INFO run=7feba370 message="watcher stopped" path=/home type=entries http.span=197788 role=server
+timestamp=2026-12-29T17:59:24.787Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner type=entries http.span=197788 role=server
+timestamp=2026-12-29T17:59:24.787Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work type=entries http.span=197788 role=server
+timestamp=2026-12-29T17:59:24.787Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/rb-apps-ops type=entries http.span=197788 role=server
+timestamp=2026-12-29T17:59:24.787Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops type=entries http.span=197788 role=server
+timestamp=2026-12-29T17:59:24.788Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo type=entries http.span=197789 role=server
+timestamp=2026-12-29T17:59:24.788Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/.config/opencode type=directory http.span=197789 role=server
+timestamp=2026-12-29T17:59:24.788Z level=INFO run=7feba370 message="watcher stopped" path=/home/runner/.opencode type=directory http.span=197789 role=server
