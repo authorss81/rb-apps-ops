@@ -1,0 +1,848 @@
+test "edge: numeric helpers reject malformed parts non-finite counts and oversized padding"
+    import CsvInspector
+    expect CsvInspector.repeat_zero_text(0) to be ""
+    expect CsvInspector.repeat_zero_text(-3) to be ""
+    expect CsvInspector.repeat_zero_text(1.5) to be ""
+    expect CsvInspector.repeat_zero_text("4") to be ""
+    expect CsvInspector.repeat_zero_text(nothing) to be ""
+    expect CsvInspector.repeat_zero_text(1e300) to be ""
+    expect CsvInspector.repeat_zero_text(4097) to be ""
+    set zeros to CsvInspector.repeat_zero_text(4096)
+    expect length(zeros) to be 4096
+    expect starts_with(zeros, "0000") to be yes
+    expect ends_with(zeros, "0000") to be yes
+    expect CsvInspector.padded_digits("12", 5) to be "12000"
+    expect CsvInspector.padded_digits("123456", 2) to be "123456"
+    expect CsvInspector.padded_digits("12", 1.5) to be ""
+    expect CsvInspector.padded_digits("12", 10000) to be ""
+
+    set one_half to CsvInspector.numeric_parts("1.5")
+    set two to CsvInspector.numeric_parts("2")
+    expect one_half.ok to be yes
+    expect two.ok to be yes
+    set added to CsvInspector.decimal_parts_add(one_half, two)
+    expect added.ok to be yes
+    expect CsvInspector.decimal_parts_to_text(added) to be "3.5"
+    set multiplied to CsvInspector.decimal_parts_mul(one_half, CsvInspector.numeric_parts("-2"))
+    expect multiplied.ok to be yes
+    expect CsvInspector.decimal_parts_to_text(multiplied) to be "-3"
+    set zero_part to {sign: 0, digits: "", exp_num: 0, exp_text: "0"}
+    expect CsvInspector.decimal_parts_add(zero_part, one_half).ok to be yes
+    expect CsvInspector.decimal_parts_to_text(zero_part) to be "0"
+    expect CsvInspector.decimal_parts_negate(one_half).sign to be -1
+    set negative_zero to CsvInspector.numeric_parts("-0.0")
+    expect negative_zero.ok to be yes
+    expect negative_zero.sign to be 0
+    expect CsvInspector.decimal_parts_to_text(negative_zero) to be "0"
+    set summed to CsvInspector.decimal_sum_text(["1.5", "-0.5", "-0"])
+    expect summed.ok to be yes
+    expect summed.text to be "1"
+    expect CsvInspector.decimal_sum_text(["-0.0", "0e10"]).text to be "0"
+    set max_sum to CsvInspector.decimal_sum_text(["1.7976931348623157e308", "-1.7976931348623157e308"])
+    expect max_sum.ok to be yes
+    expect max_sum.text to be "0"
+    set max_plus_one to CsvInspector.decimal_sum_text(["1.7976931348623157e308", "1"])
+    expect max_plus_one.ok to be yes
+    expect ends_with(max_plus_one.text, "0000000001") to be yes
+
+    set malformed to [
+        nothing,
+        {},
+        {sign: 2, digits: "5", exp_num: 0, exp_text: "0"},
+        {sign: yes, digits: "5", exp_num: 0, exp_text: "0"},
+        {sign: "1", digits: "5", exp_num: 0, exp_text: "0"},
+        {sign: 1, digits: "", exp_num: 0, exp_text: "0"},
+        {sign: 1, digits: "5x", exp_num: 0, exp_text: "0"},
+        {sign: 1, digits: "0", exp_num: 0, exp_text: "0"},
+        {sign: -1, digits: "0", exp_num: 0, exp_text: "0"},
+        {sign: 1, digits: "05", exp_num: 0, exp_text: "0"},
+        {sign: 1, digits: "5", exp_num: 0.5, exp_text: "0"},
+        {sign: 1, digits: "5", exp_num: 0, exp_text: "1"},
+        {sign: 1, digits: "5", exp_num: 1000000001, exp_text: "1000000001"},
+        {sign: 1, digits: "5", exp_num: 0}
+    ]
+    for each bad in malformed
+        expect CsvInspector.decimal_parts_add(bad, one_half).ok to be no
+        expect CsvInspector.decimal_parts_add(one_half, bad).ok to be no
+        expect CsvInspector.decimal_parts_mul(bad, one_half).ok to be no
+        expect CsvInspector.decimal_parts_to_text(bad) is nothing to be yes
+        expect CsvInspector.decimal_parts_negate(bad).ok to be no
+    end
+    set huge_exp to {sign: 1, digits: "5", exp_num: 1000000000, exp_text: "1000000000"}
+    expect CsvInspector.decimal_parts_add(huge_exp, one_half).ok to be no
+    expect CsvInspector.decimal_parts_mul(huge_exp, huge_exp).ok to be no
+    set oversized_digits to {sign: 1, digits: CsvInspector.repeat_zero_text(4096) + "1", exp_num: 0, exp_text: "0"}
+    expect CsvInspector.decimal_parts_add(oversized_digits, one_half).ok to be no
+    expect CsvInspector.decimal_parts_mul(oversized_digits, one_half).ok to be no
+    set wide_digits to CsvInspector.repeat_text("9", 2000)
+    set wide_part to {sign: 1, digits: wide_digits, exp_num: 0, exp_text: "0"}
+    expect CsvInspector.unsigned_mul_text_checked(wide_digits, wide_digits).ok to be no
+    expect CsvInspector.decimal_parts_mul(wide_part, wide_part).ok to be no
+
+    expect CsvInspector.int_text_normalize("12x") to be ""
+    expect CsvInspector.int_text_normalize("12.5") to be ""
+    expect CsvInspector.int_text_normalize("١٢") to be ""
+    expect CsvInspector.int_text_normalize("  +00012  ") to be "12"
+    expect CsvInspector.digit_at("12x", 2) is nothing to be yes
+    expect CsvInspector.digit_at("12", 5) is nothing to be yes
+    expect CsvInspector.digit_at("12", -1) is nothing to be yes
+    for each bad_int in ["12x", "x12", "1 2", "1.5", "+", "-", "", nothing, 12]
+        expect CsvInspector.unsigned_mul_text_checked(bad_int, "3").ok to be no
+        expect CsvInspector.unsigned_mul_text_checked("3", bad_int).ok to be no
+        expect CsvInspector.int_text_add(bad_int, "1") to be ""
+        expect CsvInspector.int_text_compare(bad_int, "1") is nothing to be yes
+    end
+    expect CsvInspector.unsigned_mul_text_checked("12x", "3").ok to be no
+    expect CsvInspector.unsigned_mul_text_checked("12", "3").text to be "36"
+    expect CsvInspector.unsigned_add_text("1x", "2") to be ""
+    expect CsvInspector.unsigned_sub_text("5", "2x") to be ""
+    expect CsvInspector.unsigned_compare_text("1x", "2") is nothing to be yes
+
+    expect CsvInspector.decimal_sum_text([]).ok to be no
+    expect CsvInspector.decimal_sum_text("1").ok to be no
+    expect CsvInspector.decimal_sum_text(["1", "Infinity"]).ok to be no
+    expect CsvInspector.decimal_sum_text(["1", "NaN"]).ok to be no
+    expect CsvInspector.decimal_sum_text(["1e999999999"]).ok to be no
+    expect CsvInspector.decimal_sum_text([nothing]).ok to be no
+    set zero_divisor_parts to {sign: 0, digits: "", exp_num: 0, exp_text: "0"}
+    expect CsvInspector.decimal_divide_text(zero_divisor_parts, 2).ok to be yes
+    expect CsvInspector.decimal_divide_text(zero_divisor_parts, 2).text to be "0"
+    set divide_part to CsvInspector.numeric_parts("10")
+    for each bad_divisor in [9007199254740992, 1e300, 1e308, 1.7976931348623157e308]
+        set div_result to CsvInspector.decimal_divide_text(divide_part, bad_divisor)
+        expect div_result.ok to be no
+        expect div_result.text is nothing to be yes
+    end
+    set safe_divisor to CsvInspector.decimal_divide_text(divide_part, 900719925474099)
+    expect safe_divisor.ok to be yes
+    expect length(safe_divisor.text) > 0 to be yes
+end
+
+test "edge: wide numeric sorting is exact bounded and statistics fail closed on overflow"
+    import CsvInspector
+    set big_a to "1" + CsvInspector.repeat_text("2", 3999)
+    set big_b to "1" + CsvInspector.repeat_text("2", 3998) + "3"
+    set big_c to "2" + CsvInspector.repeat_text("0", 3998) + "1"
+    set big_d to "-" + big_c
+    set wide_table to {headers: ["v"], rows: [[big_c], [big_a], [big_d], [big_b], ["text"], [""]]}
+    set sorted to CsvInspector.sort_rows(wide_table, "v", no)
+    expect length(sorted.rows) to be 6
+    expect sorted.rows[0][0] to be big_d
+    expect sorted.rows[1][0] to be big_a
+    expect sorted.rows[2][0] to be big_b
+    expect sorted.rows[3][0] to be big_c
+    expect sorted.rows[4][0] to be "text"
+    expect sorted.rows[5][0] to be ""
+    set stats to CsvInspector.stats_for_column(wide_table, "v")
+    expect stats is not nothing to be yes
+    expect stats.present to be 5
+    expect stats.missing to be 1
+    expect stats.top is not nothing to be yes
+
+    set rows to []
+    set idx to 0
+    while idx < 150
+        set label to "0." + to_text(10000 - idx) + CsvInspector.repeat_text("1", 3995)
+        append("rows", [label])
+        set idx to idx + 1
+    end
+    set crowded to {headers: ["v"], rows: rows}
+    set bounded to CsvInspector.sort_rows(crowded, "v", no)
+    expect bounded.ok to be no
+    expect contains(bounded.message, "sort work budget exceeded") to be yes
+    expect length(bounded.rows) to be 0
+    expect CsvInspector.stats_for_column(crowded, "v") is nothing to be yes
+end
+
+test "edge: snapshot integrity helpers and keyed HMAC mode are explicit"
+    import CsvInspector
+    set digest to lowercase(to_text(hash_sha256("abc")))
+    expect CsvInspector.checksum_digest_equal(digest, uppercase(digest)) to be yes
+    expect CsvInspector.checksum_digest_equal(digest, to_text(hash_sha256("abd"))) to be no
+    expect CsvInspector.checksum_digest_equal(digest, "short") to be no
+    expect CsvInspector.checksum_digest_equal(digest, CsvInspector.repeat_zero_text(64)) to be no
+    expect CsvInspector.checksum_digest_equal(digest, "z" + CsvInspector.repeat_zero_text(63)) to be no
+    expect CsvInspector.checksum_digest_equal(digest, nothing) to be no
+    expect CsvInspector.secure_text_equal("abc", "abc") to be yes
+    expect CsvInspector.secure_text_equal("é", "a") to be no
+    expect CsvInspector.secure_text_equal("abc", "abd") to be no
+    expect CsvInspector.snapshot_hmac_sha256("key", "The quick brown fox jumps over the lazy dog") to be "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
+    expect CsvInspector.snapshot_hmac_sha256("testkey", "hello") to be "4a27693183b28d2616209d6ff5e77646af5fc06ea6affac37415995b07be2ddf"
+    expect CsvInspector.snapshot_hmac_sha256("", "hello") to be ""
+    set keyed_policy to CsvInspector.snapshot_security_policy_with_key("test-key")
+    expect keyed_policy.authenticated to be yes
+    expect keyed_policy.integrity_only to be no
+    expect keyed_policy.untrusted to be no
+    expect keyed_policy.algorithm to be "hmac-sha256"
+    set unkeyed_policy to CsvInspector.snapshot_security_policy_with_key("")
+    expect unkeyed_policy.authenticated to be no
+    expect unkeyed_policy.integrity_only to be yes
+    expect unkeyed_policy.untrusted to be yes
+    expect unkeyed_policy.algorithm to be "unkeyed-sha256"
+    set policy to CsvInspector.snapshot_security_policy()
+    set path_name to "tests/csv_inspector_edge_snapshot.json"
+    if files.exists(path_name) then
+        files.delete(path_name)
+    end
+    set table to {headers: ["a"], rows: [["1"]]}
+    set saved to CsvInspector.save_snapshot(path_name, table, {})
+    expect saved.ok to be yes
+    set loaded to CsvInspector.load_snapshot(path_name)
+    expect loaded.ok to be yes
+    expect loaded.authenticated is policy.authenticated to be yes
+    expect loaded.trust is policy.trust to be yes
+    set forged_table to {headers: ["a"], rows: [["9"]]}
+    set forged_payload to {version: 1, app: "csv_inspector", source_hash: hash_sha256(json.stringify(forged_table)), table: forged_table}
+    set body to json.stringify(forged_payload)
+    set unkeyed_checksum to lowercase(to_text(hash_sha256(body)))
+    files.write(path_name, unkeyed_checksum + " " + body + "\n")
+    set forged_loaded to CsvInspector.load_snapshot(path_name)
+    if policy.authenticated is yes then
+        expect forged_loaded.ok to be no
+        expect contains(forged_loaded.message, "checksum mismatch") to be yes
+    else
+        expect forged_loaded.ok to be yes
+        expect forged_loaded.authenticated to be no
+        expect forged_loaded.trust to be "untrusted"
+    end
+    set keyed_payload to {version: 1, app: "csv_inspector", source_hash: CsvInspector.snapshot_table_hash_with_key(json.stringify(table), "test-key"), table: table}
+    files.write(path_name, CsvInspector.format_snapshot_with_key(keyed_payload, "test-key"))
+    expect CsvInspector.load_snapshot_with_key(path_name, "test-key").ok to be yes
+    expect CsvInspector.load_snapshot_with_key(path_name, "wrong-key").ok to be no
+    set overlong_key to CsvInspector.repeat_text("k", 4097)
+    set nul_key to "good" + bytes.text([0]) + "key"
+    for each bad_key in [overlong_key, nul_key, 42, nothing]
+        set bad_key_checked to CsvInspector.snapshot_key_validate_value(bad_key)
+        expect bad_key_checked.ok to be no
+        set bad_key_format to CsvInspector.format_snapshot_checked_with_key(keyed_payload, bad_key)
+        expect bad_key_format.ok to be no
+        expect contains(bad_key_format.message, "key") to be yes
+        set bad_key_status to CsvInspector.snapshot_key_status_from(yes, bad_key)
+        expect bad_key_status.ok to be no
+        expect contains(bad_key_status.message, "invalid snapshot key") to be yes
+        set bad_key_save to CsvInspector.save_snapshot_with_key(path_name + ".bad", table, {}, bad_key)
+        expect bad_key_save.ok to be no
+        expect files.exists(path_name + ".bad") to be no
+    end
+    set absent_key_status to CsvInspector.snapshot_key_status_from(no, "")
+    expect absent_key_status.ok to be yes
+    expect absent_key_status.key to be ""
+    set valid_key_status to CsvInspector.snapshot_key_status_from(yes, "secret-key")
+    expect valid_key_status.ok to be yes
+    expect valid_key_status.key to be "secret-key"
+    expect CsvInspector.text_strict_utf8_valid("café") to be yes
+    expect CsvInspector.text_strict_utf8_valid(42) to be no
+    expect CsvInspector.char_codepoint("é") to be 233
+    expect CsvInspector.char_codepoint("汉") to be 27721
+    expect CsvInspector.char_codepoint("😀") to be 128512
+    files.delete(path_name)
+end
+
+test "edge: bounded reader handles exact newlines invalid limits invalid UTF-8 and descriptor cleanup"
+    import CsvInspector
+    import bytes
+    set path_name to "tests/csv_inspector_edge_reader.csv"
+    if files.exists(path_name) then
+        files.delete(path_name)
+    end
+    files.write(path_name, "a,b\r\n1,2\nNoNewline")
+    set exact to CsvInspector.read_text_bounded(path_name, 100)
+    expect exact.ok to be yes
+    expect exact.text to be "a,b\r\n1,2\nNoNewline"
+    set exact_limit to CsvInspector.read_text_bounded(path_name, length(bytes.from_text(exact.text)))
+    expect exact_limit.ok to be yes
+    expect exact_limit.text to be exact.text
+    set too_small to CsvInspector.read_text_bounded(path_name, length(bytes.from_text(exact.text)) - 1)
+    expect too_small.ok to be no
+    expect contains(too_small.message, "exceeds size limit") to be yes
+    for each bad_path in [nothing, "", "   ", 42]
+        set bad_path_result to CsvInspector.read_text_bounded(bad_path, 10)
+        expect bad_path_result.ok to be no
+    end
+    for each bad_limit in [-1, 1.5, "5", nothing, 67108865, 1e300]
+        set bad_limit_result to CsvInspector.read_text_bounded(path_name, bad_limit)
+        expect bad_limit_result.ok to be no
+        expect contains(bad_limit_result.message, "invalid size limit") to be yes
+    end
+    set symlink_read to CsvInspector.read_text_bounded("tests/fixtures/symlink-temp/state.json.tmp", 100000)
+    expect symlink_read.ok to be no
+    expect contains(symlink_read.message, "symbolic link") to be yes
+    set dir_read to CsvInspector.read_text_bounded("tests/fixtures", 100000)
+    expect dir_read.ok to be no
+    expect contains(dir_read.message, "not a regular file") to be yes
+    set device_read to CsvInspector.read_text_bounded("/dev/null", 100)
+    expect device_read.ok to be no
+    expect contains(device_read.message, "not a regular file") to be yes
+    set invalid_path to "tests/csv_inspector_edge_invalid_utf8.bin"
+    bytes.write(invalid_path, [255, 254, 253])
+    set invalid_read to CsvInspector.read_text_bounded(invalid_path, 100)
+    expect invalid_read.ok to be no
+    expect contains(invalid_read.message, "cannot read file") to be yes
+    bytes.write(invalid_path, [240, 144, 128])
+    set truncated4_read to CsvInspector.read_text_bounded(invalid_path, 100)
+    expect truncated4_read.ok to be no
+    expect contains(truncated4_read.message, "cannot read file") to be yes
+    bytes.write(invalid_path, [97, 240, 144, 128, 98])
+    set embedded4_read to CsvInspector.read_text_bounded(invalid_path, 100)
+    expect embedded4_read.ok to be no
+    expect contains(embedded4_read.message, "cannot read file") to be yes
+    bytes.write(invalid_path, [224, 128, 128])
+    set overlong3_read to CsvInspector.read_text_bounded(invalid_path, 100)
+    expect overlong3_read.ok to be no
+    bytes.write(invalid_path, [237, 160, 128])
+    set surrogate_read to CsvInspector.read_text_bounded(invalid_path, 100)
+    expect surrogate_read.ok to be no
+    bytes.write(invalid_path, [244, 144, 128, 128])
+    set out_of_range_read to CsvInspector.read_text_bounded(invalid_path, 100)
+    expect out_of_range_read.ok to be no
+    files.delete(invalid_path)
+
+    set before_fds to path.list("/proc/self/fd")
+    set i to 0
+    while i < 15
+        set ok_read to CsvInspector.read_text_bounded(path_name, 100)
+        expect ok_read.ok to be yes
+        set fail_read to CsvInspector.read_text_bounded(path_name, 1)
+        expect fail_read.ok to be no
+        set i to i + 1
+    end
+    set after_fds to path.list("/proc/self/fd")
+    expect length(after_fds) to be length(before_fds)
+    files.delete(path_name)
+end
+
+test "edge: scalar validation rejects containers and bounds malformed table transforms"
+    import CsvInspector
+    expect CsvInspector.scalar_cell_valid("x") to be yes
+    expect CsvInspector.scalar_cell_valid(0) to be yes
+    expect CsvInspector.scalar_cell_valid(1e308) to be yes
+    expect CsvInspector.scalar_cell_valid(-1e308) to be yes
+    expect CsvInspector.scalar_cell_valid(yes) to be yes
+    expect CsvInspector.scalar_cell_valid(nothing) to be yes
+    expect CsvInspector.scalar_cell_valid([1]) to be no
+    expect CsvInspector.scalar_cell_valid({a: 1}) to be no
+    set bad_tables to [
+        {headers: ["a"], rows: [[1e308], [-1e308]]},
+        {headers: ["a"], rows: [["x"], [yes], [nothing]]}
+    ]
+    for each table in bad_tables
+        expect CsvInspector.table_shape_valid(table) to be yes
+        expect CsvInspector.stats_for_column(table, "a") is not nothing to be yes
+        expect length(CsvInspector.sort_rows(table, "a", no).rows) to be length(table.rows)
+    end
+    set malformed_tables to [
+        {headers: ["a"], rows: [[[1]]]},
+        {headers: ["a"], rows: [[{x: 1}]]},
+        {headers: [1], rows: [["x"]]},
+        {headers: [" "], rows: [["x"]]}
+    ]
+    for each bad in malformed_tables
+        expect CsvInspector.table_shape_valid(bad) to be no
+        expect CsvInspector.sort_rows(bad, "a", no).ok to be no
+        expect CsvInspector.stats_for_column(bad, "a") is nothing to be yes
+    end
+
+    set select_table to {headers: ["a", "b"], rows: [["1", "2"]], ok: yes}
+    set select_unknown to CsvInspector.select_columns(select_table, ["a", "nope"])
+    expect select_unknown.ok to be no
+    expect length(select_unknown.rows) to be 0
+    expect contains(select_unknown.message, "unknown column") to be yes
+    set select_unknown_text to CsvInspector.select_columns(select_table, "a,nope")
+    expect select_unknown_text.ok to be no
+    expect length(select_unknown_text.rows) to be 0
+    set select_non_text to CsvInspector.select_columns(select_table, ["a", 1])
+    expect select_non_text.ok to be no
+    expect length(select_non_text.rows) to be 0
+    expect contains(select_non_text.message, "invalid column") to be yes
+    set select_bad_type to CsvInspector.select_columns(select_table, 17)
+    expect select_bad_type.ok to be no
+    expect length(select_bad_type.rows) to be 0
+    set select_trimmed to CsvInspector.select_columns(select_table, [" a "])
+    expect select_trimmed.ok to be yes
+    expect select_trimmed.headers to be ["a"]
+    expect select_trimmed.rows[0] to be ["1"]
+end
+
+test "edge: snapshot preflight rejects normalized cell amplification before materializing rows"
+    import CsvInspector
+    set path_name to "tests/csv_inspector_edge_amplify.json"
+    if files.exists(path_name) then
+        files.delete(path_name)
+    end
+    set headers to []
+    set h to 0
+    while h < 10000
+        append("headers", "h" + to_text(h))
+        set h to h + 1
+    end
+    set rows to []
+    set r to 0
+    while r < 500
+        append("rows", ["1"])
+        set r to r + 1
+    end
+    set amplified to {headers: headers, rows: rows}
+    expect CsvInspector.snapshot_input_within_limits(amplified) to be no
+    set saved to CsvInspector.save_snapshot(path_name, amplified, {})
+    expect saved.ok to be no
+    expect contains(saved.message, "size limit") to be yes
+    expect files.exists(path_name) to be no
+    set payload_checked to CsvInspector.snapshot_payload_checked(amplified, {})
+    expect payload_checked.ok to be no
+    expect contains(payload_checked.message, "size limit") to be yes
+end
+
+test "edge: formula neutralization blocks musical format-character prefixes in csv export"
+    import CsvInspector
+    import bytes
+    expect CsvInspector.process_env("PATH") is not "" to be yes
+    expect CsvInspector.process_env("CSV_INSPECTOR_SNAPSHOT_KEY") is CsvInspector.snapshot_key() to be yes
+    expect CsvInspector.process_env("CSV_INSPECTOR_MISSING_TEST_VAR") to be ""
+    expect CsvInspector.process_env("A=B") to be ""
+    expect CsvInspector.process_env(nothing) to be ""
+    set i to 0
+    while i < 8
+        set ch to bytes.text([240, 157, 133, 179 + i])
+        expect CsvInspector.char_codepoint(ch) to be 119155 + i
+        expect CsvInspector.is_formula_ignorable(ch) to be yes
+        expect CsvInspector.sanitize_control_text("a" + ch + "b") to be "ab"
+        expect CsvInspector.csv_safe_cell(ch + "=1+1") to be "'" + ch + "=1+1"
+        set table to {headers: ["h"], rows: [[ch + "=1+1"]]}
+        set rendered to CsvInspector.render_csv(table)
+        expect contains(rendered, "\n'=1+1") to be yes
+        expect contains(rendered, "\n=1+1") to be no
+        set i to i + 1
+    end
+    set hidden_chars to [
+        bytes.text([239, 184, 128]),
+        bytes.text([239, 184, 143]),
+        bytes.text([204, 128]),
+        bytes.text([225, 160, 139]),
+        bytes.text([226, 128, 141])
+    ]
+    for each hidden in hidden_chars
+        expect CsvInspector.is_formula_ignorable(hidden) to be yes
+        expect CsvInspector.csv_safe_cell(hidden + "=1+1") to be "'" + hidden + "=1+1"
+        set rendered_hidden to CsvInspector.render_csv({headers: ["h"], rows: [[hidden + "=1+1"]]})
+        expect contains(rendered_hidden, "\n'") to be yes
+        expect contains(rendered_hidden, "\n=1+1") to be no
+    end
+end
+
+test "edge: snapshot byte budget accounts for escaped UTF-8 and control expansion"
+    import CsvInspector
+    set path_name to "tests/csv_inspector_edge_escaped_budget.json"
+    if files.exists(path_name) then
+        files.delete(path_name)
+    end
+    set nul_cell to "\u0000"
+    set i to 0
+    while i < 19
+        set nul_cell to nul_cell + nul_cell
+        set i to i + 1
+    end
+    set escaped to {headers: ["a"], rows: [[nul_cell, nul_cell, nul_cell, nul_cell, nul_cell, nul_cell]]}
+    expect length(nul_cell) < 1000000 to be yes
+    expect CsvInspector.snapshot_input_within_limits(escaped) to be no
+    set saved to CsvInspector.save_snapshot(path_name, escaped, {})
+    expect saved.ok to be no
+    expect contains(saved.message, "size limit") to be yes
+    expect files.exists(path_name) to be no
+    set safe to {headers: ["a"], rows: [["line\nquote\"slash\\"]]}
+    expect CsvInspector.snapshot_input_within_limits(safe) to be yes
+end
+
+test "edge: repeat_text validates counts and bounds total rendered bytes"
+    import CsvInspector
+    for each bad_count in [-1, -100, 1.5, nothing, "3", yes, no, 1000001, 1e300, 1e308]
+        expect CsvInspector.repeat_text("x", bad_count) to be ""
+    end
+    expect CsvInspector.repeat_text("", 10) to be ""
+    expect CsvInspector.repeat_text("x", 0) to be ""
+    expect CsvInspector.repeat_text("ab", 3) to be "ababab"
+    expect CsvInspector.repeat_text("abcdefghijklmnopqrst", 1000000) to be ""
+    set padded to CsvInspector.pad_cell("x", 1000000000)
+    expect length(padded) to be 4096
+end
+
+test "edge: unique_rows enforces row and byte work budgets"
+    import CsvInspector
+    set many_rows to [["1"]]
+    while length(many_rows) <= 100000
+        set many_rows to chain(many_rows, many_rows)
+    end
+    set too_many to CsvInspector.unique_rows({headers: ["a"], rows: many_rows, ok: yes}, "a")
+    expect too_many.ok to be no
+    expect contains(too_many.message, "row limit") to be yes
+    expect length(too_many.rows) to be 0
+    set huge to "a"
+    set i to 0
+    while i < 17
+        set huge to huge + huge
+        set i to i + 1
+    end
+    expect length(huge) > 65536 to be yes
+    set oversized_cell to CsvInspector.unique_rows({headers: ["a"], rows: [[huge], ["1"]]}, "a")
+    expect oversized_cell.ok to be no
+    expect contains(oversized_cell.message, "unique work budget exceeded") to be yes
+    expect length(oversized_cell.rows) to be 0
+    set small to CsvInspector.unique_rows({headers: ["a"], rows: [["x"], ["x"], ["y"]], ok: yes}, "a")
+    expect small.ok to be yes
+    expect length(small.rows) to be 2
+end
+
+test "edge: unquoted scanner rejects record floods before splitting"
+    import CsvInspector
+    set flood to "\n"
+    set i to 0
+    while i < 20
+        set flood to flood + flood
+        set i to i + 1
+    end
+    set scanned to CsvInspector.scan_records_unquoted_checked(flood, ",")
+    expect length(scanned.records) to be 0
+    expect contains(scanned.limit, "too many records") to be yes
+    set quoted_flood to "\"" + flood
+    set quoted_scanned to CsvInspector.scan_records_unquoted_checked(quoted_flood, ",")
+    expect length(quoted_scanned.records) to be 0
+    expect contains(quoted_scanned.limit, "too many records") to be yes
+    set simple to CsvInspector.scan_records_unquoted_checked("a,b\n1,2\n", ",")
+    expect simple.limit is nothing to be yes
+    expect simple.records[0] to be ["a", "b"]
+end
+
+test "edge: snapshot option validation rejects invalid offset and limit explicitly"
+    import CsvInspector
+    for each bad in [
+        {offset: -1},
+        {offset: 1.5},
+        {offset: "1"},
+        {limit: -2},
+        {limit: 1.5},
+        {limit: "1"},
+        {limit: yes}
+    ]
+        set checked to CsvInspector.snapshot_options_checked(bad)
+        expect checked.ok to be no
+        expect checked.options to be {}
+        expect contains(checked.message, "invalid snapshot") to be yes
+    end
+    set good to CsvInspector.snapshot_options_checked({offset: 0, limit: 2})
+    expect good.ok to be yes
+    expect good.options.offset to be 0
+    expect good.options.limit to be 2
+end
+
+test "edge: JSON sanitization reports failures explicitly and bounds record key work"
+    import CsvInspector
+    set deep to "leaf"
+    set i to 0
+    while i < 70
+        set deep to [deep]
+        set i to i + 1
+    end
+    set deep_checked to CsvInspector.sanitize_json_text(deep)
+    expect deep_checked.ok to be no
+    expect deep_checked.value to be ""
+    expect contains(deep_checked.message, "depth") to be yes
+    set big_keys to []
+    set big_values to []
+    set i to 0
+    while i < 4097
+        append("big_keys", "k" + to_text(i))
+        append("big_values", i)
+        set i to i + 1
+    end
+    set big_record to collections.namedtuple(big_keys, big_values)
+    set big_checked to CsvInspector.sanitize_json_text(big_record)
+    expect big_checked.ok to be no
+    expect big_checked.value to be ""
+    expect contains(big_checked.message, "key limit") to be yes
+    set table to {headers: ["a"], rows: [[big_record]]}
+    expect CsvInspector.render_output(table, {output: "json"}) to be "Error: render exceeds cell limit"
+    set collision_keys to []
+    set collision_values to []
+    set zeros to ""
+    set i to 0
+    while i < 500
+        set zeros to zeros + "\u200B"
+        append("collision_keys", zeros + "x")
+        append("collision_values", to_text(i))
+        set i to i + 1
+    end
+    set collision_record to collections.namedtuple(collision_keys, collision_values)
+    set collision_checked to CsvInspector.sanitize_json_text(collision_record)
+    expect collision_checked.ok to be yes
+    expect collections.field(collision_checked.value, "x") to be "0"
+    expect collections.field(collision_checked.value, "x_500") to be "499"
+end
+
+test "edge: snapshot preflight budgets padded normalized cells before materialization"
+    import CsvInspector
+    set headers to []
+    set h to 0
+    while h < 10000
+        append("headers", "h" + to_text(h))
+        set h to h + 1
+    end
+    set big_cell to "x"
+    set c to 0
+    while c < 15
+        set big_cell to big_cell + big_cell
+        set c to c + 1
+    end
+    expect length(big_cell) to be 32768
+    set rows to []
+    set r to 0
+    while r < 499
+        append("rows", [big_cell])
+        set r to r + 1
+    end
+    set padded to {headers: headers, rows: rows}
+    expect CsvInspector.snapshot_input_within_limits(padded) to be no
+    set path_name to "tests/csv_inspector_edge_padded_budget.json"
+    if files.exists(path_name) then
+        files.delete(path_name)
+    end
+    set saved to CsvInspector.save_snapshot(path_name, padded, {})
+    expect saved.ok to be no
+    expect contains(saved.message, "size limit") to be yes
+    expect files.exists(path_name) to be no
+end
+
+test "edge: review round2 finite JSON budgets normalization widths and bounded equality"
+    import CsvInspector
+    expect CsvInspector.json_text_within_budget("{}", 1e308, 1e308) to be yes
+    expect CsvInspector.json_text_within_budget("{}", 1.5, 10) to be no
+    expect CsvInspector.json_text_within_budget("{}", -1, 10) to be no
+    expect CsvInspector.json_text_within_budget("{}", "10", 10) to be no
+    expect CsvInspector.json_text_within_budget(nothing, 10, 10) to be no
+    set deep_json to ""
+    set i to 0
+    while i < 70
+        set deep_json to deep_json + "["
+        set i to i + 1
+    end
+    set i to 0
+    while i < 70
+        set deep_json to deep_json + "]"
+        set i to i + 1
+    end
+    expect CsvInspector.json_text_within_budget(deep_json, 1e308, 1e308) to be no
+    expect CsvInspector.json_text_within_budget("[[]]", 64, 1) to be no
+    expect CsvInspector.record_value_depth_checked({outer: {inner: 1}}, 0).nodes to be 3
+
+    expect CsvInspector.snapshot_hmac_sha256(CsvInspector.repeat_text("a", 65), "hello") to be "b8269c2a94fe82ded59fe4f7ee5faa72bbb4088e65b7e097e9d020051c8d94fa"
+    expect CsvInspector.snapshot_hmac_sha256(CsvInspector.repeat_text("a", 4097), "hello") to be ""
+    expect CsvInspector.secure_text_equal("abc", "abc") to be yes
+    expect CsvInspector.secure_text_equal("abc", "abd") to be no
+    expect CsvInspector.secure_text_equal(CsvInspector.repeat_text("a", 4097), "a") to be no
+    expect CsvInspector.secure_text_equal(nothing, "a") to be no
+
+    expect CsvInspector.snapshot_json_text_bytes("a") to be 3
+    expect CsvInspector.snapshot_json_text_bytes("a\n") to be 5
+    expect CsvInspector.snapshot_json_text_bytes("a\nb\t") to be 8
+    expect CsvInspector.snapshot_json_text_bytes("\u0000") to be 8
+    set lf_cell to CsvInspector.repeat_text("\n", 100)
+    expect CsvInspector.snapshot_json_text_bytes(lf_cell) to be 202
+    expect CsvInspector.snapshot_json_text_bytes(lf_cell + "\n") to be 204
+    set lf_table to {headers: ["a"], rows: [[lf_cell, "x"]]}
+    expect CsvInspector.snapshot_input_within_limits(lf_table) to be yes
+
+    for each bad_width in [-1, 1.5, "2", nothing, yes, 1e300, 10001]
+        expect CsvInspector.normalize_headers(["a", "b"], bad_width) to be []
+        expect CsvInspector.normalize_row(["a", "b"], bad_width) to be []
+    end
+    expect CsvInspector.normalize_headers(["a", "a", ""], 3) to be ["a", "a_2", "column_3"]
+    expect CsvInspector.normalize_row(["a"], 3) to be ["a", "", ""]
+    expect CsvInspector.normalize_headers(["a"], 0) to be []
+    expect CsvInspector.normalize_row(["a"], 0) to be []
+end
+
+test "edge: review round2 deep metadata isolation and explicit keyed snapshot authentication"
+    import CsvInspector
+    set nested_source to {headers: ["a"], rows: [["1"]], errors: [{row: 0, message: "warn", detail: {items: ["x"]}}], ok: yes, message: "", delimiter: ","}
+    set filtered to CsvInspector.filter_rows(nested_source, "a", "equals", "1")
+    expect filtered.ok to be yes
+    expect filtered.errors[0].detail.items[0] to be "x"
+    set original_nested to {outer: {inner: ["x"]}}
+    set copied to CsvInspector.copy_record_value(original_nested, 0)
+    set copied.outer to {inner: ["y"]}
+    expect copied.outer.inner[0] to be "y"
+    expect original_nested.outer.inner[0] to be "x"
+
+    set deep_chain to "leaf"
+    set i to 0
+    while i < 70
+        set deep_chain to [deep_chain]
+        set i to i + 1
+    end
+    set copied_chain to CsvInspector.copy_record_value(deep_chain, 0)
+    set walk_copy to copied_chain
+    set walk_orig to deep_chain
+    set steps to 0
+    while is_list(walk_copy) and length(walk_copy) > 0
+        set walk_copy to walk_copy[0]
+        set walk_orig to walk_orig[0]
+        set steps to steps + 1
+    end
+    expect steps to be 65
+    expect is_list(walk_copy) to be yes
+    expect length(walk_copy) to be 0
+    expect length(walk_orig) to be 1
+    expect CsvInspector.record_value_depth_checked(deep_chain, 0).ok to be no
+
+    set deep_errors to "leaf"
+    set i to 0
+    while i < 70
+        set deep_errors to [deep_errors]
+        set i to i + 1
+    end
+    set deep_source to {headers: ["a"], rows: [["1"]], errors: deep_errors, ok: yes, message: "", delimiter: ","}
+    set deep_result to CsvInspector.filter_rows(deep_source, "a", "equals", "1")
+    expect deep_result.ok to be no
+    expect contains(deep_result.message, "metadata exceeds depth") to be yes
+    expect length(deep_result.rows) to be 0
+
+    set key to CsvInspector.repeat_text("a", 65)
+    set table to {headers: ["a"], rows: [["1"]]}
+    set table_json to json.stringify(table)
+    set payload to {version: 1, app: "csv_inspector", source_hash: CsvInspector.snapshot_table_hash_with_key(table_json, key), table: table}
+    set formatted to CsvInspector.format_snapshot_with_key(payload, key)
+    expect formatted is not "" to be yes
+    expect CsvInspector.parse_snapshot_text_with_key(formatted, key).ok to be yes
+    expect CsvInspector.parse_snapshot_text_with_key(formatted, "wrong-key").ok to be no
+    set path_name to "tests/csv_inspector_edge_keyed_snapshot.json"
+    if files.exists(path_name) then
+        files.delete(path_name)
+    end
+    files.write(path_name, formatted)
+    set loaded to CsvInspector.load_snapshot_with_key(path_name, key)
+    expect loaded.ok to be yes
+    expect loaded.authenticated to be yes
+    expect loaded.integrity_only to be no
+    expect loaded.trust to be "keyed-hmac"
+    expect loaded.table.rows[0] to be ["1"]
+    expect CsvInspector.load_snapshot_with_key(path_name, "wrong-key").ok to be no
+    set forged_payload to {version: 1, app: "csv_inspector", source_hash: CsvInspector.snapshot_table_hash_with_key(table_json, key), table: {headers: ["a"], rows: [["9"]]}}
+    set forged_body to json.stringify(forged_payload)
+    files.write(path_name, lowercase(to_text(hash_sha256(forged_body))) + " " + forged_body + "\n")
+    set forged_loaded to CsvInspector.load_snapshot_with_key(path_name, key)
+    expect forged_loaded.ok to be no
+    expect contains(forged_loaded.message, "checksum mismatch") to be yes
+    set wrong_table_payload to {version: 1, app: "csv_inspector", source_hash: lowercase(to_text(hash_sha256(table_json))), table: table}
+    files.write(path_name, CsvInspector.format_snapshot_with_key(wrong_table_payload, key))
+    set hash_loaded to CsvInspector.load_snapshot_with_key(path_name, key)
+    expect hash_loaded.ok to be no
+    expect contains(hash_loaded.message, "table hash mismatch") to be yes
+    files.delete(path_name)
+    set env_key to CsvInspector.process_env("CSV_INSPECTOR_SNAPSHOT_KEY")
+    if env_key is not "" then
+        expect CsvInspector.snapshot_key() to be env_key
+        expect CsvInspector.snapshot_security_policy().authenticated to be yes
+    end
+end
+
+test "edge: stats byte budget counts UTF-8 bytes and shared copy graphs are bounded"
+    import CsvInspector
+    set wide to CsvInspector.repeat_text("😀", 65536)
+    set wide_rows to []
+    set r to 0
+    while r < 4
+        append("wide_rows", [wide])
+        set r to r + 1
+    end
+    set wide_table to {headers: ["v"], rows: wide_rows}
+    expect CsvInspector.table_shape_valid(wide_table) to be yes
+    expect CsvInspector.stats_for_column(wide_table, "v") is nothing to be yes
+    expect CsvInspector.stats(wide_table) to be []
+
+    set empty_headers to []
+    set h to 0
+    while h < 128
+        append("empty_headers", "h" + to_text(h))
+        set h to h + 1
+    end
+    set many_empty_rows to []
+    set r to 0
+    while r < 8000
+        append("many_empty_rows", [])
+        set r to r + 1
+    end
+    set over_budget to {headers: empty_headers, rows: many_empty_rows}
+    expect CsvInspector.stats(over_budget) to be []
+
+    set shared to ["leaf"]
+    set depth to 0
+    while depth < 30
+        set shared to [shared, shared]
+        set depth to depth + 1
+    end
+    set copied_shared to CsvInspector.copy_record_value(shared, 0)
+    expect is_list(copied_shared) to be yes
+    expect length(copied_shared) to be 0
+end
+
+
+test "edge: round3 budgets reject aggregate select and filter fields and numeric regex is strict"
+    import CsvInspector
+    set huge_header to CsvInspector.repeat_text("a", 65536)
+    set repeated_names to []
+    set n to 0
+    while n < 129
+        append("repeated_names", huge_header)
+        set n to n + 1
+    end
+    set aggregate_table to {headers: [huge_header], rows: [["1"]]}
+    set too_many_bytes to CsvInspector.select_columns(aggregate_table, repeated_names)
+    expect too_many_bytes.ok to be no
+    expect length(too_many_bytes.rows) to be 0
+    expect contains(too_many_bytes.message, "select work budget exceeded") to be yes
+    expect CsvInspector.select_columns(aggregate_table, "a").ok to be no
+    expect CsvInspector.column_index_unchecked(aggregate_table, huge_header + "x") is nothing to be yes
+
+    set numeric_table to {headers: ["v"], rows: [["10"], ["10\nJUNK"], ["11"]]}
+    for each bad_numeric in ["10\nJUNK", "10\rJUNK", "1\n2", "abc\n10"]
+        expect CsvInspector.numeric_parts(bad_numeric).ok to be no
+        expect CsvInspector.numeric_text_compare(bad_numeric, "10") is nothing to be yes
+    end
+    set numeric_summary to CsvInspector.stats_for_column(numeric_table, "v")
+    expect numeric_summary.numeric to be 2
+    expect CsvInspector.numeric_parts("10").ok to be yes
+    expect CsvInspector.numeric_parts("1.5e+2").ok to be yes
+
+    set filter_table to {headers: ["a"], rows: [["1"]]}
+    set huge_field to CsvInspector.repeat_text("x", 70000)
+    set huge_column to CsvInspector.filter_rows(filter_table, huge_field, "equals", "1")
+    expect huge_column.ok to be no
+    expect length(huge_column.rows) to be 0
+    expect contains(huge_column.message, "filter work budget exceeded") to be yes
+    set huge_operator to CsvInspector.filter_rows(filter_table, "a", huge_field, "1")
+    expect huge_operator.ok to be no
+    expect contains(huge_operator.message, "filter work budget exceeded") to be yes
+    set huge_applied_column to CsvInspector.apply_filters(filter_table, [{column: huge_field, operator: "equals", value: "1"}])
+    expect huge_applied_column.ok to be no
+    expect contains(huge_applied_column.message, "filter work budget exceeded") to be yes
+    set huge_applied_operator to CsvInspector.apply_filters(filter_table, [{column: "a", operator: huge_field, value: "1"}])
+    expect huge_applied_operator.ok to be no
+    expect contains(huge_applied_operator.message, "filter work budget exceeded") to be yes
+    expect CsvInspector.normalize_operator(huge_field) to be ""
+    expect CsvInspector.filter_spec_valid({column: huge_field, operator: "equals", value: "1"}) to be no
+
+    set reader_path to "tests/csv_inspector_edge_round3_reader.csv"
+    if files.exists(reader_path) then
+        files.delete(reader_path)
+    end
+    files.write(reader_path, "a\r\nb\nc\n")
+    set before_fds to path.list("/proc/self/fd")
+    set reads to 0
+    while reads < 8
+        set read_result to CsvInspector.read_text_bounded(reader_path, 100)
+        expect read_result.ok to be yes
+        expect read_result.text to be "a\r\nb\nc\n"
+        set reads to reads + 1
+    end
+    set after_fds to path.list("/proc/self/fd")
+    expect length(after_fds) to be length(before_fds)
+    files.delete(reader_path)
+end
