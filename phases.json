@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 85,
+  "pending": 86,
   "completed": 68,
   "phases": [
     {
@@ -3229,6 +3229,20 @@
       "attempts": 5,
       "deferred_attempts": 12,
       "reopened_count": 0
+    },
+    {
+      "id": "app-fix-202",
+      "app": "markdown_ide",
+      "is_fix": true,
+      "priority": "fix",
+      "title": "Fix failing suite: markdown_ide",
+      "goal": "Make `ops-core/verify.sh markdown_ide` exit 0. The nightly sweep failed with:\n  - \u001b[31m1. final review: inline emphasis cache and list continuation accumulation stay linear\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Maximum call depth of 1000 reached while calling 'MarkdownInline_bounded_limit_value'\n  - \u001b[31m2. final review: terminal control filtering, dirty delete, lock races and save replacements\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Module 'MarkdownHtml' has no function 'html_begin'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "accept": [
+        "ops-core/verify.sh markdown_ide exits 0",
+        "Every existing tests/ file for the target passes unchanged"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
   ]
 }
