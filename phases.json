@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": true,
   "lock_reason": "Migrated non-destructively to rbl-app/apps and rbl-app/ops; preserved as archive.",
-  "pending": 84,
+  "pending": 85,
   "completed": 68,
   "phases": [
     {
@@ -3243,13 +3243,11 @@
         "ops-core/verify.sh markdown_ide exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 0,
-      "deferred_attempts": 1,
-      "reopened_count": 0,
-      "claimed_by": "worker-4",
-      "claimed_at": "2026-12-30T06:23:49Z"
+      "deferred_attempts": 2,
+      "reopened_count": 0
     },
     {
       "id": "app-fix-203",
