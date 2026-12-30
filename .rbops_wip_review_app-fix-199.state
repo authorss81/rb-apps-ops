@@ -1,0 +1,61 @@
+ROUND=3
+[0m✱ [0mGrep "^\s*to ye_.*(merge|set|assign|delete|eval|path)|YE_MAX_STATES|YE_MAX_DEPTH|YE_MAX_FRAMES|ye_pool|ye_ctx_reset|ye_push|ye_pop" [90min apps/app-yq/src/modules/yq_engine.rb · 77 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-yq/src/modules/yq_xml.rb [90m[offset=1770, limit=150][0m
+[0m→ [0mRead apps/app-yq/src/modules/yq_xml.rb [90m[offset=1540, limit=230][0m
+[0m→ [0mRead apps/app-yq/src/modules/yq_engine.rb [90m[offset=1580, limit=80][0m
+[0m→ [0mRead apps/app-yq/src/modules/yq_engine.rb [90m[offset=2105, limit=100][0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-yq/tests/app-yq_test.rb [90m[offset=1749, limit=300][0m
+[0m✱ [0mGrep "yy_anchor_get|yy_alias_expand|yy_alias_charge|yy_anchor_set" [90min apps/app-yq/src/modules/yq_yaml.rb · 13 matches[0m
+[0m→ [0mRead apps/app-yq/src/modules/yq_cli.rb [90m[offset=1582, limit=300][0m
+[0m→ [0mRead apps/app-yq/src/modules/yq_engine.rb [90m[offset=558, limit=160][0m
+> reviewer · deepseek-v4.1-flash-free
+[0m✱ [0mGrep "ev_contains_deep|ev_contains_deep_checked|ev_pool_acquire" [90min apps/app-yq/src/modules/jq_eval.rb · 10 matches[0m
+[0m✱ [0mGrep "ye_binary|ye_apply_binary|ye_del_many_checked|ye_del_many\(|yc_mctx|ye_checked_arith" [90min apps/app-yq/src/modules/yq_engine.rb · 13 matches[0m
+[0m→ [0mRead apps/app-yq/src/modules/yq_engine.rb [90m[offset=2009, limit=100][0m
+[0m→ [0mRead apps/app-yq/src/modules/yq_engine.rb [90m[offset=1400, limit=135][0m
+> reviewer · deepseek-v4.1-flash-free
+[0m✱ [0mGrep "ye_combine\(|ye_del_many_checked\(|ye_apply_del\(|ye_merge_two_checked\(" [90min apps/app-yq/src/modules/yq_engine.rb · 12 matches[0m
+[0m→ [0mRead apps/app-yq/src/modules/yq_engine.rb [90m[offset=1920, limit=90][0m
+[0m→ [0mRead apps/app-yq/src/modules/yq_engine.rb [90m[offset=1760, limit=130][0m
+> reviewer · deepseek-v4.1-flash-free
+[MAJOR] Nested pool acquisition deadlocks `yq_engine` at full concurrency — `src/modules/yq_engine.rb:2016` holds one pooled context, then `ye_apply_del` (`:1930`) ignores its `yd_ctx` argument and calls `ye_del_many_checked` (`:1960`), which acquires a second context (`:1833`). Record `*=` takes the same nested path via `ye_combine` (`:1536`) from `ye_apply_assignment` (`:1773`). With 24 concurrent `ye_eval_expression("del(.a)")` or record-multiply calls, all 24 outer tokens are held and every caller blocks forever on the inner acquire. Fix: use `ye_del_many_ctx_checked` (`:1851`) with the already-held `yd_ctx`, thread the outer context through `ye_combine`/`ye_merge_two_checked` instead of re-acquiring, and add a 24-fiber regression test alongside `tests/app-yq_test.rb:2007` (currently only tests `jq_eval` pool leases).
+
+[MAJOR] Size checks are not bounds on actual I/O (TOCTOU memory/disk DoS) — `src/modules/yq_cli.rb:1124-1126` rechecks `lstat` size, then `:1130` performs unbounded `files.read(yp_pin.fd_path)` and only checks limits afterward (`:1137-1145`). A concurrent writer can grow the file after the check; the entire file is read into memory before rejection. Same pattern at `:1076-1081` (`yc_commit_verify_temp`), and unbounded `files.copy` at `:1031-1032` (temp seeding) and `:1283-1284` (backup creation) can copy an arbitrarily grown source after the size check, consuming disk until post-copy size validation fails. Fix: perform reads through an incrementally capped stream reader on the pinned descriptor (like `jq_read_stream_exact_limits`) and use chunked bounded copy that enforces the limit while writing, not post-hoc `files.read`/`files.copy`.
+
+[MAJOR] `--merge` has quadratic work and unbounded list/object growth — `src/modules/yq_engine.rb:2177-2184` merges documents sequentially; each merge copies all left-record keys (`:2125-2127`) and re-inserts right keys one at a time (`:2128-2149`), and list merge uses `chain` (`:2152-2153`) with no `YE_MAX_LIST_LENGTH` check. With up to 10,000 documents / 32 MB total input, unique-key documents cause O(N²) key copying and repeated whole-record rebuilds, while list merges can build lists far beyond the declared 100,000 element limit before rendering rejects output. Fix: add an aggregate merge work/step/key budget, enforce `YE_MAX_LIST_LENGTH` and a max key count on the merged result, and use a single-pass mutable builder or balanced merge instead of repeatedly copying the accumulated left side.
+
+[MINOR] `ye_apply_del` reports `mutated: yes` on pre-mutation validation failures — `src/modules/yq_engine.rb:1937`, `:1946`, `:1950`, `:1954`, `:1962` return `mutated: yes` even when the document was not changed; the same occurs for assignment RHS/path errors around `:1600-1652`. Callers relying on `mutated` for rollback/status will report false mutation. Set `mutated: no` until a `ye_set_at_checked`/commit actually succeeds.
+
+Tests do not cover the nested `yq_engine` pool path, concurrent file growth during pinned read/copy, or aggregate merge complexity/list growth; the in-place tests in `tests/app-yq_test.rb` should add those adversarial cases.
+
+NEEDS_MORE_SLICES: fix `yq_engine` nested pool lease reuse and add full-pool concurrency tests; replace post-stat whole-file reads/copies with incrementally bounded pinned I/O; add aggregate merge work/list/key caps with adversarial multi-document merge tests.
+timestamp=2026-12-30T11:18:38.209Z level=INFO run=66d02f76 message="Sent HTTP response" http.span=478530 role=server http.method=GET http.url=/api/event http.status=200
+timestamp=2026-12-30T11:18:38.222Z level=INFO run=66d02f76 message="shutdown started" signal=SIGTERM role=cli
+timestamp=2026-12-30T11:18:38.222Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/.git/HEAD type=file http.span=478701 role=server
+timestamp=2026-12-30T11:18:38.229Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/CLAUDE.md type=file role=server
+timestamp=2026-12-30T11:18:38.229Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/AGENTS.md type=file role=server
+timestamp=2026-12-30T11:18:38.230Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/CLAUDE.md type=file role=server
+timestamp=2026-12-30T11:18:38.230Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/AGENTS.md type=file role=server
+timestamp=2026-12-30T11:18:38.230Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-30T11:18:38.230Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-30T11:18:38.231Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-30T11:18:38.231Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-30T11:18:38.231Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/CLAUDE.md type=file role=server
+timestamp=2026-12-30T11:18:38.232Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/AGENTS.md type=file role=server
+timestamp=2026-12-30T11:18:38.232Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/.config/opencode/AGENTS.md type=file role=server
+timestamp=2026-12-30T11:18:38.233Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/.config/opencode/skill type=file role=server
+timestamp=2026-12-30T11:18:38.233Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/.config/opencode/skills type=file role=server
+timestamp=2026-12-30T11:18:38.233Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/.opencode/skill type=file role=server
+timestamp=2026-12-30T11:18:38.233Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/.opencode/skills type=file role=server
+timestamp=2026-12-30T11:18:38.258Z level=INFO run=66d02f76 message="watcher stopped" path=/etc type=entries http.span=478737 role=server
+timestamp=2026-12-30T11:18:38.258Z level=INFO run=66d02f76 message="watcher stopped" path=/ type=entries http.span=478737 role=server
+timestamp=2026-12-30T11:18:38.258Z level=INFO run=66d02f76 message="watcher stopped" path=/home type=entries http.span=478737 role=server
+timestamp=2026-12-30T11:18:38.259Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner type=entries http.span=478738 role=server
+timestamp=2026-12-30T11:18:38.259Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work type=entries http.span=478738 role=server
+timestamp=2026-12-30T11:18:38.259Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/rb-apps-ops type=entries http.span=478738 role=server
+timestamp=2026-12-30T11:18:38.259Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops type=entries http.span=478738 role=server
+timestamp=2026-12-30T11:18:38.259Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo type=entries http.span=478738 role=server
+timestamp=2026-12-30T11:18:38.259Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/.config/opencode type=directory http.span=478738 role=server
+timestamp=2026-12-30T11:18:38.259Z level=INFO run=66d02f76 message="watcher stopped" path=/home/runner/.opencode type=directory http.span=478738 role=server
