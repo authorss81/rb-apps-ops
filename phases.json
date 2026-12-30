@@ -3,7 +3,7 @@
   "target": "authorss81/rb-apps",
   "locked": false,
   "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
-  "pending": 86,
+  "pending": 87,
   "completed": 68,
   "phases": [
     {
@@ -3239,6 +3239,20 @@
       "goal": "Make `ops-core/verify.sh markdown_ide` exit 0. The nightly sweep failed with:\n  - \u001b[31m1. final review: inline emphasis cache and list continuation accumulation stay linear\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Maximum call depth of 1000 reached while calling 'MarkdownInline_bounded_limit_value'\n  - \u001b[31m2. final review: terminal control filtering, dirty delete, lock races and save replacements\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Module 'MarkdownHtml' has no function 'html_begin'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
       "accept": [
         "ops-core/verify.sh markdown_ide exits 0",
+        "Every existing tests/ file for the target passes unchanged"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-fix-203",
+      "app": "todo_cli",
+      "is_fix": true,
+      "priority": "fix",
+      "title": "Fix failing suite: todo_cli",
+      "goal": "Make `ops-core/verify.sh todo_cli` exit 0. The nightly sweep failed with:\n  - \u001b[31m3. slice3: saving over a corrupt main never destroys a good backup\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m4. slice3: failed saves leave no main or backup temporary siblings\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m5. slice3: backup and restore round trip through the automatic backup\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m6. slice3: explicit backup files can be written and restored\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m7. slice3: backup dry-run does not create the destination\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m8. slice3: backup and restore reject aliases missing files and bad arguments\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m9. slice3: check reports healthy missing and corrupt stores with backup guidance\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m10. slice3: lock waiting times out on a live owner and reclaims a dead one\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m11. slice3: cli parses lock and backup options including equals forms\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "accept": [
+        "ops-core/verify.sh todo_cli exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
       "status": "pending",
