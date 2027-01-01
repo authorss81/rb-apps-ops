@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -7078,8 +7078,10 @@
         "Admin API validates configs, reloads atomically, and keeps the previous config active when reload fails.",
         "Emits structured access logs and shuts down gracefully with in-flight requests completing within the configured timeout."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 41,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:56:39Z"
     },
     {
       "id": "app-414",
