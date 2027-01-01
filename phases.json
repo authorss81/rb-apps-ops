@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 116,
   "completed": 68,
   "phases": [
     {
@@ -3552,8 +3552,10 @@
         "Supports --list, --dry-run, --set, and --working-directory with accurate exit codes.",
         "Forwards interrupts to child processes and returns the failing recipe's exit status."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:17:52Z"
     },
     {
       "id": "app-218",
