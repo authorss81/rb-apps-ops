@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 116,
   "completed": 68,
   "phases": [
     {
@@ -3498,8 +3498,10 @@
         "Directory listing escapes HTML and supports deterministic sorting.",
         "Upload mode requires configured auth when enabled and enforces max upload size."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:16:38Z"
     },
     {
       "id": "app-215",
