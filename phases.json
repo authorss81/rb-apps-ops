@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 177,
+  "pending": 176,
   "completed": 68,
   "phases": [
     {
@@ -4686,8 +4686,10 @@
         "Formatter produces stable output and preserves files with syntax errors.",
         "Stdin and file inputs return deterministic lint and format exit codes."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 105,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:52:28Z"
     },
     {
       "id": "app-281",
