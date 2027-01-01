@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -7885,13 +7885,11 @@
         "Invalid topics, oversized messages, and unauthorized publishes return documented HTTP errors.",
         "Attachments expire according to configuration and graceful shutdown flushes accepted publishes."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 52,
       "attempts": 0,
-      "deferred_attempts": 9,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-01T23:24:19Z"
+      "deferred_attempts": 10,
+      "reopened_count": 0
     },
     {
       "id": "app-441",
