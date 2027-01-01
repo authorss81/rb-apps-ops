@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 296,
+  "pending": 324,
   "completed": 68,
   "phases": [
     {
@@ -7103,7 +7103,427 @@
       "attempts": 0,
       "deferred_attempts": 1,
       "reopened_count": 0
+    },
+    {
+      "id": "app-415",
+      "app": "rb-fzf",
+      "title": "rb-fzf Slice 1: Interactive Fuzzy Finder with Streaming Input, Preview Pane, and Keybind Engine",
+      "goal": "Build a terminal fuzzy finder that reads newline-delimited candidates from stdin or a file and renders an incrementally filtered ranked list with match highlighting. Support preview commands, multi-select, query tokens (exact, negation, prefix), configurable keymaps, and clean non-TTY output for scripting. Handle large streams without blocking input, terminal resize, Unicode width, and cancellation without corrupting the terminal.",
+      "accept": [
+        "ops-core/verify.sh rb-fzf exits 0",
+        "Streaming input of 100k lines remains responsive and preserves selection order.",
+        "Preview pane updates on cursor movement and respects terminal resize events.",
+        "Keybind configuration supports accept, cancel, toggle-multi, and query edits.",
+        "Non-TTY mode emits selected lines to stdout and exits with distinct no-match code."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-416",
+      "app": "rb-delta",
+      "title": "rb-delta Slice 1: Side-by-Side Git Diff Viewer with Syntax Highlighting and Hunk Navigation",
+      "goal": "Implement a git-compatible diff renderer that parses unified diff input and displays side-by-side or unified views with syntax highlighting, line numbers, and file headers. Support paging, hunk folding, word-level intra-line emphasis, line wrapping toggle, and custom color themes. Gracefully handle binary diffs, renames, mode changes, CRLF files, and malformed patches.",
+      "accept": [
+        "ops-core/verify.sh rb-delta exits 0",
+        "Unified and side-by-side views render correct line alignment for additions, deletions, and context.",
+        "Syntax highlighting and intra-line diff emphasis can be independently toggled.",
+        "Large patches stream through without loading the entire diff into memory.",
+        "Binary, rename, and CRLF patches are detected and reported without panic."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-417",
+      "app": "rb-hyperfine",
+      "title": "rb-hyperfine Slice 1: Statistical Command Benchmarker with Warmup, Shell Export, and JSON Output",
+      "goal": "Create a command-line benchmarker that runs shell commands multiple times, performs configurable warmup runs, and reports mean, standard deviation, min, max, and outlier-filtered timing statistics. Support parameterized commands, prepare/cleanup hooks, shell selection, and comparison tables between named benchmarks. Correctly handle command failures, interrupted runs, signals, and inconsistent environment warnings.",
+      "accept": [
+        "ops-core/verify.sh rb-hyperfine exits 0",
+        "Warmup and timed runs execute exact configured counts and report robust statistics.",
+        "Parameterized benchmarks expand ranges and lists and produce per-case results.",
+        "JSON output is machine-readable and includes summaries plus raw run durations.",
+        "Failed or timed-out commands are reported with nonzero exit status and do not hang."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-418",
+      "app": "rb-just",
+      "title": "rb-just Slice 1: Justfile Recipe Runner with Dependency Graph, Variables, and Shebang Recipes",
+      "goal": "Build a recipe runner that parses justfile syntax including recipes, parameters, variables, conditionals, imports, and OS-specific attributes. Resolve recipe dependencies in topological order, pass positional and default arguments, and execute lines with linewise or shebang shell semantics. Detect dependency cycles, duplicate recipes, missing variables, and invalid attributes with precise source locations.",
+      "accept": [
+        "ops-core/verify.sh rb-just exits 0",
+        "Recipes with dependencies, defaults, variadic args, and exported variables execute correctly.",
+        "Dependency cycles and undefined variables fail with file and line diagnostics.",
+        "Shebang recipes run as a single script with arguments passed through safely.",
+        "List, dry-run, and show modes expose recipes without executing commands."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-419",
+      "app": "rb-dua",
+      "title": "rb-dua Slice 1: Parallel Disk Usage Analyzer and TUI with Hardlink Deduplication",
+      "goal": "Implement a parallel directory-size analyzer that walks filesystems, deduplicates hardlinks by device and inode, and reports apparent and allocated sizes. Provide both a sorted text report and an interactive TUI for browsing trees, marking entries, and deleting confirmed selections. Handle permission errors, symlink loops, mount boundaries, sparse files, and concurrent filesystem changes without double-counting.",
+      "accept": [
+        "ops-core/verify.sh rb-dua exits 0",
+        "Hardlinked files are counted once and reported separately from total paths.",
+        "TUI navigation expands directories and shows accurate aggregate sizes.",
+        "Symlink handling never follows loops unless explicitly enabled.",
+        "Deletion requires confirmation and permission failures are surfaced per entry."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-420",
+      "app": "rb-bandwhich",
+      "title": "rb-bandwhich Slice 1: Terminal Bandwidth Monitor with Per-Process Socket Attribution",
+      "goal": "Create a live terminal network monitor that samples throughput by process, connection, and remote host using platform socket tables and packet or interface counters. Provide sortable TUI tables, pause/filter controls, and a snapshot JSON mode for automation. Handle short-lived processes, IPv6, DNS resolution caching, permission-limited socket inspection, and interface changes gracefully.",
+      "accept": [
+        "ops-core/verify.sh rb-bandwhich exits 0",
+        "TUI updates bandwidth totals per process and remote endpoint at a configurable interval.",
+        "Sorting and filtering by process, address, or port works without freezing sampling.",
+        "Snapshot mode emits valid JSON with timestamped per-connection counters.",
+        "Missing socket permissions degrade to interface-level statistics with a visible warning."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-421",
+      "app": "rb-restic",
+      "title": "rb-restic Slice 1: Deduplicating Encrypted Snapshot Backup CLI with Repository Packs and Restore",
+      "goal": "Build a backup CLI that stores snapshots in a content-addressed repository using encrypted chunks grouped into packs, with the same repository metadata and integrity checks as restic-style designs. Support init, backup, snapshots, restore, check, and prune with exclude patterns, parent snapshots, and progress reporting. Ensure interrupted backups leave resumable or safely discardable state and that corruption is detected during verification.",
+      "accept": [
+        "ops-core/verify.sh rb-restic exits 0",
+        "Backup deduplicates repeated content and restore reproduces byte-identical files.",
+        "Snapshot listing shows parent, timestamp, paths, and summary statistics.",
+        "Check detects tampered or missing pack data and reports actionable errors.",
+        "Interrupted backup can be retried or pruned without corrupting existing snapshots."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-422",
+      "app": "rb-age",
+      "title": "rb-age Slice 1: Modern File Encryption CLI with X25519, Scrypt Passphrases, and Streaming AEAD",
+      "goal": "Implement a file encryption CLI compatible with an age-like format supporting X25519 recipients, passphrase-scrypt recipients, multiple recipients, and streaming authenticated encryption. Provide key generation, identity parsing, encrypt, decrypt, and inspection of recipient stanzas. Handle truncated files, wrong identities, trailing ciphertext tampering, large streams, and passphrase prompting without leaking secrets.",
+      "accept": [
+        "ops-core/verify.sh rb-age exits 0",
+        "Encrypt then decrypt round-trips arbitrary binary and large streamed files.",
+        "Multi-recipient output decrypts with any listed private identity.",
+        "Tampered ciphertext or wrong passphrase fails authentication with a clear error.",
+        "Key generation writes identity and public key files with restrictive permissions."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-423",
+      "app": "rb-lazygit",
+      "title": "rb-lazygit Slice 1: Terminal Git Client with Staging, Commit, Branch, and Rebase Panels",
+      "goal": "Create a terminal Git UI with panels for status, files, branches, commits, and stash plus keyboard-driven staging, committing, checking out, fetching, pushing, and interactive rebase. Use git plumbing or a library-backed repository layer with conflict-aware operations and clear command logs. Handle unstaged hunks, detached HEAD, merge conflicts, empty repositories, and concurrent external index changes safely.",
+      "accept": [
+        "ops-core/verify.sh rb-lazygit exits 0",
+        "Staging individual files and hunks updates the status panel immediately.",
+        "Commit, branch checkout, and interactive rebase operations complete through the TUI.",
+        "Merge conflicts show conflicted files and allow continue or abort workflows.",
+        "External repository changes are detected and do not corrupt the index."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-424",
+      "app": "rb-micro",
+      "title": "rb-micro Slice 1: Terminal Text Editor with Mouse Support, Syntax Highlighting, and Plugin Hooks",
+      "goal": "Build a terminal text editor supporting multi-buffer editing, mouse selection, syntax highlighting, search and replace, undo/redo, and configurable keybindings. Provide a plugin/lua-like hook surface for commands, events, and statusline rendering without blocking the UI loop. Handle large files, UTF-8 and wide characters, binary detection, external file changes, and terminal resize reliably.",
+      "accept": [
+        "ops-core/verify.sh rb-micro exits 0",
+        "Files with multibyte characters and tabs edit, save, and reopen faithfully.",
+        "Undo/redo and search-replace behave consistently across multiple buffers.",
+        "Plugin hooks fire for open, save, and cursor events with bounded execution time.",
+        "Binary files and external modifications require explicit confirmation before overwrite."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-425",
+      "app": "rb-jq",
+      "title": "rb-jq Slice 1: JSON Query and Transform CLI with Streaming Filters",
+      "goal": "Build a jq-compatible JSON processor that parses filters into an AST and evaluates them over streaming JSON values with path navigation, pipes, reductions, and functions. Support compact/pretty output, raw strings, null-input mode, slurp, exit-status flags, and actionable parse errors without loading unbounded input into memory.",
+      "accept": [
+        "ops-core/verify.sh rb-jq exits 0",
+        "Evaluates core jq filters including ., indexing, pipes, map, select, reduce, and string interpolation.",
+        "Streams multiple JSON documents and supports --raw-output, --compact-output, --null-input, --slurp, and --exit-status.",
+        "Reports malformed JSON and invalid filter syntax with nonzero exit codes and no partial corrupt output.",
+        "Includes golden fixture tests covering nested objects, arrays, Unicode, and streaming edge cases."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-426",
+      "app": "rb-fd",
+      "title": "rb-fd Slice 1: Fast Parallel File Finder with Gitignore Awareness",
+      "goal": "Implement a filesystem search CLI matching fd behavior with regex and glob patterns, case sensitivity controls, hidden and ignored-file traversal, and parallel directory walking. Support extension/type filters, depth limits, smart-case matching, and batched command execution per result while handling permission errors and symlink cycles safely.",
+      "accept": [
+        "ops-core/verify.sh rb-fd exits 0",
+        "Finds paths by regex or glob with smart-case, --hidden, --no-ignore, --extension, --type, and --max-depth semantics.",
+        "Respects .gitignore, .ignore, and global ignore files correctly and reports unreadable directories without aborting.",
+        "Executes --exec/--exec-batch commands with placeholder substitution and safe argument handling.",
+        "Tests cover symlink loops, Unicode names, depth boundaries, and deterministic ordering."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-427",
+      "app": "rb-difftastic",
+      "title": "rb-difftastic Slice 1: Structural Source Diff CLI with Syntax-Aware Alignment",
+      "goal": "Create a structural diff engine that parses source files into syntax trees and aligns nodes so formatting-only edits are minimized, with a human-readable colored diff. Support language detection, JSON and inline diff output, graceful fallback to line diffing for unknown files, and binary/missing-file handling.",
+      "accept": [
+        "ops-core/verify.sh rb-difftastic exits 0",
+        "Produces syntax-aware diffs for at least Go, Python, JavaScript, JSON, and Rust fixtures.",
+        "Supports --json and plain-text output with stable exit codes for identical, changed, and error states.",
+        "Falls back cleanly to line-based diffing for unsupported languages and handles binary files.",
+        "Tests cover moved blocks, renamed identifiers, whitespace-only changes, and CRLF/LF differences."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-428",
+      "app": "rb-glow",
+      "title": "rb-glow Slice 1: Terminal Markdown Renderer and Document Browser TUI",
+      "goal": "Build a Markdown viewer that renders headings, lists, tables, code fences, links, blockquotes, and task lists to styled terminal output with configurable width and theme. Include a TUI browser for local documents and stdin rendering, with pager fallback, relative image/link display, and safe handling of malformed Markdown.",
+      "accept": [
+        "ops-core/verify.sh rb-glow exits 0",
+        "Renders CommonMark plus GFM tables, task lists, strikethrough, and fenced code with width-aware wrapping.",
+        "Provides stdin rendering and a keyboard-driven TUI that lists, opens, and scrolls local Markdown files.",
+        "Handles empty files, broken links, very long lines, and terminal resize without crashing.",
+        "Golden snapshot tests validate ANSI output and TUI navigation behavior."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-429",
+      "app": "rb-viu",
+      "title": "rb-viu Slice 1: Terminal Image and Animation Viewer with Protocol Fallback",
+      "goal": "Implement a terminal image viewer supporting Kitty, Sixel, iTerm2, and ANSI block rendering with automatic protocol detection and configurable sizing, borders, and aspect-ratio preservation. Support local files, directory browsing, remote URLs, animated GIF/WebP frame timing, and clean fallback when the terminal lacks graphics support.",
+      "accept": [
+        "ops-core/verify.sh rb-viu exits 0",
+        "Detects and uses the best available graphics protocol with an explicit --protocol override.",
+        "Preserves aspect ratio under width/height constraints and renders borders and filenames when requested.",
+        "Displays animated images with frame delays and exits cleanly on SIGINT.",
+        "Tests cover PNG, JPEG, GIF, missing files, unsupported terminals, and malformed image data."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-430",
+      "app": "rb-dufs",
+      "title": "rb-dufs Slice 1: File Server with Uploads, WebDAV, Auth, and Range Requests",
+      "goal": "Build an HTTP file server exposing directory listings, downloads, uploads, delete/mkdir operations, and WebDAV methods with optional basic auth and CORS controls. Support partial range responses, conditional requests, symlink restrictions, and configurable bind address and path prefixes while preventing traversal escapes.",
+      "accept": [
+        "ops-core/verify.sh rb-dufs exits 0",
+        "Serves directory indexes and files with correct content types and byte-range responses.",
+        "Supports PUT, DELETE, MKCOL, WebDAV PROPFIND, and multipart uploads with configurable permissions.",
+        "Enforces authentication and rejects path traversal, hidden-file access when disabled, and symlink escapes.",
+        "Tests cover range boundaries, HEAD, CORS preflight, auth failures, and concurrent uploads."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-431",
+      "app": "rb-evans",
+      "title": "rb-evans Slice 1: gRPC Client CLI and Interactive TUI with Reflection",
+      "goal": "Create a gRPC client that discovers services via server reflection or proto files and supports unary and streaming calls with JSON or text input. Provide scripted CLI mode, an interactive REPL/TUI, metadata/header flags, TLS options, and clear deadline/error reporting.",
+      "accept": [
+        "ops-core/verify.sh rb-evans exits 0",
+        "Lists services and methods through reflection and invokes unary plus client/server/bidi streaming RPCs.",
+        "Accepts proto files when reflection is unavailable and validates request JSON with useful errors.",
+        "Supports metadata headers, deadlines, TLS/insecure modes, and repeatable script execution.",
+        "Integration tests use a local gRPC test server covering success, deadline, cancellation, and error statuses."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-432",
+      "app": "rb-act",
+      "title": "rb-act Slice 1: Local GitHub Actions Workflow Runner CLI",
+      "goal": "Implement a local workflow runner that parses .github/workflows YAML, resolves triggers, matrices, expressions, and job dependencies, and executes steps in isolated containers or host mode. Stream logs with step grouping, honor environment and secret inputs, and fail clearly on unsupported workflow features while cleaning up resources.",
+      "accept": [
+        "ops-core/verify.sh rb-act exits 0",
+        "Parses workflow YAML and runs jobs with matrix expansion, needs ordering, and if-expression evaluation.",
+        "Executes run and basic uses steps with env, secrets, working directory, and shell configuration.",
+        "Streams per-step logs, returns accurate job statuses, and cleans up containers on success, failure, or SIGINT.",
+        "Tests cover invalid YAML, missing secrets, matrix failures, skipped steps, and dry-run listing."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-433",
+      "app": "rb-bat",
+      "title": "rb-bat Slice 1: Syntax-Highlighting Pager CLI with Line Ranges and Git Markers",
+      "goal": "Implement a bat-compatible CLI that detects languages, applies ANSI or truecolor themes, and pages long output while preserving stdin and pipe-friendly plain mode. Support --style, --line-range, --highlight-line, --theme, and --paging flags, with graceful fallback when no TTY or syntax definition exists. Preserve binary detection, CRLF handling, and non-zero exit codes for missing files.",
+      "accept": [
+        "ops-core/verify.sh rb-bat exits 0",
+        "Plain output to a pipe contains no ANSI escapes; TTY output honors theme and style components.",
+        "--line-range 10:20 --highlight-line 15 prints only the requested window with correct numbering.",
+        "Git-conflict or diff markers render distinctly when git integration is enabled.",
+        "Missing files and unsupported binary input return clear stderr messages and expected exit codes."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-434",
+      "app": "rb-eza",
+      "title": "rb-eza Slice 1: Modern Directory Listing CLI with Tree, Git Status, and Grid Layouts",
+      "goal": "Implement an ls replacement that supports long, grid, and recursive tree views with colorized file types, git status, and configurable size/time formats. Resolve symlinks safely, sort deterministically, and handle filenames with spaces, invalid UTF-8, and hidden entries via --all. Provide machine-readable output and avoid broken formatting when stdout is not a TTY.",
+      "accept": [
+        "ops-core/verify.sh rb-eza exits 0",
+        "Tree view renders nested directories correctly and respects depth limits.",
+        "Git status column shows modified, untracked, and ignored entries without corrupting alignment.",
+        "Hidden files appear only with --all and spaces or invalid UTF-8 bytes are escaped safely.",
+        "Non-TTY output omits control characters and uses deterministic ordering."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-435",
+      "app": "rb-dust",
+      "title": "rb-dust Slice 1: Recursive Disk Usage Analyzer with Tree Output and Exclusion Filters",
+      "goal": "Implement a du-style analyzer that walks directory trees, computes apparent or allocated sizes, and renders a depth-limited tree with largest entries first. Handle hard links, symlink cycles, permission-denied paths, and --exclude glob filters without panicking. Stream results and expose --json for deterministic machine consumption.",
+      "accept": [
+        "ops-core/verify.sh rb-dust exits 0",
+        "Sizes and totals match filesystem fixtures for apparent and allocated modes.",
+        "Symlink cycles and unreadable directories are skipped with diagnostics rather than crashes.",
+        "Exclusion patterns filter matching files and directories before aggregation.",
+        "--json emits stable, parseable records for every reported path."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-436",
+      "app": "rb-pgcli",
+      "title": "rb-pgcli Slice 1: Interactive PostgreSQL Client with Autocomplete and Syntax Highlighting",
+      "goal": "Build a PostgreSQL REPL using a wire-protocol client, featuring context-aware autocomplete for tables and columns, syntax highlighting, multi-line editing, and paged result tables. Support DSN/URL connection strings, SSL modes, read-only sessions, and cancellation of long-running queries. Handle connection loss, NULL versus empty values, and large result sets without corrupting terminal state.",
+      "accept": [
+        "ops-core/verify.sh rb-pgcli exits 0",
+        "Connecting with DSN and URL forms succeeds, including SSL-required configurations.",
+        "Autocomplete suggests schema objects after SELECT and FROM contexts.",
+        "Interrupting a query returns control to the prompt and leaves the session usable.",
+        "NULL and empty-string cells render distinctly, and paged output restores the terminal after exit."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-437",
+      "app": "rb-grpcurl",
+      "title": "rb-grpcurl Slice 1: gRPC Request CLI with Reflection, Proto Files, and JSON I/O",
+      "goal": "Implement a gRPC CLI that discovers services via server reflection or .proto files, invokes unary and streaming RPCs, and encodes/decodes JSON using protojson. Support request headers and metadata, TLS/mTLS, deadlines, verbose framing, and structured JSON output with deterministic field ordering. Return clear errors for missing methods, invalid JSON, connection failures, and streaming cancellation.",
+      "accept": [
+        "ops-core/verify.sh rb-grpcurl exits 0",
+        "Service listing and method invocation work through reflection and local proto descriptors.",
+        "Unary, server-streaming, and client-streaming requests emit valid deterministic JSON.",
+        "Metadata headers and TLS/mTLS flags are applied to outgoing requests.",
+        "Invalid payloads, unknown methods, and deadline expiry produce actionable non-zero errors."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-438",
+      "app": "rb-ast-grep",
+      "title": "rb-ast-grep Slice 1: AST-Aware Structural Search and Rewrite CLI",
+      "goal": "Build a language-aware search tool that matches tree-sitter AST patterns and captures metavariables, reporting file, line, column, and matched text in text or JSON output. Support --lang, --pattern, --rewrite, --interactive, and --dry-run while preserving untouched bytes during rewrites. Handle parse errors, overlapping matches, ignored directories, and malformed patterns with deterministic diagnostics.",
+      "accept": [
+        "ops-core/verify.sh rb-ast-grep exits 0",
+        "Single-file and recursive searches report correct locations and captured metavariables.",
+        "Rewrite mode changes only matched ranges and leaves all other bytes intact.",
+        "--dry-run reports planned edits without modifying files, and JSON output remains stable.",
+        "Malformed patterns and unparsable files produce clear diagnostics and non-zero status where required."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-439",
+      "app": "rb-kubeconform",
+      "title": "rb-kubeconform Slice 1: Kubernetes Manifest Schema Validation CLI with Multi-Document Support",
+      "goal": "Implement a Kubernetes YAML/JSON validator that resolves schemas from local directories, HTTP registries, and cached bundles, then validates every document in multi-document streams. Support -strict, -ignore-missing-schemas, -summary, and -output json with stable exit codes. Correctly handle empty documents, CRDs with unknown schemas, duplicate keys, and network or cache failures.",
+      "accept": [
+        "ops-core/verify.sh rb-kubeconform exits 0",
+        "Valid and invalid multi-document manifests produce per-document pass/fail results.",
+        "Strict mode rejects unknown fields while -ignore-missing-schemas skips unavailable CRD schemas.",
+        "Schema cache and remote registry failures are reported without crashes.",
+        "JSON output contains machine-readable document statuses and exit codes match documented behavior."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-440",
+      "app": "rb-ntfy",
+      "title": "rb-ntfy Slice 1: Publish-Subscribe Notification Server with HTTP API and CLI Client",
+      "goal": "Build a lightweight notification server with topic-based publish/subscribe over HTTP, SSE/WebSocket streams, persisted message history, and a CLI for publishing, subscribing, and attaching files. Enforce topic validation, message size limits, auth tokens and ACLs, rate limits, and attachment expiration. Handle concurrent subscribers, reconnect cursor replay, and graceful shutdown without dropping acknowledged messages.",
+      "accept": [
+        "ops-core/verify.sh rb-ntfy exits 0",
+        "Publishing to a topic delivers messages to live SSE and WebSocket subscribers.",
+        "Message history replays missed notifications from a supplied cursor after reconnect.",
+        "Invalid topics, oversized messages, and unauthorized publishes return documented HTTP errors.",
+        "Attachments expire according to configuration and graceful shutdown flushes accepted publishes."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-441",
+      "app": "rb-memos",
+      "title": "rb-memos Slice 1: Self-Hosted Markdown Note Server with REST API and Full-Text Search",
+      "goal": "Implement a self-hosted note server storing Markdown memos in SQLite with REST endpoints for create, update, list, tag filtering, visibility, and deletion. Provide full-text search, attachment storage, cursor pagination, and a minimal CLI client while enforcing per-user authorization. Handle concurrent edits, invalid Markdown or tag inputs, orphaned attachments, and idempotent resource creation.",
+      "accept": [
+        "ops-core/verify.sh rb-memos exits 0",
+        "CRUD and tag-filter endpoints persist memos correctly across server restarts.",
+        "Full-text search returns ranked matches and cursor pagination is stable under concurrent inserts.",
+        "Unauthorized users cannot read or mutate private memos or attachments.",
+        "Invalid tags, missing resources, and duplicate idempotency keys return consistent API errors."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-442",
+      "app": "rb-fx",
+      "title": "rb-fx Slice 1: Interactive JSON Viewer TUI with Streaming Input and Reducers",
+      "goal": "Build a terminal JSON viewer that streams JSON from stdin or files, renders a collapsible tree with search and path navigation, and applies reducer expressions for transformed views. Support keys for expand/collapse, filtering, copy-path, and quitting without leaving raw terminal modes. Handle invalid JSON, huge arrays with lazy rendering, UTF-8, and broken pipes gracefully.",
+      "accept": [
+        "ops-core/verify.sh rb-fx exits 0",
+        "Interactive navigation expands and collapses nodes and supports searching keys and values.",
+        "Streaming large JSON arrays renders incrementally without loading all elements into the tree.",
+        "Reducer expressions transform the displayed value and preserve path navigation.",
+        "Invalid input and terminal resize or quit sequences restore the terminal and return clear errors."
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
   ],
-  "harden_cursor": 10
+  "harden_cursor": 11
 }
