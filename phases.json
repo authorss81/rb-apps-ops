@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 116,
   "completed": 68,
   "phases": [
     {
@@ -3732,8 +3732,10 @@
         "Rejects path traversal, symlink escapes, invalid codes, and expired sessions with explicit errors.",
         "Reports progress and throughput while exiting nonzero on checksum, relay, or permission failures."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:22:23Z"
     },
     {
       "id": "app-228",
