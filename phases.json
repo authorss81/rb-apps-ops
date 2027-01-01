@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 207,
+  "pending": 206,
   "completed": 68,
   "phases": [
     {
@@ -5082,8 +5082,10 @@
         "Unsafe control sequences from document content are neutralized, and non-TTY output uses plain styling.",
         "Tests cover frontmatter, malformed tables, Unicode width, stdin input, narrow terminals, and broken pipes."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 93,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:04:43Z"
     },
     {
       "id": "app-303",
