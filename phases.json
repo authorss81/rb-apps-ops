@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 266,
+  "pending": 267,
   "completed": 68,
   "phases": [
     {
@@ -6144,10 +6144,11 @@
         "Missing recipes, dependency cycles, and duplicate definitions fail with actionable non-zero errors.",
         "--dry-run prints commands without executing them, and shebang recipes run as executable scripts."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 64,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:33:07Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-362",
