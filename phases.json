@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -7096,8 +7096,10 @@
         "Enforces API-key permissions per index and rejects missing or unauthorized keys with 401 or 403 responses.",
         "Persists documents and settings across restart and handles malformed batches atomically without partial index corruption."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 40,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:56:58Z"
     }
   ],
   "harden_cursor": 10
