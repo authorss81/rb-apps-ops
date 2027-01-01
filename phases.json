@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -4081,11 +4081,13 @@
         "Honors .gitleaksignore-style allowlists, rule-specific excludes, and binary-file skipping.",
         "Exit codes distinguish clean scans, findings, configuration errors, and invalid git revisions."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-01T12:55:28Z"
     },
     {
       "id": "app-245",
