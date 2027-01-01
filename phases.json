@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -6153,11 +6153,13 @@
         "Conflicting or unauthorized merges fail atomically and leave the repository unchanged.",
         "Tests cover concurrent pushes, hook rejection, pagination, and session/CSRF validation."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 70,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:10:19Z"
     },
     {
       "id": "app-352",
