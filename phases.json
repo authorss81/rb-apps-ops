@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 267,
+  "pending": 266,
   "completed": 68,
   "phases": [
     {
@@ -6252,8 +6252,10 @@
         "Supports custom dictionaries, ignore paths, and baseline suppression with stable IDs",
         "Returns distinct exit codes for clean, findings, and configuration errors"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 62,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:35:47Z"
     },
     {
       "id": "app-368",
