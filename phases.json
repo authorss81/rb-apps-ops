@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 116,
   "completed": 68,
   "phases": [
     {
@@ -3750,8 +3750,10 @@
         "Handles ping/pong, fragmentation, close frames, TLS failures, and malformed frames without hanging.",
         "Enforces message-size and idle-timeout limits and reports protocol or connection errors with nonzero exit status."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:22:59Z"
     },
     {
       "id": "app-229",
