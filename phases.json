@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 87,
+  "pending": 86,
   "completed": 68,
   "phases": [
     {
@@ -2450,11 +2450,13 @@
         "Graceful shutdown drains in-flight requests before exit",
         "Invalid config is rejected with a precise error location"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:04:43Z"
     },
     {
       "id": "app-152",
