@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 89,
+  "pending": 86,
   "completed": 68,
   "phases": [
     {
@@ -640,13 +640,16 @@
       "accept": [
         "ops-core/verify.sh markdown_ide exits 0"
       ],
-      "status": "needs_human",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 9,
+      "attempts": 0,
       "deferred_attempts": 66,
       "reopened_count": 0,
       "needs_human_requeued": 2,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "deferrals": 0,
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-054",
@@ -1576,12 +1579,13 @@
         "Setup and cleanup hooks run exactly once per benchmark and their failures abort before measurement.",
         "JSON export contains every run duration and the exact command configuration used."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 113,
       "attempts": 0,
       "deferred_attempts": 8,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "duplicate_of": "app-094"
     },
     {
       "id": "app-104",
@@ -1614,13 +1618,14 @@
         "Non-TTY stdin processes all candidates and exits without attempting terminal control sequences.",
         "Terminal resize during preview redraws without leaving artifacts or hanging the preview process."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 8,
       "reopened_count": 0,
       "requeued_at": "2026-12-12T01:23:16Z",
-      "note": "wip branch recovered from the interrupted 06:24 run artifact"
+      "note": "wip branch recovered from the interrupted 06:24 run artifact",
+      "duplicate_of": "app-075"
     },
     {
       "id": "app-106",
@@ -1727,12 +1732,13 @@
         "Honors `--skip N` and `--length M` byte windows and reads from stdin when no path is given",
         "Streams output in constant memory for files larger than available RAM"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 108,
       "attempts": 0,
       "deferred_attempts": 8,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "duplicate_of": "app-076"
     },
     {
       "id": "app-112",
@@ -2393,8 +2399,9 @@
         "Merge conflicts expose ours/theirs choices without data loss",
         "Locked or dirty repositories cannot wedge the UI"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-093"
     },
     {
       "id": "app-149",
