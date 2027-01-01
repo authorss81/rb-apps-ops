@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -5820,8 +5820,10 @@
         "Log and describe views show selected resource content and handle empty or denied responses.",
         "Cluster connection and RBAC errors appear in-app without terminating the UI."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 73,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:24:07Z"
     },
     {
       "id": "app-344",
