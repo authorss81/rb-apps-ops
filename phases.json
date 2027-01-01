@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6810,8 +6810,10 @@
         "JSON export includes path, size, entry type, and children consistent with the displayed tree.",
         "Symlink loops and vanishing files during traversal are detected and reported without aborting the scan."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 47,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:50:00Z"
     },
     {
       "id": "app-399",
