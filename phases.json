@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 267,
+  "pending": 266,
   "completed": 68,
   "phases": [
     {
@@ -6486,8 +6486,10 @@
         "Paths with dots, spaces, quotes, and brackets are escaped and parsed unambiguously",
         "stdin, file input, compact output, and error exit codes match documented CLI behavior"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 57,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:39:57Z"
     },
     {
       "id": "app-381",
