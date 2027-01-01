@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -5586,8 +5586,10 @@
         "Streams non-sorting pipelines with bounded memory and reports malformed input with record numbers and non-zero exit status.",
         "Tests cover CRLF, embedded newlines, unicode, numeric coercion, empty files, and multi-verb pipelines."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 78,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:19:16Z"
     },
     {
       "id": "app-331",
