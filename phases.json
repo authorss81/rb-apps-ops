@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 267,
+  "pending": 266,
   "completed": 68,
   "phases": [
     {
@@ -6108,8 +6108,10 @@
         "Unreadable files and symlink loops are skipped or reported without crashing the traversal.",
         "JSON mode emits valid records containing path, size, and depth for downstream tooling."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 65,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:32:23Z"
     },
     {
       "id": "app-360",
