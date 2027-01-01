@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 207,
+  "pending": 206,
   "completed": 68,
   "phases": [
     {
@@ -5154,8 +5154,10 @@
         "Reading from stdin (`cat sample.bin | rb-hexyl`) produces the same byte-for-byte logical dump as reading the file path.",
         "`--skip` and `--length` limit the displayed range and handle values beyond EOF without panicking."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 91,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:06:11Z"
     },
     {
       "id": "app-307",
