@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 87,
+  "pending": 86,
   "completed": 68,
   "phases": [
     {
@@ -1951,11 +1951,13 @@
         "Gradient generation is monotonic in perceptual lightness and covered by golden tests",
         "Contrast ratio math matches WCAG reference vectors to two decimals"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 59,
       "attempts": 0,
       "deferred_attempts": 7,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T04:35:17Z"
     },
     {
       "id": "app-124",
