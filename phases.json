@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 87,
+  "pending": 86,
   "completed": 68,
   "phases": [
     {
@@ -2943,8 +2943,10 @@
         "Enforces per-user root scopes and blocks path traversal, symlink escapes, and unsafe shares.",
         "Streams large files with range support and serializes concurrent mutations safely."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T04:45:36Z"
     },
     {
       "id": "app-182",
