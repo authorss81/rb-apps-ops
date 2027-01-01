@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 236,
+  "pending": 237,
   "completed": 68,
   "phases": [
     {
@@ -6018,10 +6018,11 @@
         "Interrupted multipart uploads resume or restart safely without publishing incomplete objects.",
         "Tests cover delete protection, conflict reporting, rate-limit retries, and dry-run output."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 69,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:28:30Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     }
   ],
   "harden_cursor": 8
