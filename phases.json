@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -5383,11 +5383,13 @@
         "`rb-xh --download --output file.bin URL` streams the response to disk without loading the whole body into memory.",
         "Non-2xx responses return a non-zero exit code when `--check-status` is enabled and still print decoded response details."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 89,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:03:22Z"
     },
     {
       "id": "app-313",
