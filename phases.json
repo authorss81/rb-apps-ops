@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 236,
+  "pending": 237,
   "completed": 68,
   "phases": [
     {
@@ -5928,10 +5928,11 @@
         "Ctrl-C cancels long-running queries and multiline input handles quotes, comments, and semicolons correctly.",
         "Tests cover connection loss, transaction rollback, wide results, and non-interactive query mode."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 71,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:26:39Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-350",
