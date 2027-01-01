@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -7042,8 +7042,10 @@
         "Writes private keys with owner-only permissions and supports idempotent trust install/remove with --dry-run output.",
         "Fails cleanly and leaves existing CA material intact when a requested output path is unwritable or a hostname is invalid."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 41,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:55:56Z"
     },
     {
       "id": "app-412",
