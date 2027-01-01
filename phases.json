@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 87,
+  "pending": 86,
   "completed": 68,
   "phases": [
     {
@@ -2556,8 +2556,10 @@
         "Missing paths, duplicate keys, and type coercion produce defined exit codes",
         "In-place edits are atomic and malformed input reports file/line diagnostics"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T04:43:30Z"
     },
     {
       "id": "app-158",
