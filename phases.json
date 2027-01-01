@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 176,
+  "pending": 177,
   "completed": 68,
   "phases": [
     {
@@ -4416,10 +4416,11 @@
         "Supports `-r`, `-s`, and `-c` output flags with deterministic exit codes.",
         "Includes unit tests for empty input, null traversal, malformed JSON, and nested array iteration."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 111,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:46:47Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-266",
