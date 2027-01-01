@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -4372,11 +4372,13 @@
         "Output PDFs reopen cleanly and preserve text, annotations, and embedded stream bytes",
         "Corrupt or truncated inputs fail with descriptive errors and never leave partially written destination files"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 115,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-01T13:30:11Z"
     },
     {
       "id": "app-261",
