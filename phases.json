@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -7591,8 +7591,10 @@
         "Merge conflicts show conflicted files and allow continue or abort workflows.",
         "External repository changes are detected and do not corrupt the index."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:18:04Z"
     },
     {
       "id": "app-424",
