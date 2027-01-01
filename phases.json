@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6684,8 +6684,10 @@
         "A directory argument opens a keyboard-navigable markdown browser, while piped stdout disables the interactive browser and prints rendered output directly.",
         "Missing files, HTTP errors, malformed markdown, NO_COLOR, and narrow terminals produce clear messages or graceful degradation with correct exit codes."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 50,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:47:33Z"
     },
     {
       "id": "app-392",
