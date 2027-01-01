@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 87,
+  "pending": 86,
   "completed": 68,
   "phases": [
     {
@@ -2520,8 +2520,10 @@
         "Skips binaries, vendor directories, and symlink cycles during concurrent traversal",
         "Totals and per-language complexity ratios are stable across repeated runs"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T04:42:30Z"
     },
     {
       "id": "app-156",
