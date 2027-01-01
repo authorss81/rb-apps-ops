@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -2223,11 +2223,13 @@
         "Multiple JSON documents in one stream are each transformed.",
         "Invalid input prints a parse error to stderr and exits non-zero."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 42,
       "attempts": 0,
       "deferred_attempts": 8,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-01T12:52:14Z"
     },
     {
       "id": "app-138",
