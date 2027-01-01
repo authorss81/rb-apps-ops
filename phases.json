@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 296,
+  "pending": 297,
   "completed": 68,
   "phases": [
     {
@@ -6702,10 +6702,11 @@
         "Transfers resume after interruption from acknowledged chunk offsets, report throughput and progress, and never overwrite existing files unless --overwrite is supplied.",
         "Directory transfers preserve relative paths, reject .. traversal and symlink escapes, and propagate relay connection failures with clear non-zero diagnostics."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 49,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:47:49Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-393",
