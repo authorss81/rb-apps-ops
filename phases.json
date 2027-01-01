@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 198,
   "completed": 68,
   "phases": [
     {
@@ -3287,13 +3287,11 @@
         "ops-core/verify.sh csv_inspector exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 3,
-      "deferred_attempts": 17,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-01T12:56:57Z"
+      "deferred_attempts": 18,
+      "reopened_count": 0
     },
     {
       "id": "app-fix-201",
