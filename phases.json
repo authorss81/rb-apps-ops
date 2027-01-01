@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 267,
+  "pending": 266,
   "completed": 68,
   "phases": [
     {
@@ -6360,8 +6360,10 @@
         "Enforces token auth, payload limits, and retention cleanup",
         "Returns structured JSON errors and survives invalid or corrupted database input gracefully"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 60,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:37:21Z"
     },
     {
       "id": "app-374",
