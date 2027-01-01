@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -5712,8 +5712,10 @@
         "JSON mode emits file, range, matched text, and capture names for each hit.",
         "Dry-run and parse failures leave files untouched and exit with a documented status."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 75,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:21:55Z"
     },
     {
       "id": "app-338",
