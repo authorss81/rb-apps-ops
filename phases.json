@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 206,
+  "pending": 207,
   "completed": 68,
   "phases": [
     {
@@ -5424,10 +5424,11 @@
         "Highlighting can be disabled per language and unknown syntax falls back safely",
         "Input with ANSI escapes or huge hunks renders without crashing or unbounded buffering"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 85,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:12:14Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-322",
