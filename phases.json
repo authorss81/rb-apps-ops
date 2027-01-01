@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -5658,8 +5658,10 @@
         "Distinguishes NXDOMAIN, SERVFAIL, timeout, no-answer, and invalid-domain cases and returns documented exit codes.",
         "Tests run against a mock DNS server covering truncation, retries, concurrent cancellation, malformed names, and wildcard answers."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 76,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:20:52Z"
     },
     {
       "id": "app-335",
