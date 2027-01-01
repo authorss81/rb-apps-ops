@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -5282,13 +5282,11 @@
         "`rb-procs --sort cpu --desc --json` emits valid JSON records sorted by CPU usage in descending numeric order.",
         "Processes that exit mid-scan are skipped without crashing, and inaccessible fields render as explicit placeholders."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 91,
       "attempts": 0,
-      "deferred_attempts": 11,
-      "reopened_count": 0,
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-01T23:30:47Z"
+      "deferred_attempts": 12,
+      "reopened_count": 0
     },
     {
       "id": "app-308",
