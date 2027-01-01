@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 266,
+  "pending": 267,
   "completed": 68,
   "phases": [
     {
@@ -6306,10 +6306,11 @@
         "Rejects bad credentials and conflicting bind ports with non-zero exits",
         "Streams data bidirectionally without leaks and reports active tunnels"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 61,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:36:34Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-371",
