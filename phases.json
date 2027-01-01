@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -6027,13 +6027,11 @@
         "Half-open connections time out and are cleaned up while healthy tunnels remain usable.",
         "Integration tests cover TCP, HTTP host routing, reconnect after server restart, and graceful shutdown."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 43,
       "attempts": 0,
-      "deferred_attempts": 12,
-      "reopened_count": 0,
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-01T23:46:11Z"
+      "deferred_attempts": 13,
+      "reopened_count": 0
     },
     {
       "id": "app-346",
