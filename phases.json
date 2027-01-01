@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -5982,8 +5982,10 @@
         "Schema inference handles nulls, quoted fields, and type mismatches with deterministic documented behavior.",
         "Tests cover empty inputs, wide rows, EXPLAIN plans, and multi-megabyte analytical queries."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 69,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:27:57Z"
     },
     {
       "id": "app-353",
