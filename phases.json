@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 176,
+  "pending": 177,
   "completed": 68,
   "phases": [
     {
@@ -4920,10 +4920,11 @@
         "Handles malformed Markdown, extremely long lines, bare URLs, and narrow terminal widths without crashing.",
         "Golden tests verify rendering themes and wrapping behavior across representative Markdown fixtures."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 100,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:57:30Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-294",
