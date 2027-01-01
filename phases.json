@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 236,
+  "pending": 237,
   "completed": 68,
   "phases": [
     {
@@ -5532,10 +5532,11 @@
         "Returns documented exit codes for success, null/false final results, invalid filters, and malformed JSON, with line/column diagnostics.",
         "Tests cover concatenated values, deep nesting, unicode escapes, large integers, empty input, and runtime type errors."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 79,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:17:52Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-328",
