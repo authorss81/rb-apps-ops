@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -5614,11 +5614,13 @@
         "RBAC forbidden, expired credentials, and watch disconnects show recoverable errors",
         "Empty clusters, large lists, and terminal resize do not crash the UI"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 84,
       "attempts": 0,
       "deferred_attempts": 3,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-01T14:19:17Z"
     },
     {
       "id": "app-325",
