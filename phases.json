@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 177,
+  "pending": 176,
   "completed": 68,
   "phases": [
     {
@@ -4524,8 +4524,10 @@
         "Integrity check detects missing or corrupted blobs and failed backups leave no visible snapshot.",
         "Includes tests for empty files, large files, symlinks, interrupted writes, and concurrent readers."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 108,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:48:56Z"
     },
     {
       "id": "app-272",
