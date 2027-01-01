@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 207,
+  "pending": 206,
   "completed": 68,
   "phases": [
     {
@@ -5244,8 +5244,10 @@
         "Parsing accepts `#abc`, `#aabbcc`, `rgb(...)`, `hsl(...)`, and named colors, returning actionable errors for invalid inputs.",
         "Alpha-bearing colors are preserved through conversion commands that support alpha and explicitly rejected by commands that require opaque colors."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 89,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:08:03Z"
     },
     {
       "id": "app-312",
