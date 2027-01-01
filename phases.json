@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6648,8 +6648,10 @@
         "--list, --show RECIPE, --dry-run, --set, and --justfile PATH behave consistently, with duplicate recipe names and undefined variables reported with file and line context.",
         "Imports and recursive calls are cycle-checked, recipe names and parameter defaults follow documented syntax, and interrupted runs terminate the active child process group."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 51,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:46:34Z"
     },
     {
       "id": "app-390",
