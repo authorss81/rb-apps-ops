@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 177,
+  "pending": 176,
   "completed": 68,
   "phases": [
     {
@@ -4470,8 +4470,10 @@
         "Survives unreadable directories, broken symlinks, and concurrent file removal without crashing.",
         "Includes fixture-based tests for hardlinks, symlink loops, and deletion cancellation."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 109,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:48:07Z"
     },
     {
       "id": "app-269",
