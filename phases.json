@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 146,
+  "pending": 147,
   "completed": 68,
   "phases": [
     {
@@ -4002,10 +4002,11 @@
         "Rejects incorrect transfer codes and tampered chunks with nonzero exit status and no partial final file.",
         "Memory usage remains bounded while transferring a file larger than available RAM in tests."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:34:02Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-243",
