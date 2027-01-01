@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -5892,8 +5892,10 @@
         "Indexing task status transitions from queued to succeeded or failed and survives server restart.",
         "Tests cover empty queries, malformed documents, large batches, and concurrent search plus indexing."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 71,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:25:49Z"
     },
     {
       "id": "app-348",
