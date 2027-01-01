@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 207,
+  "pending": 206,
   "completed": 68,
   "phases": [
     {
@@ -5028,8 +5028,10 @@
         "Snapshot export and import preserve tree size metadata and reject malformed or incompatible files with clear errors.",
         "Tests cover symlink safety, permission-denied entries, sparse files, Unicode paths, and cross-filesystem boundaries."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 93,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:03:55Z"
     },
     {
       "id": "app-300",
