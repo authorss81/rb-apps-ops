@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -3828,11 +3828,13 @@
         "Parallel execution never exceeds the requested job limit, and a failing edge prevents its dependents while reporting a nonzero status.",
         "Clean, dry-run, and restat-like no-change output scenarios leave timestamps and incremental state consistent."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T12:40:26Z"
     },
     {
       "id": "app-231",
