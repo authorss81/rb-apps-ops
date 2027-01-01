@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 266,
+  "pending": 267,
   "completed": 68,
   "phases": [
     {
@@ -6126,10 +6126,11 @@
         "Regex filters and watch mode refresh cleanly, terminating on signal without leaving the terminal corrupted.",
         "Missing or unreadable /proc entries are skipped with stable output and exit code zero."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 65,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:32:39Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-361",
