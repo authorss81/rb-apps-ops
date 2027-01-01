@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 146,
+  "pending": 147,
   "completed": 68,
   "phases": [
     {
@@ -4200,10 +4200,11 @@
         "UDP responses exceeding the client-advertised payload size set TC and are served correctly over TCP; EDNS(0) OPT records are handled safely.",
         "Rewrite and blocklist rules apply deterministically, and a query-rate or metrics endpoint reports counts by plugin without unbounded label growth."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 118,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:39:06Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-254",
