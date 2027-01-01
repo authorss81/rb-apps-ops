@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 267,
+  "pending": 266,
   "completed": 68,
   "phases": [
     {
@@ -6540,8 +6540,10 @@
         "Invalid token, duplicate proxy name, and malformed config are rejected with clear errors",
         "Client reconnect and server shutdown close connections deterministically without hanging processes"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 56,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:41:02Z"
     },
     {
       "id": "app-384",
