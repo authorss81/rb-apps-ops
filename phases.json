@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 87,
+  "pending": 86,
   "completed": 68,
   "phases": [
     {
@@ -1692,12 +1692,14 @@
         "Pretty-prints JSON responses and falls back to raw output for non-JSON content",
         "Supports `--timeout`, `--auth`, and `-f/--form` flags with deterministic error messages"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 116,
       "attempts": 0,
       "deferred_attempts": 9,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T07:48:54Z"
     },
     {
       "id": "app-110",
