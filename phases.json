@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 202,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -4051,11 +4051,13 @@
         "Attaches custom metadata headers and reports gRPC status code, message, and details on failure.",
         "Invalid payloads, missing methods, and unreachable servers exit nonzero without leaking connections."
       ],
-      "status": "pending",
-      "timeout_min": 120,
+      "status": "in_progress",
+      "timeout_min": 67,
       "attempts": 0,
       "deferred_attempts": 12,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-01T23:18:00Z"
     },
     {
       "id": "app-244",
