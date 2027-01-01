@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 116,
   "completed": 68,
   "phases": [
     {
@@ -3588,8 +3588,10 @@
         "Reports malformed URLs, TLS failures, timeouts, and HTTP 4xx/5xx responses with nonzero exit codes and clear diagnostics.",
         "Streams large or binary responses safely and supports an explicit output-file mode."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:18:44Z"
     },
     {
       "id": "app-220",
