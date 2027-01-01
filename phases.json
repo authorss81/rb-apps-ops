@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4195,11 +4195,13 @@
         "Result navigation supports horizontal/vertical scrolling, row detail view, and CSV/JSON export that matches the displayed columns.",
         "Terminal resizing and narrow panes preserve layout, and query history persists across restarts of the session."
       ],
-      "status": "pending",
-      "timeout_min": 119,
+      "status": "in_progress",
+      "timeout_min": 64,
       "attempts": 0,
       "deferred_attempts": 12,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-01T23:21:02Z"
     },
     {
       "id": "app-252",
