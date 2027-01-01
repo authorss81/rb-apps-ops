@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 207,
+  "pending": 206,
   "completed": 68,
   "phases": [
     {
@@ -5460,8 +5460,10 @@
         "Large file uploads/downloads stream with Range request support",
         "Concurrent writes and permission failures return consistent errors without partial corruption"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 84,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:13:06Z"
     },
     {
       "id": "app-324",
