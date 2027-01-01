@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 177,
+  "pending": 176,
   "completed": 68,
   "phases": [
     {
@@ -4488,8 +4488,10 @@
         "Rejects malformed packets and compression-pointer loops without panics or unbounded allocation.",
         "Includes packet-level tests for multi-question rejection, CNAME chains, and zone reload."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 109,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:48:27Z"
     },
     {
       "id": "app-270",
