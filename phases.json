@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 196,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -1752,14 +1752,12 @@
         "Restores cursor, screen, and signal handlers on SIGINT/SIGTERM and on normal exit",
         "Supports `-n`, `-d`, `-t`, and `--precise` flags with validated numeric arguments"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 102,
       "attempts": 0,
-      "deferred_attempts": 10,
+      "deferred_attempts": 11,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z",
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T12:15:37Z"
+      "requeued_at": "2026-12-12T01:23:16Z"
     },
     {
       "id": "app-113",
