@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -6675,11 +6675,13 @@
         "Missing or malformed /proc entries do not crash sampling and are skipped or clamped",
         "Quit, interrupt, and terminal resize restore the terminal cleanly without leaked raw mode"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 59,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:13:56Z"
     },
     {
       "id": "app-378",
