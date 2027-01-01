@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 296,
+  "pending": 297,
   "completed": 68,
   "phases": [
     {
@@ -6720,10 +6720,11 @@
         "Filenames with spaces, quotes, newlines, and non-ASCII bytes are displayed and staged correctly; conflicted files and empty repositories are handled with actionable prompts.",
         "Failed git commands surface stderr, leave the index unchanged where possible, and return non-zero on startup outside a repository unless --path points to a valid one."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 49,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:48:13Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-394",
