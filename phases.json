@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6936,8 +6936,10 @@
         "Reports syntax and runtime errors with file, line, and column to stderr without crashing on other inputs.",
         "Streams a multi-megabyte NDJSON file with bounded memory and honors --slurp, --raw-output, --sort-keys, and --exit-status."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 44,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:53:38Z"
     },
     {
       "id": "app-406",
