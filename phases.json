@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 116,
   "completed": 68,
   "phases": [
     {
@@ -3417,8 +3417,10 @@
         "Handles 100k candidate lines with bounded memory and responsive incremental filtering.",
         "Restores terminal state on SIGINT, EOF, and resize without leaving raw mode enabled."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:14:16Z"
     },
     {
       "id": "app-211",
