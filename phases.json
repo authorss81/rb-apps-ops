@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6612,8 +6612,10 @@
         "--line-numbers and hunk header styling work in pager mode, and missing or malformed diff sections are shown verbatim rather than dropped.",
         "Configuration resolves from CLI flags, environment, and a gitconfig-compatible file with documented precedence; non-TTY output disables paging and color by default."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 51,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:45:49Z"
     },
     {
       "id": "app-388",
