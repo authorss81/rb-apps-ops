@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 196,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -1806,14 +1806,12 @@
         "Falls back to a single-connection download when the server ignores Range headers",
         "Retries transient failures with bounded exponential backoff and reports final status"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 92,
       "attempts": 0,
-      "deferred_attempts": 11,
+      "deferred_attempts": 12,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z",
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-01T12:25:10Z"
+      "requeued_at": "2026-12-12T01:23:16Z"
     },
     {
       "id": "app-116",
