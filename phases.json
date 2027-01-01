@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 207,
+  "pending": 206,
   "completed": 68,
   "phases": [
     {
@@ -5100,8 +5100,10 @@
         "Retries use bounded backoff and surface permanent credential, permission, and path-traversal errors immediately.",
         "Tests use an in-memory backend plus local fixtures for concurrency limits, conflict cases, resume, and cancellation."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 92,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:05:13Z"
     },
     {
       "id": "app-304",
