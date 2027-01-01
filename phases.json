@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -3990,11 +3990,13 @@
         "Failed compression or extraction removes temporary files and exits nonzero with a clear diagnostic.",
         "Round-trips nested directories, empty files, Unicode names, and read-only permissions in tests."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T12:43:40Z"
     },
     {
       "id": "app-240",
