@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 266,
+  "pending": 267,
   "completed": 68,
   "phases": [
     {
@@ -6450,10 +6450,11 @@
         "Interrupted transfers resume from the correct chunk offset and reject mismatched file metadata",
         "Relay enforces connection and message-size limits and shuts down cleanly on signal"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 58,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:38:55Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-379",
