@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 267,
   "completed": 68,
   "phases": [
     {
@@ -6023,7 +6023,457 @@
       "attempts": 0,
       "deferred_attempts": 1,
       "reopened_count": 0
+    },
+    {
+      "id": "app-355",
+      "app": "rb-fd",
+      "title": "rb-fd Slice 1: Fast Parallel Filesystem Finder with Regex, Glob, and Ignore Rules",
+      "goal": "Port the fd finder as a Rust CLI that walks directories in parallel, supports regex and glob matching, respects .gitignore/.ignore files by default, and offers explicit --hidden/--no-ignore overrides. Handle permission-denied paths gracefully, stream results in deterministic order when requested, and support --exec batch commands with placeholder substitution. Include case-insensitive and type-filter flags for files, directories, and symlinks.",
+      "accept": [
+        "ops-core/verify.sh rb-fd exits 0",
+        "Searching a nested fixture tree with regex and glob patterns returns matching paths and honors .gitignore by default.",
+        "--hidden, --no-ignore, --type, and case-insensitive flags produce expected filtered output.",
+        "--exec runs a command per result with {} substitution and propagates non-zero exit codes safely.",
+        "Unreadable directories emit warnings to stderr without aborting the walk, and JSON output is valid."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-356",
+      "app": "rb-bat",
+      "title": "rb-bat Slice 1: Syntax-Highlighting Cat Clone with Line Numbers and Paging",
+      "goal": "Implement a bat-compatible file viewer CLI that detects syntax from extensions or shebangs, renders ANSI-highlighted output, and supports line numbers, grid borders, and theme selection. Add line-range slicing, non-printing character visualization, and pager integration when output is a TTY. Handle binary files, missing files, and stdin input consistently with clear errors.",
+      "accept": [
+        "ops-core/verify.sh rb-bat exits 0",
+        "Unknown and known file types are highlighted correctly, with shebang detection for extensionless scripts.",
+        "--line-range, --style, --theme, and --plain flags alter rendering without corrupting ANSI output.",
+        "Binary input is detected and refused or shown with a controlled notice based on flags.",
+        "Piping through stdin and to a pager works, and invalid ranges return non-zero with a useful message."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-357",
+      "app": "rb-jq",
+      "title": "rb-jq Slice 1: JSON Query and Transform CLI with Filters and Pipes",
+      "goal": "Port a jq-compatible JSON processor supporting field access, arrays, pipes, select(), map(), object construction, and arithmetic expressions over a parser/evaluator pipeline. Preserve streaming behavior for multiple JSON values, support raw-string and compact output modes, and surface parse or runtime errors with input positions. Ensure deterministic pretty printing and exit-status semantics matching common jq usage.",
+      "accept": [
+        "ops-core/verify.sh rb-jq exits 0",
+        "Filters such as `.users[] | select(.active) | {name, age}` transform sample JSON exactly as expected.",
+        "Multiple concatenated JSON inputs stream through filters and honor -r and -c output flags.",
+        "Syntax and evaluation errors report the offending location and exit non-zero without partial corrupt output.",
+        "Numeric comparisons, null handling, and array indexing edge cases match jq behavior in fixture tests."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-358",
+      "app": "rb-hyperfine",
+      "title": "rb-hyperfine Slice 1: Command Benchmarking CLI with Warmup and Statistical Summary",
+      "goal": "Build a hyperfine-style benchmarking tool that runs shell commands, performs warmup iterations, enforces minimum run counts or durations, and computes mean, standard deviation, min, max, and median timings. Support parameter scans, multiple named commands, shell override, and preparation commands, while aborting cleanly on interrupted runs. Export results as JSON or CSV and print a comparison table with relative speedup.",
+      "accept": [
+        "ops-core/verify.sh rb-hyperfine exits 0",
+        "Benchmarking two commands produces accurate statistical summaries and relative comparison output.",
+        "--warmup, --runs, --min-runs, and --prepare options are applied consistently across runs.",
+        "Parameter lists expand into separate named benchmark cases and are reflected in JSON/CSV export.",
+        "Ctrl-C interruption reports completed samples and exits gracefully without leaving child processes running."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-359",
+      "app": "rb-dust",
+      "title": "rb-dust Slice 1: Tree-Style Disk Usage Analyzer with Sorting and Depth Limits",
+      "goal": "Implement a du replacement that computes apparent or allocated sizes recursively and renders an indented tree with bar proportions, sorting by size, and configurable depth limits. Support excluding paths, collapsing hard links, and showing files only above a threshold, while tolerating disappearing or unreadable entries during traversal. Provide JSON output and a non-color plain mode for scripting.",
+      "accept": [
+        "ops-core/verify.sh rb-dust exits 0",
+        "Fixture directories render sorted size trees with correct totals and depth limiting.",
+        "--exclude, --threshold, and hard-link deduplication change reported totals as specified.",
+        "Unreadable files and symlink loops are skipped or reported without crashing the traversal.",
+        "JSON mode emits valid records containing path, size, and depth for downstream tooling."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-360",
+      "app": "rb-procs",
+      "title": "rb-procs Slice 1: Process Listing CLI with Tree View, Filtering, and Watch Mode",
+      "goal": "Port a procs-style process viewer that reads Linux /proc data into a columnar process model and supports sorting, custom column selection, regex filtering, and tree views by parent PID. Add watch mode with configurable refresh intervals, graceful handling of processes exiting mid-scan, and colorized output when attached to a TTY. Ensure PID reuse and missing /proc fields do not corrupt displayed rows.",
+      "accept": [
+        "ops-core/verify.sh rb-procs exits 0",
+        "Process list output includes configurable columns and sorts correctly by CPU, memory, and PID fields.",
+        "Tree view nests children under parents and handles orphaned processes without losing rows.",
+        "Regex filters and watch mode refresh cleanly, terminating on signal without leaving the terminal corrupted.",
+        "Missing or unreadable /proc entries are skipped with stable output and exit code zero."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-361",
+      "app": "rb-just",
+      "title": "rb-just Slice 1: Command Runner CLI with Justfile Recipes and Dependency Execution",
+      "goal": "Implement a justfile parser and command runner supporting recipes, dependencies, parameters with defaults, variables, imports, and shebang recipes. Execute recipes through a shell with set -e semantics, support --dry-run, --list, --show, and recipe argument forwarding, and detect dependency cycles or missing recipes with clear diagnostics. Preserve working-directory and environment behavior expected by justfiles.",
+      "accept": [
+        "ops-core/verify.sh rb-just exits 0",
+        "Parsing a fixture justfile lists recipes and runs parameterized and dependent recipes in order.",
+        "Variables and default parameters expand correctly, including quoted arguments with spaces.",
+        "Missing recipes, dependency cycles, and duplicate definitions fail with actionable non-zero errors.",
+        "--dry-run prints commands without executing them, and shebang recipes run as executable scripts."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-362",
+      "app": "rb-direnv",
+      "title": "rb-direnv Slice 1: Per-Directory Environment Loader with Allow/Deny and Caching",
+      "goal": "Build a direnv-compatible environment manager that discovers parent .envrc files, enforces an allow/deny trust model, evaluates file contents in a restricted shell context, and diffs exported environment variables against the previous state. Provide hook output for POSIX shells, cache evaluated environments keyed by file hash, and emit clear warnings for blocked or failing .envrc files. Ensure unloading restores prior environment variables and PATH entries accurately.",
+      "accept": [
+        "ops-core/verify.sh rb-direnv exits 0",
+        "Allowing a .envrc exports variables and PATH updates in the generated hook output, then unload restores them.",
+        "Unapproved .envrc files are denied with a warning and no environment mutation.",
+        "Modifying an .envrc invalidates the cache and re-evaluates on the next hook invocation.",
+        "Shell syntax errors or failing commands inside .envrc are reported without corrupting the caller environment."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-363",
+      "app": "rb-gitui",
+      "title": "rb-gitui Slice 1: Terminal Git Client TUI with Staging, Diff View, and Commit Flow",
+      "goal": "Implement a terminal Git UI that lists modified and untracked files, supports staging/unstaging individual files and hunks, renders unified diffs with syntax-safe coloring, and commits messages through a modal input. Add branch and log views backed by git commands, handle repositories with large status sets through lazy loading, and keep the terminal restored on crashes or signals. Keyboard navigation must work across tabs without blocking git operations.",
+      "accept": [
+        "ops-core/verify.sh rb-gitui exits 0",
+        "Staging and unstaging files and hunks updates the git index and diff pane correctly.",
+        "The commit modal creates commits with the entered message and rejects empty messages.",
+        "Branch switching and log viewing reflect repository state changes after refresh.",
+        "Terminal state is restored on quit and on SIGINT, and running outside a git repository shows a clear error."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-364",
+      "app": "rb-fzf",
+      "title": "rb-fzf Slice 1: Interactive Fuzzy Finder TUI with Streaming Input and Multi-Select",
+      "goal": "Build an fzf-compatible fuzzy finder TUI that reads candidate lines from stdin or a command, ranks matches with a subsequence scoring algorithm, and supports incremental query typing, navigation, multi-select, and preview panes. Provide non-interactive filter mode with deterministic scoring, bindable key actions, and ANSI-safe rendering on resized terminals. Ensure large input streams remain responsive and selection output is correctly escaped for shell use.",
+      "accept": [
+        "ops-core/verify.sh rb-fzf exits 0",
+        "Filter mode ranks fixture candidates predictably and returns the highest-scoring line.",
+        "Interactive typing filters the list live, arrow keys move selection, and Enter emits the chosen item.",
+        "Multi-select toggles items with Tab and outputs all selected lines in selection order.",
+        "Resize, EOF on stdin, and Ctrl-C handling exit cleanly with terminal modes restored."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-365",
+      "app": "rb-git-cliff",
+      "title": "rb-git-cliff Slice 1: Conventional-Commit Changelog Generator with Custom Templates",
+      "goal": "Parse Git history into conventional-commit groups with configurable parsers, tag ranges, skip rules, and template rendering. Handle merge commits, non-UTF-8 paths, missing tags, detached HEAD, and shallow clones while producing deterministic changelog and release-note output. Support Markdown/text templates and dry-run preview without mutating the worktree.",
+      "accept": [
+        "ops-core/verify.sh rb-git-cliff exits 0",
+        "Parses conventional commits and groups breaking changes, features, and fixes across a tag range",
+        "Renders changelog from a user template file with deterministic ordering and escaping",
+        "Supports dry-run, output-to-file, and idempotent regeneration with no git worktree mutations",
+        "Handles empty history, detached HEAD, annotated/lightweight tags, and invalid commit messages with clear errors"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-366",
+      "app": "rb-ast-grep",
+      "title": "rb-ast-grep Slice 1: Tree-Sitter Structural Search and Rewrite CLI",
+      "goal": "Compile pattern rules against tree-sitter grammars and match or rewrite source files while preserving surrounding formatting and reporting byte-accurate spans. Support include/exclude globs, language inference, JSON diagnostics, and atomic in-place replacement. Handle parse errors, overlapping matches, metavariables, and large repositories without corrupting files.",
+      "accept": [
+        "ops-core/verify.sh rb-ast-grep exits 0",
+        "Matches and rewrites patterns using bundled tree-sitter grammars with byte-accurate spans",
+        "Supports JSON output, glob filters, and atomic in-place rewrites with rollback on failure",
+        "Handles parse errors and overlapping or nested matches deterministically",
+        "Exits non-zero on unmatched required patterns or malformed rule files"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-367",
+      "app": "rb-typos",
+      "title": "rb-typos Slice 1: Source-Aware Typo Checker with Corrections and Baselines",
+      "goal": "Scan text and source files for common misspellings using identifier-aware tokenization, configurable dictionaries, and per-file ignore rules. Support check and write modes, JSON diagnostics, and baseline files so legacy typos can be suppressed without hiding new regressions. Preserve file encoding, line endings, and binary files untouched.",
+      "accept": [
+        "ops-core/verify.sh rb-typos exits 0",
+        "Detects typos in identifiers, strings, comments, and config files with line and column diagnostics",
+        "Applies --write corrections atomically while preserving line endings and skipping binary files",
+        "Supports custom dictionaries, ignore paths, and baseline suppression with stable IDs",
+        "Returns distinct exit codes for clean, findings, and configuration errors"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-368",
+      "app": "rb-act",
+      "title": "rb-act Slice 1: Local GitHub Actions Workflow Runner with Matrix and Artifacts",
+      "goal": "Parse GitHub Actions YAML workflows, resolve triggers and events, evaluate expressions and matrices, and execute jobs in isolated local runners with step logs. Support needs ordering, environment and secret injection, artifact upload/download, and cleanup on cancellation or failure. Reject malformed YAML, unknown actions, cyclic dependencies, and missing inputs with actionable diagnostics.",
+      "accept": [
+        "ops-core/verify.sh rb-act exits 0",
+        "Runs push and workflow_dispatch jobs locally with needs ordering and matrix expansion",
+        "Evaluates expressions, env, secrets, and outputs across dependent steps",
+        "Persists and restores workflow artifacts between jobs and cleans up temporary workspaces",
+        "Rejects cyclic needs and malformed workflow files with actionable errors"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-369",
+      "app": "rb-caddy",
+      "title": "rb-caddy Slice 1: JSON-Configured Reverse Proxy and Static File Server",
+      "goal": "Load and validate JSON server configuration for HTTP listeners, reverse proxy routes, static roots, headers, and automatic local TLS. Implement graceful reload, upstream health checks, path sanitization, and structured request logging. Handle invalid configs, port conflicts, upstream failures, and path traversal attempts safely without crashing.",
+      "accept": [
+        "ops-core/verify.sh rb-caddy exits 0",
+        "Serves static files and reverse-proxies matched routes from a validated JSON config",
+        "Supports graceful config reload and exposes an admin health endpoint",
+        "Blocks path traversal, rejects malformed configs atomically, and returns structured errors",
+        "Logs requests with status, latency, upstream, and request IDs"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-370",
+      "app": "rb-chisel",
+      "title": "rb-chisel Slice 1: Authenticated TCP/UDP Tunnel Server and Client",
+      "goal": "Implement a client/server tunnel supporting multiple concurrent TCP and UDP forwards over a single authenticated WebSocket-style connection with reconnect and keepalive. Provide CLI flags and config files for remote and local forward specs, authentication, and TLS, with clear status reporting. Handle half-closed streams, backpressure, duplicate ports, and rejected handshakes cleanly.",
+      "accept": [
+        "ops-core/verify.sh rb-chisel exits 0",
+        "Forwards multiple TCP and UDP ports concurrently through one authenticated tunnel",
+        "Reconnects and restores configured forwards after transient disconnects",
+        "Rejects bad credentials and conflicting bind ports with non-zero exits",
+        "Streams data bidirectionally without leaks and reports active tunnels"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-371",
+      "app": "rb-glow",
+      "title": "rb-glow Slice 1: Terminal Markdown Reader with TUI Browser and Styled Output",
+      "goal": "Render Markdown to ANSI-styled terminal output and provide a keyboard-driven TUI browser for local files and directories. Support headings, lists, tables, code fences, links, and syntax highlighting with paging and width-aware wrapping. Gracefully handle missing files, empty documents, non-UTF-8 input, and terminals without color or interactivity.",
+      "accept": [
+        "ops-core/verify.sh rb-glow exits 0",
+        "Renders Markdown constructs including tables, code blocks, and links to ANSI output",
+        "Launches a keyboard-navigable TUI file browser with paging and quit/back keys",
+        "Respects terminal width, NO_COLOR, and non-TTY mode for plain output",
+        "Handles missing, empty, and malformed documents without panics"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-372",
+      "app": "rb-difftastic",
+      "title": "rb-difftastic Slice 1: Structural Diff CLI with Syntax-Aware Highlighting",
+      "goal": "Parse two files with language-aware parsers, align syntax nodes, and display structural diffs with inline highlights and changed-node summaries. Support text fallback, JSON output, git-style two-path invocation, and configurable color and context. Handle unsupported languages, binary files, huge files, and identical inputs deterministically.",
+      "accept": [
+        "ops-core/verify.sh rb-difftastic exits 0",
+        "Produces syntax-aware diffs for supported languages with added and removed node highlighting",
+        "Falls back to line diff for unsupported or binary-unsafe inputs with clear markers",
+        "Supports JSON output and exit codes compatible with diff and git diff usage",
+        "Handles identical, empty, missing, and very large inputs without excessive memory use"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-373",
+      "app": "rb-gotify",
+      "title": "rb-gotify Slice 1: Self-Hosted Push Notification Server with Apps and Clients",
+      "goal": "Serve a REST and WebSocket notification API with application tokens, client subscriptions, message persistence, and priority levels. Include an admin CLI for users and apps, SQLite persistence, rate limiting, and message retention policies. Handle invalid tokens, oversized payloads, duplicate clients, and database corruption with recoverable errors.",
+      "accept": [
+        "ops-core/verify.sh rb-gotify exits 0",
+        "Creates apps and clients, sends messages via REST, and delivers them over WebSocket",
+        "Persists messages and users in SQLite across restarts with priority filtering",
+        "Enforces token auth, payload limits, and retention cleanup",
+        "Returns structured JSON errors and survives invalid or corrupted database input gracefully"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-374",
+      "app": "rb-mkcert",
+      "title": "rb-mkcert Slice 1: Local Development CA and TLS Certificate Generator",
+      "goal": "Create a local root CA, install or trust it where supported, and issue leaf certificates for hostnames and IPs with SANs and configurable validity. Support explicit output paths, PEM artifacts, and idempotent regeneration without overwriting unrelated certificates. Handle permission failures, malformed hostnames, duplicate SANs, and expired CA state with clear diagnostics.",
+      "accept": [
+        "ops-core/verify.sh rb-mkcert exits 0",
+        "Initializes a local CA and issues hostname and IP SAN certificates with valid chains",
+        "Reuses an existing CA and regenerates leaf certs idempotently with correct file permissions",
+        "Supports custom output paths, multi-SAN input, and clear trust-store status reporting",
+        "Rejects invalid hostnames and reports permission or expired-CA failures without partial files"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-375",
+      "app": "rb-age",
+      "title": "rb-age Slice 1: File Encryption CLI with X25519, Scrypt, Armor, and Key Management",
+      "goal": "Implement a compatible age encryption/decryption CLI supporting X25519 recipients, scrypt passphrase mode, ASCII armor, key generation, and recipient files. Stream stdin/stdout with bounded memory, write outputs atomically, reject malformed headers, detect truncated ciphertext, and separate key parsing from cryptographic operations for testability.",
+      "accept": [
+        "ops-core/verify.sh rb-age exits 0",
+        "age keygen produces valid identity and recipient files with restrictive permissions",
+        "Encrypt then decrypt round-trips binary and empty payloads across X25519 and scrypt modes",
+        "Armored output can be decrypted with matching identity and fails cleanly on tampering",
+        "Invalid recipients, truncated headers, wrong passphrases, and missing files return nonzero exit codes without partial outputs"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-376",
+      "app": "rb-miller",
+      "title": "rb-miller Slice 1: Streaming Tabular Data Processor with CSV, TSV, JSON, and Record Verbs",
+      "goal": "Build a streaming record processor that reads CSV, TSV, and JSON records, applies verbs such as cut, filter, sort, stats, and join, and writes selected output formats. Preserve header schemas, handle heterogeneous JSON keys and quoted CSV fields, and support both in-memory sort and bounded streaming paths with explicit error reporting.",
+      "accept": [
+        "ops-core/verify.sh rb-miller exits 0",
+        "CSV to JSON and JSON to CSV conversions preserve field values and schema order",
+        "Filter, cut, and stats verbs work on piped stdin and produce deterministic output",
+        "Quoted delimiters, embedded newlines, missing fields, and nonnumeric values are handled predictably",
+        "Malformed input reports the offending record and exits nonzero without corrupting stderr diagnostics"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-377",
+      "app": "rb-btop",
+      "title": "rb-btop Slice 1: Interactive Resource Monitor TUI with Graphs, Process Tree, and Signals",
+      "goal": "Create a terminal resource monitor with CPU, memory, disk, network, and process panels rendered through a resizable TUI. Sample Linux /proc safely with clamped values, maintain fixed-size history buffers, support process sorting, tree mode, filtering, and signal delivery while restoring terminal state on every exit path.",
+      "accept": [
+        "ops-core/verify.sh rb-btop exits 0",
+        "Monitor renders CPU, memory, process, disk, and network panels and adapts to terminal resizes",
+        "Process list supports sorting, filtering, tree expansion, and sending a selected signal",
+        "Missing or malformed /proc entries do not crash sampling and are skipped or clamped",
+        "Quit, interrupt, and terminal resize restore the terminal cleanly without leaked raw mode"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-378",
+      "app": "rb-croc",
+      "title": "rb-croc Slice 1: Secure Peer-to-Peer File Transfer CLI with Relay, PAKE, and Resumable Chunks",
+      "goal": "Implement a file transfer utility with a relay server and client using a shared passphrase, encrypted chunk transport, and resumable transfers. Support multiple files, progress reporting, collision-safe temporary names, and clean cleanup on interruption while validating protocol messages and bounded chunk sizes.",
+      "accept": [
+        "ops-core/verify.sh rb-croc exits 0",
+        "Client can send and receive single and multiple files through a local relay with matching passphrase",
+        "Wrong passphrase or tampered relay messages fail without writing corrupt destination files",
+        "Interrupted transfers resume from the correct chunk offset and reject mismatched file metadata",
+        "Relay enforces connection and message-size limits and shuts down cleanly on signal"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-379",
+      "app": "rb-delta",
+      "title": "rb-delta Slice 1: Git Diff and Blame Viewer with Side-by-Side Layout and Syntax Highlighting",
+      "goal": "Build a diff viewer that parses unified, context, and combined diffs, renders side-by-side or inline views with line numbers, hunk headers, and syntax highlighting. Support pager integration, color themes, navigation between hunks, and graceful fallback for binary files, CRLF input, and malformed patches.",
+      "accept": [
+        "ops-core/verify.sh rb-delta exits 0",
+        "Unified diffs render inline and side-by-side with correct added, removed, and context line counts",
+        "Binary files, CRLF diffs, renames, and missing final newlines produce stable output",
+        "Theme and layout flags are deterministic and configuration files override defaults predictably",
+        "Malformed patches and empty stdin exit cleanly without emitting broken ANSI sequences"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-380",
+      "app": "rb-gron",
+      "title": "rb-gron Slice 1: JSON Flattening CLI with Reversible ungron and Path-Safe Output",
+      "goal": "Convert JSON documents into greppable assignment lines and reconstruct equivalent JSON with an ungron mode. Stream large inputs where feasible, preserve arrays and unicode escapes, generate safe bracketed paths, and report path-specific parse or reconstruction errors without leaking partial state.",
+      "accept": [
+        "ops-core/verify.sh rb-gron exits 0",
+        "Nested objects, arrays, empty containers, and unicode strings flatten and ungron back to equivalent JSON",
+        "ungron rejects syntactically invalid assignment lines with the offending line number",
+        "Paths with dots, spaces, quotes, and brackets are escaped and parsed unambiguously",
+        "stdin, file input, compact output, and error exit codes match documented CLI behavior"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-381",
+      "app": "rb-fastfetch",
+      "title": "rb-fastfetch Slice 1: Configurable System Information CLI with Modules, Logos, and JSON Output",
+      "goal": "Implement a fast system information reporter with modular collectors for OS, kernel, CPU, memory, disks, network, uptime, and terminal details. Support configurable module ordering, ASCII logos, plain and JSON output, and safe fallbacks when procfs or environment data is unavailable.",
+      "accept": [
+        "ops-core/verify.sh rb-fastfetch exits 0",
+        "Default output includes core system modules and respects terminal width and NO_COLOR",
+        "Module selection, ordering, and logo configuration produce deterministic plain-text output",
+        "JSON output is valid and omits or nulls unavailable module values without failing",
+        "Malformed configuration and unavailable /proc data are reported gracefully with documented exit behavior"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-382",
+      "app": "rb-dua",
+      "title": "rb-dua Slice 1: Disk Usage Analyzer with Interactive Tree and Hardlink-Aware Accounting",
+      "goal": "Build a disk usage analyzer with noninteractive summary output and an interactive TUI tree that supports navigation and deletion confirmation. Traverse directories iteratively, distinguish apparent size from allocated size, deduplicate hardlinks, and report permission or I/O errors without aborting unrelated branches.",
+      "accept": [
+        "ops-core/verify.sh rb-dua exits 0",
+        "Summary reports apparent and allocated sizes for nested directory trees",
+        "Hardlinked files are counted once while symlinks are not followed into cycles",
+        "Interactive tree navigates directories and requests deletion only after explicit confirmation",
+        "Unreadable paths are reported as errors while remaining directories continue processing"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-383",
+      "app": "rb-frp",
+      "title": "rb-frp Slice 1: Reverse Proxy Tunnel Server and Client with TCP/HTTP Forwarding and Reconnect",
+      "goal": "Implement a reverse proxy tunnel with a control-plane server, client registration, authentication tokens, and TCP or HTTP forwarding configuration. Manage per-proxy connections with bounded buffers, reconnect/backoff on client loss, structured config parsing, and clean shutdown draining active streams.",
+      "accept": [
+        "ops-core/verify.sh rb-frp exits 0",
+        "Client register and TCP proxy forward traffic between local service and remote port",
+        "HTTP proxy forwards requests and preserves status, headers, and body for a configured local server",
+        "Invalid token, duplicate proxy name, and malformed config are rejected with clear errors",
+        "Client reconnect and server shutdown close connections deterministically without hanging processes"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-384",
+      "app": "rb-kubectx",
+      "title": "rb-kubectx Slice 1: Kubeconfig Context and Namespace Switcher with Safe File Edits",
+      "goal": "Create a kubeconfig context and namespace switcher that lists, selects, renames, and deletes contexts while respecting KUBECONFIG merge order. Load and validate YAML safely, write changes atomically, preserve unrelated fields and permissions, and support noninteractive selection for scripts.",
+      "accept": [
+        "ops-core/verify.sh rb-kubectx exits 0",
+        "List and current commands report contexts from single and merged KUBECONFIG files",
+        "Switch updates current-context and namespace selection without disturbing unrelated kubeconfig entries",
+        "Rename and delete operations validate names and write atomically with backup-safe failure handling",
+        "Missing, malformed, or empty kubeconfig inputs return clear nonzero errors without modifying files"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
   ],
-  "harden_cursor": 8
+  "harden_cursor": 9
 }
