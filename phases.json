@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 196,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -3718,13 +3718,11 @@
         "Supports trust-store installation where available and reports actionable errors for unsupported or permission-denied stores.",
         "Validates generated chains with a self-check and rejects malformed SAN inputs before writing files."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 0,
-      "deferred_attempts": 2,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-01T12:47:26Z"
+      "deferred_attempts": 3,
+      "reopened_count": 0
     },
     {
       "id": "app-225",
