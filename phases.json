@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 86,
+  "pending": 87,
   "completed": 68,
   "phases": [
     {
@@ -725,15 +725,13 @@
         "Malformed CSV yields a non-zero exit and a line-numbered diagnostic",
         "Indexed frequency query on a 1M-row file completes under 2s"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 1,
-      "deferred_attempts": 27,
+      "deferred_attempts": 28,
       "reopened_count": 0,
       "needs_human_requeued": 1,
-      "requeued_at": "2026-12-12T01:23:16Z",
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T07:40:39Z"
+      "requeued_at": "2026-12-12T01:23:16Z"
     },
     {
       "id": "app-058",
