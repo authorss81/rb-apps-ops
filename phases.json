@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -5946,8 +5946,10 @@
         "OPML import/export round-trips subscriptions and rejects malformed or oversized files cleanly.",
         "Tests cover conditional requests, redirect loops, feed parse errors, and concurrent refresh triggers."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 70,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:27:13Z"
     },
     {
       "id": "app-351",
