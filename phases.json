@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6846,8 +6846,10 @@
         "Response formatting highlights JSON and headers, follows or shows redirects per flags, and preserves binary downloads exactly.",
         "Network failures, TLS errors, invalid URLs, and timeouts produce nonzero exits with clear diagnostics."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 46,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:51:08Z"
     },
     {
       "id": "app-401",
