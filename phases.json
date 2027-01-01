@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 207,
+  "pending": 206,
   "completed": 68,
   "phases": [
     {
@@ -5064,8 +5064,10 @@
         "Caching invalidates when watched files change and remains safe under concurrent shell invocations.",
         "Tests cover nested directories, symlink resolution, failing scripts, timeouts, and shell-hook output escaping."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 93,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:04:18Z"
     },
     {
       "id": "app-302",
