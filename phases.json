@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 266,
+  "pending": 267,
   "completed": 68,
   "phases": [
     {
@@ -6378,10 +6378,11 @@
         "Supports custom output paths, multi-SAN input, and clear trust-store status reporting",
         "Rejects invalid hostnames and reports permission or expired-CA failures without partial files"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 60,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:37:45Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-375",
