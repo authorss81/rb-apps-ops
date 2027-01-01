@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6792,8 +6792,10 @@
         "Terminal resize and SIGWINCH re-layout all panels without garbled output.",
         "Missing /proc entries or permission errors are shown as unavailable rather than crashing the TUI."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 48,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:49:33Z"
     },
     {
       "id": "app-398",
