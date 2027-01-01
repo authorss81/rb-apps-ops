@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 229,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -1897,11 +1897,14 @@
         "Watch mode updates in place and handles process exit between snapshots without crashing",
         "Snapshot output is deterministic and unit tested against synthetic /proc fixtures"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 72,
       "attempts": 0,
       "deferred_attempts": 10,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-307",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-121",
@@ -1915,11 +1918,14 @@
         "`--dry-run` prints a unified diff and never modifies target files",
         "Invalid patterns exit non-zero with a useful message and zero files changed"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 68,
       "attempts": 0,
       "deferred_attempts": 10,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-305",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-122",
@@ -1933,11 +1939,14 @@
         "`--toc` and pager navigation work on a 5MB document without loading all of it into memory",
         "Non-TTY output is plain text and exits 0 with identical extracted text"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 63,
       "attempts": 0,
       "deferred_attempts": 9,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-302",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-123",
@@ -1951,11 +1960,14 @@
         "Gradient generation is monotonic in perceptual lightness and covered by golden tests",
         "Contrast ratio math matches WCAG reference vectors to two decimals"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 59,
       "attempts": 0,
       "deferred_attempts": 9,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-311",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-124",
@@ -1969,11 +1981,14 @@
         "A stalled subscriber is evicted within a documented bound while other clients keep receiving",
         "Restart replays cached messages up to the configured cap and TTL"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 55,
       "attempts": 0,
       "deferred_attempts": 9,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-440",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-125",
@@ -1987,11 +2002,14 @@
         "`--dry-run` prints resolved commands and side effects are observed to be absent",
         "Child exit code and signal status are propagated as the runner exit status"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 51,
       "attempts": 0,
       "deferred_attempts": 8,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-361",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-fix-126",
@@ -2432,11 +2450,14 @@
         "Malformed frames are rejected without crashing the relay",
         "Multiple files arrive with names and contents intact"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-392",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-151",
@@ -2450,11 +2471,14 @@
         "Graceful shutdown drains in-flight requests before exit",
         "Invalid config is rejected with a precise error location"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-304",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-152",
@@ -2538,11 +2562,14 @@
         "Detached HEAD, merge conflicts, and untracked files are displayed without errors",
         "Failed git operations leave the index unchanged and surface actionable errors"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-363",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-157",
@@ -2943,11 +2970,14 @@
         "Enforces per-user root scopes and blocks path traversal, symlink escapes, and unsafe shares.",
         "Streams large files with range support and serializes concurrent mutations safely."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-323",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-182",
@@ -3025,11 +3055,14 @@
         "CI mode enforces configurable wasted-space and efficiency thresholds",
         "Rejects corrupt or unsupported layer formats with actionable errors"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-284",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-187",
@@ -4595,11 +4628,14 @@
         "Computes count, min, max, mean, and frequency summaries with explicit empty/null handling.",
         "Includes tests for embedded newlines, CRLF, ragged rows, UTF-8, and large formatted fields."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 108,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-057",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-274",
@@ -4844,11 +4880,14 @@
         "Preserves comments and anchors during supported YAML round-trips and reports parse errors with line context.",
         "In-place edits are atomic and rollback-safe when validation or write permission checks fail."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 102,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-fix-199",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-287",
@@ -4883,11 +4922,14 @@
         "Handles rotated/truncated files, malformed lines, and timestamp jumps without crashing or losing cursor state.",
         "Maintains bounded memory and responsive scrolling on large fixture logs with automated performance checks."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 101,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-154",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-289",
@@ -4922,11 +4964,14 @@
         "Concurrent updates use locking or atomic writes and never corrupt the history database.",
         "Edge tests cover deleted directories, symlink targets, case-insensitive matching, and empty databases."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 101,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-fix-196",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-291",
@@ -4958,11 +5003,14 @@
         "Reconnects cleanly after pod restarts and API stream failures without duplicating or dropping buffered lines.",
         "Tested against fake Kubernetes watch/log streams for concurrency races, partial lines, and cancellation."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 100,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-fix-198",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-293",
@@ -5033,11 +5081,14 @@
         "Paging is bypassed for non-TTY output and NO_COLOR disables ANSI styling consistently.",
         "Tests verify line-range parsing, theme fallback, git gutter markers, broken-pipe handling, and TTY detection."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 94,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-100",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-297",
@@ -5090,11 +5141,14 @@
         "Snapshot export and import preserve tree size metadata and reject malformed or incompatible files with clear errors.",
         "Tests cover symlink safety, permission-denied entries, sparse files, Unicode paths, and cross-filesystem boundaries."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 93,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-110",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-300",
@@ -5258,11 +5312,14 @@
         "`rb-duf --si` and default binary mode produce different but mathematically consistent unit representations.",
         "Filesystems that fail statvfs are reported as warnings while remaining entries still render with exit code 0."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 91,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-054",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-309",
@@ -5384,11 +5441,14 @@
         "Streams response bodies without buffering unbounded output",
         "Invalid URL, timeout, TLS, and aborted transfer cases exit non-zero with actionable stderr"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 88,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-109",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-316",
@@ -5501,11 +5561,14 @@
         "Highlighting can be disabled per language and unknown syntax falls back safely",
         "Input with ANSI escapes or huge hunks renders without crashing or unbounded buffering"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 85,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-106",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-322",
@@ -5675,11 +5738,14 @@
         "Streams non-sorting pipelines with bounded memory and reports malformed input with record numbers and non-zero exit status.",
         "Tests cover CRLF, embedded newlines, unicode, numeric coercion, empty files, and multi-verb pipelines."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 78,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-108",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-331",
@@ -5870,11 +5936,14 @@
         "Invalid targets, timeouts, TLS errors, and server resets are recorded without crashing.",
         "SIGINT stops the attack promptly and emits partial results and a summary."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 74,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-056",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-341",
@@ -6164,11 +6233,14 @@
         "--exec runs a command per result with {} substitution and propagates non-zero exit codes safely.",
         "Unreadable directories emit warnings to stderr without aborting the walk, and JSON output is valid."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 66,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-099",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-356",
@@ -6245,11 +6317,14 @@
         "Unreadable files and symlink loops are skipped or reported without crashing the traversal.",
         "JSON mode emits valid records containing path, size, and depth for downstream tooling."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 65,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-102",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-360",
@@ -6662,11 +6737,14 @@
         "Paths with dots, spaces, quotes, and brackets are escaped and parsed unambiguously",
         "stdin, file input, compact output, and error exit codes match documented CLI behavior"
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 57,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-104",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-381",
@@ -7049,11 +7127,14 @@
         "COCOMO and complexity metrics are computed from counted lines and summarized per language.",
         "Output supports table, CSV, and JSON formats with deterministic ordering."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 47,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-155",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-400",
@@ -7151,11 +7232,14 @@
         "Unresolvable hosts, permission errors, and intermittent responses are isolated and displayed without stopping monitoring.",
         "Resizing the terminal or pressing quit shuts down worker tasks and restores terminal state cleanly."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 44,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-158",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-405",
@@ -7169,11 +7253,14 @@
         "Reports syntax and runtime errors with file, line, and column to stderr without crashing on other inputs.",
         "Streams a multi-megabyte NDJSON file with bounded memory and honors --slurp, --raw-output, --sort-keys, and --exit-status."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 44,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-137",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-406",
@@ -7245,11 +7332,14 @@
         "Rejects wrong passwords and detected pack corruption with nonzero exits and leaves existing snapshots restorable.",
         "Resumes or safely abandons an interrupted backup while preserving repository locks and reporting actionable errors."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 42,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-043",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-410",
@@ -7263,11 +7353,14 @@
         "Follows CNAME chains with loop detection and reports NXDOMAIN, SERVFAIL, and timeout errors with distinct nonzero exits.",
         "Handles escaped labels, TXT chunks, and malformed packets without panics or misleading output."
       ],
-      "status": "pending",
+      "status": "skipped_duplicate",
       "timeout_min": 42,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "duplicate_of": "app-059",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-411",
@@ -7443,8 +7536,11 @@
         "Snapshot mode emits valid JSON with timestamped per-connection counters.",
         "Missing socket permissions degrade to interface-level statistics with a visible warning."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-119",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-421",
@@ -7680,8 +7776,11 @@
         "Hidden files appear only with --all and spaces or invalid UTF-8 bytes are escaped safely.",
         "Non-TTY output omits control characters and uses deterministic ordering."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "skipped_duplicate",
+      "timeout_min": 120,
+      "duplicate_of": "app-153",
+      "claimed_by": null,
+      "claimed_at": null
     },
     {
       "id": "app-435",
