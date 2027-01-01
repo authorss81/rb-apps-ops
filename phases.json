@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 296,
+  "pending": 297,
   "completed": 68,
   "phases": [
     {
@@ -6918,10 +6918,11 @@
         "Unresolvable hosts, permission errors, and intermittent responses are isolated and displayed without stopping monitoring.",
         "Resizing the terminal or pressing quit shuts down worker tasks and restores terminal state cleanly."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 44,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:53:09Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-405",
