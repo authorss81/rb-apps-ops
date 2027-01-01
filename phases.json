@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 296,
+  "pending": 297,
   "completed": 68,
   "phases": [
     {
@@ -6630,10 +6630,11 @@
         "--export-json and --export-csv contain command, parameters, run timings, exit codes, and summary statistics matching terminal output.",
         "SIGINT terminates active child process groups, cleans up temporary scripts, and leaves no zombie processes; commands with spaces, quotes, and shell metacharacters are executed exactly as supplied."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 51,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:46:03Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-389",
