@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -5676,8 +5676,10 @@
         "Git-modified files display added, removed, and modified line markers.",
         "Missing and binary files return documented non-zero errors without panics."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 76,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:21:07Z"
     },
     {
       "id": "app-336",
