@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -767,13 +767,15 @@
         "Truncated UDP responses retry over TCP and succeed",
         "NXDOMAIN and SERVFAIL produce distinct non-zero exits and clear stderr messages"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 29,
       "reopened_count": 0,
       "needs_human_requeued": 1,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "claimed_by": "worker-2",
+      "claimed_at": "2027-01-01T13:28:00Z"
     },
     {
       "id": "app-060",
