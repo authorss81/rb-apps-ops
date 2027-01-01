@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -7861,8 +7861,10 @@
         "--dry-run reports planned edits without modifying files, and JSON output remains stable.",
         "Malformed patterns and unparsable files produce clear diagnostics and non-zero status where required."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:20:10Z"
     },
     {
       "id": "app-439",
