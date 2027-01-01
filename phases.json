@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -3808,11 +3808,13 @@
         "Truncated ciphertext, modified header bytes, wrong passphrase, and malformed armor all fail with nonzero exit codes and no partial output committed.",
         "Streaming mode encrypts and decrypts a large multi-chunk file with bounded memory and verifies chunk authentication."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T12:40:02Z"
     },
     {
       "id": "app-230",
