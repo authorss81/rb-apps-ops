@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -3445,11 +3445,13 @@
         "Binary input prints a size/type notice instead of raw bytes and never crashes on invalid UTF-8.",
         "CLI supports --style, --theme, --line-range, and stdin via '-' with exit codes 0/1/2."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 3,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-01T13:02:41Z"
     },
     {
       "id": "app-210",
