@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 196,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -1558,14 +1558,12 @@
         "Hard-linked files are counted once per configured policy and sparse files do not inflate allocated size.",
         "Permission-denied directories appear as explicit error nodes without aborting the scan."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 53,
       "attempts": 0,
-      "deferred_attempts": 11,
+      "deferred_attempts": 12,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z",
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-01T12:16:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z"
     },
     {
       "id": "app-103",
