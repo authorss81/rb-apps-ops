@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 198,
   "completed": 68,
   "phases": [
     {
@@ -4135,13 +4135,11 @@
         "Crash/restart after acknowledged writes restores the committed index snapshot without duplicate documents or partial updates.",
         "Concurrent search requests during bulk indexing never observe torn documents or deadlock, and invalid index settings return structured 400 errors."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 0,
-      "deferred_attempts": 2,
-      "reopened_count": 0,
-      "claimed_by": "worker-4",
-      "claimed_at": "2027-01-01T13:21:07Z"
+      "deferred_attempts": 3,
+      "reopened_count": 0
     },
     {
       "id": "app-248",
