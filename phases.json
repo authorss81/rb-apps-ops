@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 147,
+  "pending": 146,
   "completed": 68,
   "phases": [
     {
@@ -4146,8 +4146,10 @@
         "Diff panes render staged/unstaged hunks with correct context and survive terminal resize and narrow widths without corruption.",
         "All destructive actions require explicit confirmation and cancellation leaves repository state unchanged."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:37:37Z"
     },
     {
       "id": "app-251",
