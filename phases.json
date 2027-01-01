@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 146,
+  "pending": 147,
   "completed": 68,
   "phases": [
     {
@@ -4110,10 +4110,11 @@
         "CIDR allow/deny rules reject disallowed targets with appropriate reply codes without attempting outbound connections.",
         "Hundreds of concurrent tunnels plus malformed handshakes do not crash, leak file descriptors, or block unrelated connections."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:36:42Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-249",
