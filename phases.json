@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -3266,11 +3266,13 @@
         "ops-core/verify.sh app-yq exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "pending",
-      "timeout_min": 120,
+      "status": "in_progress",
+      "timeout_min": 50,
       "attempts": 7,
       "deferred_attempts": 28,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-01T19:17:32Z"
     },
     {
       "id": "app-fix-200",
