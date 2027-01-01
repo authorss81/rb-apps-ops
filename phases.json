@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 296,
+  "pending": 297,
   "completed": 68,
   "phases": [
     {
@@ -7024,10 +7024,11 @@
         "Follows CNAME chains with loop detection and reports NXDOMAIN, SERVFAIL, and timeout errors with distinct nonzero exits.",
         "Handles escaped labels, TXT chunks, and malformed packets without panics or misleading output."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 42,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:55:22Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-411",
