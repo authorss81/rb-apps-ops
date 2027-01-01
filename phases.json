@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 207,
+  "pending": 206,
   "completed": 68,
   "phases": [
     {
@@ -5352,8 +5352,10 @@
         "Permission and disappearing-path errors are reported to stderr without crashing",
         "Output ordering is deterministic with path tie-breaking"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 87,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:10:29Z"
     },
     {
       "id": "app-318",
