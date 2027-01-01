@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -2508,11 +2508,13 @@
         "Hidden, sparse, and unreadable entries are handled without aborting the listing",
         "Output order is deterministic and icons/colors can be disabled for plain pipelines"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 4,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-01T12:54:19Z"
     },
     {
       "id": "app-154",
