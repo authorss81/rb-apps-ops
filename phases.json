@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 236,
+  "pending": 237,
   "completed": 68,
   "phases": [
     {
@@ -5802,10 +5802,11 @@
         "Armored and binary formats both stream through stdin and stdout correctly.",
         "Keygen refuses unsafe permissions or overwrites unless explicitly forced."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 74,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:23:36Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-343",
