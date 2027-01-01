@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 267,
+  "pending": 266,
   "completed": 68,
   "phases": [
     {
@@ -6090,8 +6090,10 @@
         "Parameter lists expand into separate named benchmark cases and are reflected in JSON/CSV export.",
         "Ctrl-C interruption reports completed samples and exits gracefully without leaving child processes running."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 65,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:31:52Z"
     },
     {
       "id": "app-359",
