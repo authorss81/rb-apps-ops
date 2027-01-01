@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 176,
+  "pending": 177,
   "completed": 68,
   "phases": [
     {
@@ -4434,10 +4434,11 @@
         "Honors timeout, redirect limit, and auth flags with clear stderr diagnostics.",
         "Includes integration tests against a local mock HTTP server for errors, redirects, and large bodies."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 110,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:47:07Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-267",
