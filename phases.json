@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 87,
+  "pending": 117,
   "completed": 68,
   "phases": [
     {
@@ -3327,6 +3327,453 @@
       "attempts": 0,
       "deferred_attempts": 2,
       "reopened_count": 0
+    },
+    {
+      "id": "app-205",
+      "app": "app-chronos",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "app-chronos Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Add slice 2 coverage for 'app-chronos'. Existing modules: ['app-chronos.rbl']. Existing tests: ['app-chronos_test.rbl']. Read those files, then add at least one new edge-case/failure test per public module that is not already covered, plus the implementation fixes those tests demand. Never delete a working function or test.",
+      "accept": [
+        "ops-core/verify.sh app-chronos exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-206",
+      "app": "app-envdiff",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "app-envdiff Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Add slice 2 coverage for 'app-envdiff'. Existing modules: ['app-envdiff.rbl']. Existing tests: ['app-envdiff_test.rbl']. Read those files, then add at least one new edge-case/failure test per public module that is not already covered, plus the implementation fixes those tests demand. Never delete a working function or test.",
+      "accept": [
+        "ops-core/verify.sh app-envdiff exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-207",
+      "app": "app-logtail",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "app-logtail Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Add slice 2 coverage for 'app-logtail'. Existing modules: ['app-logtail.rbl']. Existing tests: ['app-logtail_test.rbl']. Read those files, then add at least one new edge-case/failure test per public module that is not already covered, plus the implementation fixes those tests demand. Never delete a working function or test.",
+      "accept": [
+        "ops-core/verify.sh app-logtail exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-208",
+      "app": "app-portscan-sim",
+      "is_hardening": true,
+      "priority": "continuous",
+      "slice": 2,
+      "title": "app-portscan-sim Slice 2 Hardening: Persistence, concurrency, error recovery, CLI completeness & edge-case tests",
+      "goal": "Add slice 2 coverage for 'app-portscan-sim'. Existing modules: ['app-portscan-sim.rbl']. Existing tests: ['app-portscan-sim_test.rbl']. Read those files, then add at least one new edge-case/failure test per public module that is not already covered, plus the implementation fixes those tests demand. Never delete a working function or test.",
+      "accept": [
+        "ops-core/verify.sh app-portscan-sim exits 0"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-209",
+      "app": "syntax_pager",
+      "title": "Syntax-highlighted terminal file pager with line numbers, paging & theme selection",
+      "goal": "Build a Redblue CLI/TUI pager that detects file language by extension/shebang, renders ANSI syntax highlighting, line numbers, and git-style change markers, and pipes through an internal incremental pager when output exceeds terminal height. Handle binary files with a safe summary, missing files with structured errors, NO_COLOR/TERM=dumb fallbacks, and streaming stdin without buffering unbounded input.",
+      "accept": [
+        "ops-core/verify.sh syntax_pager exits 0",
+        "Highlights at least 8 languages and falls back to plain text for unknown extensions.",
+        "Paging activates only for TTY output taller than the terminal and supports q/space/arrow navigation.",
+        "Binary input prints a size/type notice instead of raw bytes and never crashes on invalid UTF-8.",
+        "CLI supports --style, --theme, --line-range, and stdin via '-' with exit codes 0/1/2."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-210",
+      "app": "fuzzy_finder",
+      "title": "Interactive fuzzy finder TUI with scored matching, preview pane & multi-select",
+      "goal": "Implement a fuzzy finder supporting streaming candidate input from stdin/files with Smith-Waterman-style scoring, case-smart matching, live query editing, and a scrollable result list. Include an optional preview command pane, multi-select with tab, and safe handling of large inputs, broken pipes, and terminal resize events.",
+      "accept": [
+        "ops-core/verify.sh fuzzy_finder exits 0",
+        "Ranks exact/prefix/substring matches above scattered subsequence matches deterministically.",
+        "Supports --query, --multi, --preview, --height, and --filter non-interactive mode.",
+        "Handles 100k candidate lines with bounded memory and responsive incremental filtering.",
+        "Restores terminal state on SIGINT, EOF, and resize without leaving raw mode enabled."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-211",
+      "app": "git_console",
+      "title": "Git TUI with staged/unstaged diff panes, commit log & branch switching",
+      "goal": "Create a TUI wrapping git status, diffs, staging, commits, branches, and stash operations with distinct panels, keyboard focus switching, and context-sensitive keybindings. Shell out safely without injection, surface git stderr in a status bar, and handle detached HEAD, merge conflicts, and empty repositories.",
+      "accept": [
+        "ops-core/verify.sh git_console exits 0",
+        "Displays status, diff, and log panels and supports staging/unstaging individual files.",
+        "Commits with staged changes and validates empty commit messages before invoking git.",
+        "Branch list supports checkout/create/delete with conflict and dirty-tree errors surfaced.",
+        "Works in non-git directories by showing a clear error and exiting non-zero."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-212",
+      "app": "cluster_view",
+      "title": "Kubernetes resource TUI with namespaces, pod logs & watch-based refresh",
+      "goal": "Build a read-focused Kubernetes TUI that lists pods/deployments/services per namespace, refreshes via watch or polling, shows container logs with tailing, and displays kubectl-style describe output in a side pane. Gracefully handle missing kubeconfig, expired credentials, API timeouts, and terminal widths via responsive column truncation.",
+      "accept": [
+        "ops-core/verify.sh cluster_view exits 0",
+        "Lists namespaces and switches resource views without leaking watches or goroutines.",
+        "Streams and pauses container logs with clear timeout/reconnect behavior.",
+        "Surfaces kubeconfig/auth errors in a dismissible banner rather than crashing.",
+        "Includes CLI flags for --namespace, --kubeconfig, and --context with validation."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-213",
+      "app": "schema_migrator",
+      "title": "Database migration CLI with timestamped SQL files, up/down/status & schema dumps",
+      "goal": "Implement a migration runner for SQLite (and optionally Postgres wire DSNs) that discovers timestamp-prefixed migration files, applies pending migrations in transactions, records applied versions, and supports rollback via paired down files. Guard against out-of-order files, partial failures, concurrent runners using a lock table/file, and checksum mismatches on already-applied migrations.",
+      "accept": [
+        "ops-core/verify.sh schema_migrator exits 0",
+        "Commands migrate/up/down/rollback/status/create work against a fresh SQLite file.",
+        "Failed migrations roll back their transaction and leave schema_migrations unchanged.",
+        "Detects edited applied migrations via checksum and refuses to proceed.",
+        "Concurrent invocations serialize via lock and exit cleanly when another runner holds it."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-214",
+      "app": "static_server",
+      "title": "Static file HTTP server with directory listing, range requests & upload mode",
+      "goal": "Build a Redblue server serving a chosen directory with safe path traversal prevention, directory index listings, ETag/Last-Modified, Range requests, and optional single-file upload endpoint. Support gzip/brotli pre-compressed sidecars, configurable bind address/port/auth, and clean shutdown; reject symlink escapes, malformed ranges, and oversized uploads.",
+      "accept": [
+        "ops-core/verify.sh static_server exits 0",
+        "Serves files with correct MIME types, ETag, 304, and byte-range responses including 416.",
+        "Blocks ../, encoded traversal, and symlink escapes with 403/404.",
+        "Directory listing escapes HTML and supports deterministic sorting.",
+        "Upload mode requires configured auth when enabled and enforces max upload size."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-215",
+      "app": "hex_inspector",
+      "title": "Colorized hex viewer with offset/ASCII panels, seek & length windows",
+      "goal": "Implement a CLI hex dumper that renders offset, hex byte columns, and printable ASCII with category-based colors, supporting stdin, file arguments, --skip/--length/--base offset options, and width adaptation. Handle unaligned seeks, partial final rows, sparse/huge files via streaming reads, and broken-pipe safety.",
+      "accept": [
+        "ops-core/verify.sh hex_inspector exits 0",
+        "Outputs canonical 8-byte grouped hex rows with ASCII gutter and correct offsets.",
+        "Honors --skip, --length, and --base without reading whole files into memory.",
+        "Color output disables under NO_COLOR or non-TTY; sizes/offsets accept decimal and hex.",
+        "Exits non-zero with a clear message for missing or unreadable files."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-216",
+      "app": "disk_report",
+      "title": "Disk usage TUI and table with filesystem filtering, sorting & safe deletion preview",
+      "goal": "Create a disk usage explorer that gathers mounts/usage, renders a sortable table plus interactive tree TUI, and optionally scans directory sizes with hardlink deduplication. Handle permission-denied subtrees, symlink cycles, mount loops, and unavailable pseudo-filesystems without failing the whole report.",
+      "accept": [
+        "ops-core/verify.sh disk_report exits 0",
+        "Table shows device, size, used, available, percentage, and mountpoint with sortable columns.",
+        "Interactive mode navigates directories and confirms before any delete action.",
+        "Disk scan deduplicates hardlinks, skips symlink cycles, and reports skipped paths.",
+        "JSON output mode and --only/--hide filters produce stable machine-readable results."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-217",
+      "app": "recipe_runner",
+      "title": "Recipe command runner with dependency graph, parameters & dry-run listing",
+      "goal": "Build a command runner that parses a recipe file with aliases, dependencies, default recipes, positional/optional arguments, and environment exports, then executes dependencies once in topological order. Handle cyclic dependencies, missing recipes, failed prerequisites, shebang recipes, and working-directory scoping with deterministic errors and proper signal forwarding.",
+      "accept": [
+        "ops-core/verify.sh recipe_runner exits 0",
+        "Parses recipes, aliases, parameters with defaults, and dependency lists from justfile.",
+        "Runs dependencies once, detects cycles, and reports missing recipes before execution.",
+        "Supports --list, --dry-run, --set, and --working-directory with accurate exit codes.",
+        "Forwards interrupts to child processes and returns the failing recipe's exit status."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-218",
+      "app": "procfile_supervisor",
+      "title": "Procfile process supervisor with multiplexed logs, signals & restart policies",
+      "goal": "Implement a supervisor CLI/server that starts processes from a Procfile, prefixes and multiplexes their stdout/stderr with backpressure limits, forwards signals, and restarts crashed processes per policy. Handle port-binding failures, missing executables, rapid crash loops with backoff, and clean ordered shutdown on SIGINT/SIGTERM.",
+      "accept": [
+        "ops-core/verify.sh procfile_supervisor exits 0",
+        "Starts all Procfile entries, tags output by process name, and cleans up all children on exit.",
+        "Restarts failed processes with configurable backoff and max-restart limits.",
+        "Supports running a named process subset and reports unknown process names non-zero.",
+        "Shutdown escalates SIGTERM to SIGKILL after a timeout without orphaned children."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-219",
+      "app": "http_client",
+      "title": "HTTPie-Compatible API Client Slice 1: Request Builder, Auth, and Response Formatting",
+      "goal": "Build a Redblue CLI HTTP client that parses method/URL arguments, query params, headers, JSON and form bodies, basic/bearer auth, and config profiles while rendering colorized status, headers, and bodies. Handle redirects, invalid URLs, TLS errors, timeouts, binary payloads, and streaming responses without buffering the entire body.",
+      "accept": [
+        "ops-core/verify.sh http_client exits 0",
+        "Sends GET/POST/PUT/PATCH/DELETE requests with JSON, form, header, and query inputs and prints deterministic status/header/body output.",
+        "Supports basic and bearer authentication plus reusable named config profiles.",
+        "Reports malformed URLs, TLS failures, timeouts, and HTTP 4xx/5xx responses with nonzero exit codes and clear diagnostics.",
+        "Streams large or binary responses safely and supports an explicit output-file mode."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-220",
+      "app": "fd_search",
+      "title": "fd-Compatible File Finder Slice 1: Regex Filtering, Ignore Rules, and Parallel Traversal",
+      "goal": "Implement a fast Redblue CLI file finder that performs parallel directory traversal with regex/glob matching, extension and type filters, hidden-file toggles, and gitignore-aware pruning. Correctly handle symlink loops, permission errors, invalid regexes, deleted files during traversal, and deterministic result ordering without following symlinks by default.",
+      "accept": [
+        "ops-core/verify.sh fd_search exits 0",
+        "Finds files by regex or glob pattern with case-insensitive, extension, hidden, and type filters.",
+        "Respects .gitignore, nested ignore files, and explicit prune rules while reporting permission errors without aborting the whole search.",
+        "Prevents symlink loops and handles directories or files removed mid-traversal without crashing.",
+        "Returns results with stable ordering when requested and exits nonzero for invalid patterns or invalid search roots."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-221",
+      "app": "code_search",
+      "title": "ripgrep-Compatible Code Search Slice 1: Regex Search, Gitignore, and Context",
+      "goal": "Create a Redblue CLI code-search tool with multiline-capable regex matching, binary detection, gitignore-aware traversal, file-type filters, and configurable before/after context. It must stream matches, handle invalid UTF-8 and broken files safely, avoid hanging on special files, and produce grep-compatible line and column output.",
+      "accept": [
+        "ops-core/verify.sh code_search exits 0",
+        "Searches files and directories using regex with case, fixed-string, word, and multiline modes.",
+        "Honors gitignore and explicit include/exclude globs and skips binary files unless forced.",
+        "Supports before/after context, line numbers, column numbers, count, and files-with-matches output modes.",
+        "Returns exit code 0 when matches exist, 1 when none exist, and 2 for invalid regex or I/O usage errors."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-222",
+      "app": "json_query",
+      "title": "jq-Compatible JSON Processor Slice 1: Filters, Pipes, and Streaming Input",
+      "goal": "Build a Redblue CLI JSON processor supporting core jq-style field access, indexing, iteration, pipes, select, map, length, keys, and safe output formatting over files and stdin streams. Handle malformed JSON, missing paths, null values, deeply nested documents, and concatenated multi-document input with precise error locations and nonzero status.",
+      "accept": [
+        "ops-core/verify.sh json_query exits 0",
+        "Evaluates core filter expressions including field access, array indexing, pipes, map, select, length, and keys.",
+        "Processes single or concatenated JSON documents from files and stdin with compact and pretty output modes.",
+        "Reports parse errors and runtime type errors with source location information and a nonzero exit code.",
+        "Handles missing keys and null values predictably without crashing or silently producing corrupted output."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-223",
+      "app": "hyperfine_rb",
+      "title": "Hyperfine-Compatible Benchmark Runner Slice 1: Warmups, Statistical Summary, and Shell Modes",
+      "goal": "Implement a Redblue benchmark CLI that runs commands repeatedly with warmups, configurable min/max runs, shell or raw execution modes, and statistical summaries including mean, median, standard deviation, and min/max timings. Handle command failures, interrupted runs, timeouts, and output capture without losing partial results or leaking background processes.",
+      "accept": [
+        "ops-core/verify.sh hyperfine_rb exits 0",
+        "Runs one or more commands with warmup and fixed/adaptive iteration counts and reports stable statistical summaries.",
+        "Supports shell and direct-execution modes plus pre-run cleanup commands.",
+        "Terminates timed-out or interrupted benchmarks cleanly and reports child process failures without corrupting timing output.",
+        "Provides machine-readable JSON export alongside human-readable results."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-224",
+      "app": "local_ca",
+      "title": "mkcert-Compatible Local CA Tool Slice 1: Root CA Install, Leaf Certs, and SAN Handling",
+      "goal": "Build a Redblue certificate-management CLI that creates a local root CA, installs it into supported trust stores, and issues leaf certificates for hosts, IPs, and wildcard SANs with safe file permissions. Handle existing CA reuse, duplicate SANs, invalid hostnames, expired certificates, missing trust-store permissions, and non-interactive operation with explicit remediation errors.",
+      "accept": [
+        "ops-core/verify.sh local_ca exits 0",
+        "Creates or reuses a local root CA and issues leaf certificates valid for DNS names, IP addresses, and wildcard SANs.",
+        "Writes private keys with restrictive permissions and refuses overwrite unless explicitly forced.",
+        "Supports trust-store installation where available and reports actionable errors for unsupported or permission-denied stores.",
+        "Validates generated chains with a self-check and rejects malformed SAN inputs before writing files."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-225",
+      "app": "task_queue",
+      "title": "Pueue-Compatible Task Queue Daemon Slice 1: Persistent Queue, Parallel Workers, and CLI Control",
+      "goal": "Build a Redblue task-queue daemon and CLI that persist queued and running commands, enforce configurable parallelism, capture stdout/stderr, and support add, list, pause, resume, kill, and clean operations. Handle daemon restarts, orphaned running jobs, duplicate task IDs, log rotation, and concurrent CLI clients through an atomic state store.",
+      "accept": [
+        "ops-core/verify.sh task_queue exits 0",
+        "Queues shell commands persistently and executes up to the configured worker limit with captured per-task logs.",
+        "Supports list, status, pause/resume, kill, and clean operations across concurrent clients without state corruption.",
+        "Recovers from daemon restarts by marking or reaping orphaned jobs and preserving queue ordering.",
+        "Returns clear exit codes and diagnostics for unknown task IDs, invalid limits, and failed command launches."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-226",
+      "app": "delta_diff",
+      "title": "Delta-Compatible Diff Viewer Slice 1: Syntax Highlighting, Side-by-Side Layout, and Hunk Navigation",
+      "goal": "Create a Redblue diff viewer that parses unified and git diffs, highlights added/removed lines with language-aware syntax coloring, renders unified or side-by-side layouts, and supports line numbers and hunk navigation. Handle binary diffs, rename-only patches, malformed hunks, wide Unicode lines, terminal width changes, and paging without corrupting terminal state.",
+      "accept": [
+        "ops-core/verify.sh delta_diff exits 0",
+        "Renders unified diffs with file headers, hunk headers, line numbers, and syntax-highlighted additions/removals.",
+        "Supports side-by-side layout that degrades cleanly for narrow terminals and overlong Unicode lines.",
+        "Handles binary, rename-only, empty, and malformed patches with clear warnings instead of crashing.",
+        "Provides interactive or pager-friendly hunk navigation and restores terminal settings on exit or interrupt."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-227",
+      "app": "file_transfer",
+      "title": "Croc-Compatible Secure File Transfer Slice 1: Code Pairing, Relay Handshake, and Chunked Transfer",
+      "goal": "Implement a Redblue file-transfer CLI that pairs sender and receiver with a short code, performs an authenticated encrypted handshake through a relay, and transfers files in resumable chunks with progress reporting. Handle interrupted transfers, checksum mismatches, filename collisions, path traversal attempts, oversized files, and relay disconnects without exposing plaintext or leaving partial files at the destination.",
+      "accept": [
+        "ops-core/verify.sh file_transfer exits 0",
+        "Transfers single files and directories between paired peers with encrypted authenticated transport and verified checksums.",
+        "Resumes interrupted transfers and cleans up or quarantines partial destination files on failure.",
+        "Rejects path traversal, symlink escapes, invalid codes, and expired sessions with explicit errors.",
+        "Reports progress and throughput while exiting nonzero on checksum, relay, or permission failures."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-228",
+      "app": "ws_client",
+      "title": "Websocat-Compatible WebSocket CLI Slice 1: Connect, Listen, and Line/JSON Framing",
+      "goal": "Build a Redblue WebSocket CLI that connects to remote endpoints, optionally listens locally, and bridges stdin/stdout using raw, line, length-prefixed, and JSON framing modes with custom headers and subprotocols. Handle handshake failures, fragmented frames, ping/pong, close codes, TLS errors, oversized messages, and broken pipes while exiting with meaningful status codes.",
+      "accept": [
+        "ops-core/verify.sh ws_client exits 0",
+        "Connects and listens over ws/wss with configurable headers, subprotocols, and origin values.",
+        "Bridges stdin/stdout using raw, line-delimited, and JSON framing with backpressure and clean half-close behavior.",
+        "Handles ping/pong, fragmentation, close frames, TLS failures, and malformed frames without hanging.",
+        "Enforces message-size and idle-timeout limits and reports protocol or connection errors with nonzero exit status."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-229",
+      "app": "age_crypt",
+      "title": "age-compatible file encryption CLI with X25519 recipients, passphrase mode, and streaming armor",
+      "goal": "Implement a streaming age-compatible CLI that generates X25519 identities, encrypts and decrypts files to multiple recipients, and supports ASCII-armored output plus passphrase-based scrypt recipients. Preserve streaming behavior for large files, reject truncated or tampered headers and chunks, and report clear exit codes for wrong keys, malformed armor, and missing input files.",
+      "accept": [
+        "ops-core/verify.sh age_crypt exits 0",
+        "age_crypt keygen writes a valid identity and recipient pair, and encrypt then decrypt round-trips binary and empty files.",
+        "Encryption to multiple X25519 recipients succeeds when any one matching identity is supplied for decryption.",
+        "Truncated ciphertext, modified header bytes, wrong passphrase, and malformed armor all fail with nonzero exit codes and no partial output committed.",
+        "Streaming mode encrypts and decrypts a large multi-chunk file with bounded memory and verifies chunk authentication."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-230",
+      "app": "ninja_build",
+      "title": "Ninja-compatible incremental build runner with depfile parsing, restat handling, and parallel scheduling",
+      "goal": "Build a Ninja-like build graph evaluator and executor that parses build.ninja rules, variables, includes, phony edges, and depfiles, then schedules ready jobs up to the configured parallelism limit. Detect dirty edges from command changes, missing outputs, mtimes, and discovered header dependencies; handle failing jobs by canceling dependent work while allowing independent jobs to continue when configured.",
+      "accept": [
+        "ops-core/verify.sh ninja_build exits 0",
+        "A build graph with generated headers, depfiles, and chained outputs rebuilds only stale targets on a second invocation.",
+        "Changing a rule command or an input file marks the correct transitive dependents dirty without rebuilding unrelated targets.",
+        "Parallel execution never exceeds the requested job limit, and a failing edge prevents its dependents while reporting a nonzero status.",
+        "Clean, dry-run, and restat-like no-change output scenarios leave timestamps and incremental state consistent."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-231",
+      "app": "dns_forwarder",
+      "title": "Plugin-chain DNS server with UDP/TCP forwarding, cache, hosts overrides, and health checks",
+      "goal": "Implement a DNS server that reads a plugin-style configuration to serve UDP and TCP queries through ordered middleware: hosts overrides, caching, forwarding to upstream resolvers, and health-aware failover. Preserve DNS message IDs, flags, EDNS options, and truncation behavior where required, and apply TTL-aware cache expiry with negative caching for NXDOMAIN and NODATA responses.",
+      "accept": [
+        "ops-core/verify.sh dns_forwarder exits 0",
+        "A/AAAA/SRV/TXT queries resolve from hosts entries and forward correctly to a mock upstream over both UDP and TCP.",
+        "Cache hits return within the TTL and expired entries re-query upstream with correct RCODE and TTL handling.",
+        "When the primary upstream times out or refuses connections, queries fail over to the next healthy upstream and recover after it returns.",
+        "Malformed packets, oversized TCP responses, and concurrent queries do not crash the server or corrupt response IDs."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-232",
+      "app": "zstd_codec",
+      "title": "Streaming Zstandard-compatible compressor/decompressor with checksums, content size, and dictionary support",
+      "goal": "Build a Zstandard framing codec CLI and library that compresses and decompresses streams with configurable compression levels, optional content checksums, content size recording, and raw dictionary support. Validate frame headers, block sizes, checksums, and window limits on decompression, and reject corrupt, truncated, or unsupported frames without emitting unverified data.",
+      "accept": [
+        "ops-core/verify.sh zstd_codec exits 0",
+        "Compress then decompress round-trips text, binary, empty, and highly repetitive streams byte-for-byte.",
+        "Streaming compression and decompression work with bounded memory on inputs larger than the configured block size.",
+        "Checksum, content-size, and dictionary options produce frames that interoperate with reference zstd tooling.",
+        "Bit-flipped frames, truncated blocks, invalid windows, and unsupported frame versions fail with nonzero exit codes."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-233",
+      "app": "miniflux_reader",
+      "title": "Miniflux-style feed reader server with scheduled fetching, OPML import, and REST API",
+      "goal": "Implement a feed reader server with a persistent store, a background fetcher that handles RSS/Atom feeds with ETag and Last-Modified caching, and a REST API for subscriptions, entries, and read state. Normalize feed dates and HTML content safely, deduplicate entries by stable identity, and expose OPML import/export plus CLI user and database management commands.",
+      "accept": [
+        "ops-core/verify.sh miniflux_reader exits 0",
+        "Subscribing to local mock RSS and Atom feeds imports entries once and respects ETag/Last-Modified on subsequent fetches.",
+        "OPML import creates subscriptions with validation errors reported per feed, and export round-trips them.",
+        "Entry read, unread, and bookmark updates persist across server restart and are reflected in API listings and counters.",
+        "Malformed XML, redirects, timeouts, and duplicate GUIDs are handled without crashing the fetcher or corrupting stored entries."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-234",
+      "app": "tmux_mux",
+      "title": "tmux-style terminal multiplexer with persistent server, sessions, panes, and attach/detach CLI",
+      "goal": "Implement a client-server terminal multiplexer with a persistent daemon that owns pseudoterminals and a CLI for creating sessions, splitting panes, sending keys, resizing, and attaching or detaching clients. Maintain pane layout and scrollback across client detach/reattach, serialize state under concurrent clients, and clean up child processes and socket files when sessions are killed.",
+      "accept": [
+        "ops-core/verify.sh tmux_mux exits 0",
+        "A session survives client detach and reattaches with the same pane contents, layout, active pane, and scrollback.",
+        "Splitting panes, resizing the client terminal, and sending literal keys update child PTY sizes and deliver input/output correctly.",
+        "Concurrent attach and command clients do not corrupt server state, and killing a session terminates its child processes and removes stale sockets.",
+        "Dead panes are reported and remain inspectable until explicitly closed, and the server exits cleanly when the last session is destroyed."
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
-  ]
+  ],
+  "harden_cursor": 4
 }
