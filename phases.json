@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 266,
+  "pending": 267,
   "completed": 68,
   "phases": [
     {
@@ -6072,10 +6072,11 @@
         "Syntax and evaluation errors report the offending location and exit non-zero without partial corrupt output.",
         "Numeric comparisons, null handling, and array indexing edge cases match jq behavior in fixture tests."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 66,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:31:37Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-358",
