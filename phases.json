@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -4668,11 +4668,13 @@
         "Unsupported SQL and malformed input produce deterministic non-zero exit codes and clear diagnostics.",
         "CSV, JSON, and table formatters emit stable output suitable for pipelines."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 107,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T12:53:59Z"
     },
     {
       "id": "app-276",
