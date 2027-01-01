@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 147,
+  "pending": 146,
   "completed": 68,
   "phases": [
     {
@@ -4236,8 +4236,10 @@
         "Binary, rename-only, mode-change, and combined merge diffs render without crashing or losing metadata",
         "CLI accepts flags such as --side-by-side, --line-numbers, --width, and --paging=never with stable exit codes"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 117,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:40:13Z"
     },
     {
       "id": "app-256",
