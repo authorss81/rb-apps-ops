@@ -1,6 +1,6 @@
-# AGENTS.md - rbl-app/ops
+# AGENTS.md - authorss81/rb-apps-ops
 
-Orchestrator directives for `rbl-app/ops` targeting `rbl-app/apps`.
+Orchestrator directives for `authorss81/rb-apps-ops` targeting `authorss81/rb-apps`.
 
 1. **18-Worker Cap / 2 Reserved CI Slots**: Never configure `max-parallel` above 18 in `.github/workflows/`.
 2. **Zero UTF-8 BOMs**: `phases.json` and all `.sh`/`.yml` files must remain BOM-free UTF-8 with LF line endings.

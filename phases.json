@@ -1,8 +1,7 @@
 {
-  "project": "rbl-app",
-  "target": "rbl-app/apps",
+  "project": "authorss81",
+  "target": "authorss81/rb-apps",
   "locked": false,
-  "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
   "pending": 90,
   "completed": 68,
   "phases": [

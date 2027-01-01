@@ -647,7 +647,7 @@ file_upstream_blocker_issue() {
     local target_name="$2"
     local phase_title="$3"
     local phase_log="$4"
-    local ops_slug="${OPS_REPO_SLUG:-rbl-app/ops}"
+    local ops_slug="${OPS_REPO_SLUG:-authorss81/ops}"
     local tag_key="${ops_slug}:${phase_id}"
     local ledger="$TARGET_REPO/docs/OUT_OF_SCOPE_FINDINGS_LEDGER.md"
 
