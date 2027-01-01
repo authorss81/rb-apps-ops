@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -6000,8 +6000,10 @@
         "Account keys and certificate files are written atomically with restrictive permissions.",
         "Tests cover challenge timeout, ACME error responses, interrupted renewal, and dry-run mode."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 69,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:28:11Z"
     },
     {
       "id": "app-354",
