@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 87,
+  "pending": 86,
   "completed": 68,
   "phases": [
     {
@@ -1897,11 +1897,13 @@
         "Watch mode updates in place and handles process exit between snapshots without crashing",
         "Snapshot output is deterministic and unit tested against synthetic /proc fixtures"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 72,
       "attempts": 0,
       "deferred_attempts": 9,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T07:57:34Z"
     },
     {
       "id": "app-121",
