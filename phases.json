@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 176,
+  "pending": 177,
   "completed": 68,
   "phases": [
     {
@@ -4668,10 +4668,11 @@
         "JSON and CSV exports contain the same statistical summary as terminal output.",
         "Non-zero command exits and quoting edge cases produce clear, deterministic behavior."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 105,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:52:17Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-280",
