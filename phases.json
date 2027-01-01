@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -6375,11 +6375,13 @@
         "Modifying an .envrc invalidates the cache and re-evaluates on the next hook invocation.",
         "Shell syntax errors or failing commands inside .envrc are reported without corrupting the caller environment."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 64,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:11:51Z"
     },
     {
       "id": "app-363",
