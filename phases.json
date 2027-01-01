@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6828,8 +6828,10 @@
         "COCOMO and complexity metrics are computed from counted lines and summarized per language.",
         "Output supports table, CSV, and JSON formats with deterministic ordering."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 47,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:50:37Z"
     },
     {
       "id": "app-400",
