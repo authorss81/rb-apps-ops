@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 199,
+  "pending": 198,
   "completed": 68,
   "phases": [
     {
@@ -5252,11 +5252,13 @@
         "In-place mode writes through a temp file and atomic rename, preserving original permissions and not corrupting files on simulated write error.",
         "Binary files are skipped by default with a clear warning unless an explicit `--binary` flag is provided."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 91,
       "attempts": 0,
       "deferred_attempts": 7,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-01T18:16:03Z"
     },
     {
       "id": "app-306",
