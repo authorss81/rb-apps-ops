@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 176,
+  "pending": 177,
   "completed": 68,
   "phases": [
     {
@@ -4776,10 +4776,11 @@
         "Handles unreadable directories, symlink cycles, invalid UTF-8 filenames, and SIGPIPE without crashing.",
         "Produces stable, shell-safe output with null-delimited and colorized modes verified by edge-case tests."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 103,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:54:46Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-286",
