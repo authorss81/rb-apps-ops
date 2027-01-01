@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 177,
+  "pending": 176,
   "completed": 68,
   "phases": [
     {
@@ -4452,8 +4452,10 @@
         "Supports single-select, multi-select, exact-match toggle, and NUL-delimited input/output.",
         "Includes PTY-based tests for resize, cancellation, empty input, and selected output."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 110,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:47:35Z"
     },
     {
       "id": "app-268",
