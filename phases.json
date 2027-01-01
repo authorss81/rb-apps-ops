@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 266,
+  "pending": 267,
   "completed": 68,
   "phases": [
     {
@@ -6054,10 +6054,11 @@
         "Binary input is detected and refused or shown with a controlled notice based on flags.",
         "Piping through stdin and to a pager works, and invalid ranges return non-zero with a useful message."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 66,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:31:09Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-357",
