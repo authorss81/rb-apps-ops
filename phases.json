@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -7006,8 +7006,10 @@
         "Rejects wrong passwords and detected pack corruption with nonzero exits and leaves existing snapshots restorable.",
         "Resumes or safely abandons an interrupted backup while preserving repository locks and reporting actionable errors."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 42,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:54:58Z"
     },
     {
       "id": "app-410",
