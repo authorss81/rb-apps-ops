@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6774,8 +6774,10 @@
         "Join and sort operate correctly on keyed records and reject duplicate or missing join keys with actionable errors.",
         "Malformed input reports the source file, record number, and reason without silently truncating output."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 48,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:49:18Z"
     },
     {
       "id": "app-397",
