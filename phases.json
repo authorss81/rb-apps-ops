@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 196,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -3410,13 +3410,11 @@
       "accept": [
         "ops-core/verify.sh app-logtail exits 0"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 0,
-      "deferred_attempts": 2,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-01T12:40:52Z"
+      "deferred_attempts": 3,
+      "reopened_count": 0
     },
     {
       "id": "app-208",
