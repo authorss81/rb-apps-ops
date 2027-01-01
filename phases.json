@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 116,
   "completed": 68,
   "phases": [
     {
@@ -3534,8 +3534,10 @@
         "Disk scan deduplicates hardlinks, skips symlink cycles, and reports skipped paths.",
         "JSON output mode and --only/--hide filters produce stable machine-readable results."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:17:40Z"
     },
     {
       "id": "app-217",
