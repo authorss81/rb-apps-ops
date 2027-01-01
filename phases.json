@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 86,
+  "pending": 87,
   "completed": 68,
   "phases": [
     {
@@ -3322,13 +3322,11 @@
         "ops-core/verify.sh vector_canvas exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 0,
-      "deferred_attempts": 1,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T07:20:06Z"
+      "deferred_attempts": 2,
+      "reopened_count": 0
     }
   ]
 }
