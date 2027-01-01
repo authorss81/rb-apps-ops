@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -7877,11 +7877,13 @@
         "Schema cache and remote registry failures are reported without crashes.",
         "JSON output contains machine-readable document statuses and exit codes match documented behavior."
       ],
-      "status": "pending",
-      "timeout_min": 117,
+      "status": "in_progress",
+      "timeout_min": 91,
       "attempts": 0,
       "deferred_attempts": 6,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-01T18:37:01Z"
     },
     {
       "id": "app-440",
