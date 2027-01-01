@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6666,8 +6666,10 @@
         "Refresh and sorting remain responsive with thousands of processes; /proc entries that vanish or are unreadable are skipped or marked unknown without aborting the snapshot.",
         "Resizing the terminal redraws without artifacts, quitting restores the terminal state, and Ctrl-C exits cleanly from both TUI and snapshot modes."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 50,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:47:08Z"
     },
     {
       "id": "app-391",
