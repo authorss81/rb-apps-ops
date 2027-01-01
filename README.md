@@ -1,6 +1,6 @@
-# authorss81/rb-apps-ops
+# rbl-app/ops
 
-Autonomous orchestrator for [`authorss81/rb-apps`](https://github.com/authorss81/rb-apps) (Redblue Practical Apps (ARCHIVED - Migrated to rbl-app/ops)).
+Autonomous orchestrator for [`rbl-app/apps`](https://github.com/rbl-app/apps) (Redblue Practical Apps (<=4 Parallel Workers)).
 
 ## Workflows
 - `.github/workflows/worker.yml`: Up to 18 parallel OpenCode workers (2 reserved CI slots), executing `ops-core/dispatch.sh`.

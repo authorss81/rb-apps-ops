@@ -1,9 +1,9 @@
 {
-  "project": "authorss81-rb-apps",
-  "target": "authorss81/rb-apps",
-  "locked": true,
-  "lock_reason": "Migrated non-destructively to rbl-app/apps and rbl-app/ops; preserved as archive.",
-  "pending": 86,
+  "project": "rbl-app",
+  "target": "rbl-app/apps",
+  "locked": false,
+  "lock_reason": "Unlocked at Redblue core v0.4.1+. Owns utility/CLI/TUI & App-Phase 001..007 exclusively (disjoint from rb-apps-org servers).",
+  "pending": 90,
   "completed": 68,
   "phases": [
     {
@@ -460,15 +460,13 @@
         "Interrupted uploads resume or fail cleanly without corrupting repository indexes",
         "check and prune detect tampered packs, key mismatches, and concurrent lock holders"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 6,
       "deferred_attempts": 69,
       "reopened_count": 0,
       "needs_human_requeued": 2,
-      "requeued_at": "2026-12-12T01:23:16Z",
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-27T19:53:14Z"
+      "requeued_at": "2026-12-12T01:23:16Z"
     },
     {
       "id": "app-044",
@@ -3115,10 +3113,10 @@
       "status": "in_progress",
       "timeout_min": 120,
       "attempts": 8,
-      "deferred_attempts": 51,
+      "deferred_attempts": 60,
       "reopened_count": 0,
       "claimed_by": "worker-1",
-      "claimed_at": "2026-12-30T08:57:56Z"
+      "claimed_at": "2026-12-31T10:04:01Z"
     },
     {
       "id": "app-fix-196",
@@ -3131,13 +3129,11 @@
         "ops-core/verify.sh app-zoxide exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 101,
       "attempts": 3,
       "deferred_attempts": 79,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2026-12-30T09:58:14Z"
+      "reopened_count": 0
     },
     {
       "id": "app-fix-197",
@@ -3145,7 +3141,7 @@
       "is_fix": true,
       "priority": "fix",
       "title": "Fix failing suite: pass_manager",
-      "goal": "Make `ops-core/verify.sh pass_manager` exit 0. The nightly sweep failed with:\n  - \u001b[31m18. run_command backup and recover restore a corrupt vault\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m19. run_command handles help version unknown missing init and force\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m20. parse_cli_options extracts global flags and rejects bad values\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m21. parse_integer_range accepts only whole numbers in range\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m22. run_command dry-run validates mutations without writing\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m23. run_command end-of-options allows dash-prefixed entry names\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m24. vault integrity rejects tampered checks and entry blobs\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m25. vault shape rejects invalid base64 and control characters\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m26. authenticated recovery restores a backup after valid base64 tampering\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "goal": "Known failing sweep assertions (fix these first):\n  - Error: vault not found: /tmp/53048939b9594066b4bdb8efbff4ad54_missing.json\n  - Error: --iterations must be a whole number from 10000 to 20000\n  - Error: --password is disabled because secrets in argv leak via ps and /proc; use --password-file, --password-fd, or --password-stdin.\n  - Error: --new-password is disabled because secrets in argv leak; use --new-password-file, --new-password-fd, or --new-password-stdin.\n  - Error: wrong master password or corrupted vault\nOriginal goal: Make `ops-core/verify.sh pass_manager` exit 0. The nightly sweep failed with:\n  - \u001b[31m18. run_command backup and recover restore a corrupt vault\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m19. run_command handles help version unknown missing init and force\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m20. parse_cli_options extracts global flags and rejects bad values\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m21. parse_integer_range accepts only whole numbers in range\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m22. run_command dry-run validates mutations without writing\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m23. run_command end-of-options allows dash-prefixed entry names\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m24. vault integrity rejects tampered checks and entry blobs\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m25. vault shape rejects invalid base64 and control characters\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\n  - \u001b[31m26. authenticated recovery restores a backup after valid base64 tampering\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'PassManager'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
       "accept": [
         "ops-core/verify.sh pass_manager exits 0",
         "Every existing tests/ file for the target passes unchanged"
@@ -3156,7 +3152,7 @@
       "deferred_attempts": 26,
       "reopened_count": 0,
       "claimed_by": "worker-2",
-      "claimed_at": "2026-12-29T09:49:43Z"
+      "claimed_at": "2026-12-31T01:49:30Z"
     },
     {
       "id": "app-fix-198",
@@ -3164,18 +3160,16 @@
       "is_fix": true,
       "priority": "fix",
       "title": "Fix failing suite: app-stern",
-      "goal": "Make `ops-core/verify.sh app-stern` exit 0. The nightly sweep failed with:\n  - \u001b[31m11. stern: watch events add modify and delete pods and close stale streams\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m12. stern: replacement pod with a new UID gets new streams and old closes\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m13. stern: memory transport reconnects retain resource version and dedup lines\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m14. stern: 410 watch errors trigger a relist without duplicate output\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m15. stern: multiplexed output sorts by timestamp and colors active streams distinctly\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m16. stern: include and exclude filters run before rendered output\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m17. stern: cancellation closes streams and exits zero without more requests\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m18. stern: missing server and bad options report non-zero exits\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m19. stern: an empty pod list is a successful no-op\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "goal": "Known failing sweep assertions (fix these first):\n  - \u001b[31m11. stern: watch events add modify and delete pods and close stale streams\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m12. stern: replacement pod with a new UID gets new streams and old closes\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m13. stern: memory transport reconnects retain resource version and dedup lines\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m14. stern: 410 watch errors trigger a relist without duplicate output\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m15. stern: multiplexed output sorts by timestamp and colors active streams distinctly\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m16. stern: include and exclude filters run before rendered output\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m17. stern: cancellation closes streams and exits zero without more requests\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m18. stern: missing server and bad options report non-zero exits\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m19. stern: an empty pod list is a successful no-op\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\nOriginal goal: Make `ops-core/verify.sh app-stern` exit 0. The nightly sweep failed with:\n  - \u001b[31m11. stern: watch events add modify and delete pods and close stale streams\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m12. stern: replacement pod with a new UID gets new streams and old closes\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m13. stern: memory transport reconnects retain resource version and dedup lines\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m14. stern: 410 watch errors trigger a relist without duplicate output\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m15. stern: multiplexed output sorts by timestamp and colors active streams distinctly\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m16. stern: include and exclude filters run before rendered output\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m17. stern: cancellation closes streams and exits zero without more requests\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m18. stern: missing server and bad options report non-zero exits\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\n  - \u001b[31m19. stern: an empty pod list is a successful no-op\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'stern_core'\nRead the fai",
       "accept": [
         "ops-core/verify.sh app-stern exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
       "attempts": 3,
-      "deferred_attempts": 23,
-      "reopened_count": 0,
-      "claimed_by": "worker-2",
-      "claimed_at": "2026-12-30T09:42:39Z"
+      "deferred_attempts": 43,
+      "reopened_count": 0
     },
     {
       "id": "app-fix-199",
@@ -3188,11 +3182,13 @@
         "ops-core/verify.sh app-yq exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 7,
-      "deferred_attempts": 25,
-      "reopened_count": 0
+      "deferred_attempts": 26,
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2026-12-31T10:32:15Z"
     },
     {
       "id": "app-fix-200",
@@ -3205,13 +3201,11 @@
         "ops-core/verify.sh csv_inspector exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "attempts": 2,
-      "deferred_attempts": 12,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-30T09:14:39Z"
+      "attempts": 3,
+      "deferred_attempts": 14,
+      "reopened_count": 0
     },
     {
       "id": "app-fix-201",
@@ -3227,7 +3221,7 @@
       "status": "pending",
       "timeout_min": 120,
       "attempts": 5,
-      "deferred_attempts": 14,
+      "deferred_attempts": 17,
       "reopened_count": 0
     },
     {
@@ -3236,9 +3230,28 @@
       "is_fix": true,
       "priority": "fix",
       "title": "Fix failing suite: markdown_ide",
-      "goal": "Make `ops-core/verify.sh markdown_ide` exit 0. The nightly sweep failed with:\n  - \u001b[31m1. final review: inline emphasis cache and list continuation accumulation stay linear\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Maximum call depth of 1000 reached while calling 'MarkdownInline_bounded_limit_value'\n  - \u001b[31m2. final review: terminal control filtering, dirty delete, lock races and save replacements\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Module 'MarkdownHtml' has no function 'html_begin'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "goal": "Known failing sweep assertions (fix these first):\n  - \u001b[31m1. final review: inline emphasis cache and list continuation accumulation stay linear\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Maximum call depth of 1000 reached while calling 'MarkdownInline_bounded_limit_value'\n  - \u001b[31m2. final review: terminal control filtering, dirty delete, lock races and save replacements\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Module 'MarkdownHtml' has no function 'html_begin'\nOriginal goal: Make `ops-core/verify.sh markdown_ide` exit 0. The nightly sweep failed with:\n  - \u001b[31m1. final review: inline emphasis cache and list continuation accumulation stay linear\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Maximum call depth of 1000 reached while calling 'MarkdownInline_bounded_limit_value'\n  - \u001b[31m2. final review: terminal control filtering, dirty delete, lock races and save replacements\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Module 'MarkdownHtml' has no function 'html_begin'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
       "accept": [
         "ops-core/verify.sh markdown_ide exits 0",
+        "Every existing tests/ file for the target passes unchanged"
+      ],
+      "status": "in_progress",
+      "timeout_min": 120,
+      "attempts": 2,
+      "deferred_attempts": 2,
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2026-12-31T10:39:22Z"
+    },
+    {
+      "id": "app-fix-203",
+      "app": "todo_cli",
+      "is_fix": true,
+      "priority": "fix",
+      "title": "Fix failing suite: todo_cli",
+      "goal": "Known failing sweep assertions (fix these first):\n  - \u001b[31m3. slice3: saving over a corrupt main never destroys a good backup\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m4. slice3: failed saves leave no main or backup temporary siblings\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m5. slice3: backup and restore round trip through the automatic backup\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m6. slice3: explicit backup files can be written and restored\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m7. slice3: backup dry-run does not create the destination\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m8. slice3: backup and restore reject aliases missing files and bad arguments\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m9. slice3: check reports healthy missing and corrupt stores with backup guidance\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m10. slice3: lock waiting times out on a live owner and reclaims a dead one\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m11. slice3: cli parses lock and backup options including equals forms\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\nOriginal goal: Make `ops-core/verify.sh todo_cli` exit 0. The nightly sweep failed with:\n  - \u001b[31m3. slice3: saving over a corrupt main never destroys a good backup\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m4. slice3: failed saves leave no main or backup temporary siblings\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m5. slice3: backup and restore round trip through the automatic backup\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m6. slice3: explicit backup files can be written and restored\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m7. slice3: backup dry-run does not create the destination\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m8. slice3: backup and restore reject aliases missing files and bad arguments\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m9. slice3: check reports healthy missing and corrupt stores with backup guidance\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m10. slice3: lock waiting times out on a live owner and reclaims a dead one\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m11. slice3: cli parses lock and backup options including equals forms\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so th",
+      "accept": [
+        "ops-core/verify.sh todo_cli exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
       "status": "pending",
@@ -3248,20 +3261,18 @@
       "reopened_count": 0
     },
     {
-      "id": "app-fix-203",
-      "app": "todo_cli",
+      "id": "app-fix-204",
+      "app": "vector_canvas",
       "is_fix": true,
       "priority": "fix",
-      "title": "Fix failing suite: todo_cli",
-      "goal": "Make `ops-core/verify.sh todo_cli` exit 0. The nightly sweep failed with:\n  - \u001b[31m3. slice3: saving over a corrupt main never destroys a good backup\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m4. slice3: failed saves leave no main or backup temporary siblings\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m5. slice3: backup and restore round trip through the automatic backup\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m6. slice3: explicit backup files can be written and restored\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m7. slice3: backup dry-run does not create the destination\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m8. slice3: backup and restore reject aliases missing files and bad arguments\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m9. slice3: check reports healthy missing and corrupt stores with backup guidance\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m10. slice3: lock waiting times out on a live owner and reclaims a dead one\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\n  - \u001b[31m11. slice3: cli parses lock and backup options including equals forms\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'TodoCli'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
+      "title": "Fix failing suite: vector_canvas",
+      "goal": "Known failing sweep assertions (fix these first):\n  - \u001b[31m1. lock tokens use secure nonces and document-bound liveness\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: Values not equal: YesNo(true) vs YesNo(false)\n  - Expected: YesNo(true)\n  - Actual: YesNo(false)\nOriginal goal: Make `ops-core/verify.sh vector_canvas` exit 0. The nightly sweep failed with:\n  - \u001b[31m1. lock tokens use secure nonces and document-bound liveness\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'VectorCanvas'\n  - \u001b[31m2. special-device rejection covers virtual files and non-regular kinds\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'VectorCanvas'\n  - \u001b[31m3. SVG point helper clamps extreme finite coordinates before arithmetic\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'VectorCanvas'\n  - \u001b[31m4. codepoint decoding validates UTF-8 scalar boundaries\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'VectorCanvas'\n  - \u001b[31m5. parse warning list is capped at exactly MAX_WARNINGS\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'VectorCanvas'\n  - \u001b[31m6. direct line split helper bounds hostile line floods and oversized input\u001b[0m: \u001b[31mFAILED\u001b[0m\n  - Error: RuntimeError: Cannot find module 'VectorCanvas'\nRead the failing tests and the implementation, then fix the implementation (src/, modules/) so those exact assertions pass. Never delete, skip, or weaken a test to get green; keep every currently working API and behaviour.",
       "accept": [
-        "ops-core/verify.sh todo_cli exits 0",
+        "ops-core/verify.sh vector_canvas exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "in_progress",
-      "timeout_min": 120,
-      "claimed_by": "worker-3",
-      "claimed_at": "2026-12-30T09:57:30Z"
+      "status": "pending",
+      "timeout_min": 120
     }
   ]
 }
