@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 267,
+  "pending": 266,
   "completed": 68,
   "phases": [
     {
@@ -6216,8 +6216,10 @@
         "Supports dry-run, output-to-file, and idempotent regeneration with no git worktree mutations",
         "Handles empty history, detached HEAD, annotated/lightweight tags, and invalid commit messages with clear errors"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 62,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:35:06Z"
     },
     {
       "id": "app-366",
