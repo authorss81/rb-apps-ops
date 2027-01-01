@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 177,
+  "pending": 176,
   "completed": 68,
   "phases": [
     {
@@ -4830,8 +4830,10 @@
         "Handles rotated/truncated files, malformed lines, and timestamp jumps without crashing or losing cursor state.",
         "Maintains bounded memory and responsive scrolling on large fixture logs with automated performance checks."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 101,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:56:00Z"
     },
     {
       "id": "app-289",
