@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -5766,8 +5766,10 @@
         "Invalid targets, timeouts, TLS errors, and server resets are recorded without crashing.",
         "SIGINT stops the attack promptly and emits partial results and a summary."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 74,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:23:01Z"
     },
     {
       "id": "app-341",
