@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 266,
+  "pending": 267,
   "completed": 68,
   "phases": [
     {
@@ -6036,10 +6036,11 @@
         "--exec runs a command per result with {} substitution and propagates non-zero exit codes safely.",
         "Unreadable directories emit warnings to stderr without aborting the walk, and JSON output is valid."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 66,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:30:50Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-356",
