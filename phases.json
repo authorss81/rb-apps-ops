@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 236,
+  "pending": 237,
   "completed": 68,
   "phases": [
     {
@@ -5730,10 +5730,11 @@
         "Merge-conflict and detached-HEAD repositories render clear state warnings.",
         "Git command failures display in-app errors and do not crash the TUI."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 75,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:22:15Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-339",
