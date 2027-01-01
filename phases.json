@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4773,11 +4773,13 @@
         "Incremental rebuilds update only affected outputs while matching clean builds.",
         "Malformed front matter or template errors fail with actionable non-zero diagnostics."
       ],
-      "status": "pending",
-      "timeout_min": 104,
+      "status": "in_progress",
+      "timeout_min": 56,
       "attempts": 0,
       "deferred_attempts": 12,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-01T23:28:39Z"
     },
     {
       "id": "app-282",
