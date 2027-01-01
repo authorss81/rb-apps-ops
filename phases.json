@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6738,8 +6738,10 @@
         "Tampered ciphertext, wrong recipients, truncated headers, and bad passphrases fail with non-zero status and do not leave partial plaintext at the destination.",
         "Output files are created atomically with restrictive permissions, refusing to overwrite unless --force is supplied; large files are processed in bounded memory."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 49,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:48:31Z"
     },
     {
       "id": "app-395",
