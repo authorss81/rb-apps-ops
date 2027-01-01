@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -4318,11 +4318,13 @@
         "Unauthorized or bad-origin upgrade requests are rejected before spawning a shell",
         "Disconnects terminate the child process and release PTY and file descriptors without zombies"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 116,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-01T13:25:01Z"
     },
     {
       "id": "app-258",
