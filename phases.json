@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6576,8 +6576,10 @@
         "--exec and --exec-batch replace placeholders safely without shell interpolation, propagate child exit status, and stop cleanly on SIGINT.",
         "Traversal exits 0 on normal completion, 1 for recoverable I/O errors when strict mode is enabled, and never panics on invalid UTF-8 paths or symlink loops."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 53,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:44:45Z"
     },
     {
       "id": "app-386",
