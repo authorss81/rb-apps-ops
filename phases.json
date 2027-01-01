@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6756,8 +6756,10 @@
         "Multi-select mode emits selected entries in selection order and preserves them across query changes.",
         "Non-interactive mode and Ctrl-C exit with correct status codes and restore the terminal."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 49,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:48:45Z"
     },
     {
       "id": "app-396",
