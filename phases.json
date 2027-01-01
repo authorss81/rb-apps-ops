@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 116,
+  "pending": 117,
   "completed": 68,
   "phases": [
     {
@@ -3642,10 +3642,11 @@
         "Reports parse errors and runtime type errors with source location information and a nonzero exit code.",
         "Handles missing keys and null values predictably without crashing or silently producing corrupted output."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:20:07Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-223",
