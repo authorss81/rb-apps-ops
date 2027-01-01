@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -6754,11 +6754,13 @@
         "JSON output is valid and omits or nulls unavailable module values without failing",
         "Malformed configuration and unavailable /proc data are reported gracefully with documented exit behavior"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 57,
       "attempts": 0,
       "deferred_attempts": 3,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-01T14:27:43Z"
     },
     {
       "id": "app-382",
