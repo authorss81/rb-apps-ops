@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -4117,11 +4117,13 @@
         "A slow subscriber with a full in-flight window does not stall publishing clients or the acceptor loop.",
         "Malformed or oversized MQTT packets close only the offending connection with the expected reason code, and clean disconnect removes session state."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T12:46:05Z"
     },
     {
       "id": "app-247",
