@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -5778,11 +5778,13 @@
         "Reports missing socket, permission denied, and malformed stats responses without panicking and exits non-zero in one-shot mode.",
         "Tests use fixture or fake runtime sockets to cover containers appearing and disappearing, signal cancellation, and empty listings."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 77,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:06:37Z"
     },
     {
       "id": "app-333",
