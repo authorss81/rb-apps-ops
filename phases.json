@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 177,
+  "pending": 176,
   "completed": 68,
   "phases": [
     {
@@ -4848,8 +4848,10 @@
         "Handles unreachable clusters, expired credentials, RBAC denials, and watch disconnects with clear errors and retries.",
         "Renders deterministic snapshots against mock Kubernetes API fixtures and passes race tests for watchers."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 101,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:56:19Z"
     },
     {
       "id": "app-290",
