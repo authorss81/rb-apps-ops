@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 116,
   "completed": 68,
   "phases": [
     {
@@ -3459,8 +3459,10 @@
         "Surfaces kubeconfig/auth errors in a dismissible banner rather than crashing.",
         "Includes CLI flags for --namespace, --kubeconfig, and --context with validation."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:15:40Z"
     },
     {
       "id": "app-213",
