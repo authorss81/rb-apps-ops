@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 207,
+  "pending": 206,
   "completed": 68,
   "phases": [
     {
@@ -5442,8 +5442,10 @@
         "Multipart MIME, HTML-only bodies, and attachments render with size limits",
         "TLS/auth errors and malformed messages surface non-fatally without corrupting local cache"
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 85,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:12:35Z"
     },
     {
       "id": "app-323",
