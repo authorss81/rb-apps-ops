@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -7915,8 +7915,10 @@
         "Unauthorized users cannot read or mutate private memos or attachments.",
         "Invalid tags, missing resources, and duplicate idempotency keys return consistent API errors."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:21:14Z"
     },
     {
       "id": "app-442",
