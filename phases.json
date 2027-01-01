@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 236,
+  "pending": 237,
   "completed": 68,
   "phases": [
     {
@@ -5694,10 +5694,11 @@
         "Execute mode handles multiple placeholders, spaces in paths, and non-zero child exits.",
         "Permission errors are reported without aborting traversal of accessible siblings."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 76,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:21:36Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-337",
