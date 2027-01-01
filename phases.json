@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 266,
+  "pending": 267,
   "completed": 68,
   "phases": [
     {
@@ -6468,10 +6468,11 @@
         "Theme and layout flags are deterministic and configuration files override defaults predictably",
         "Malformed patches and empty stdin exit cleanly without emitting broken ANSI sequences"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 58,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:39:33Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-380",
