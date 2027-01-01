@@ -89,11 +89,11 @@ jobs:
                       continue
                   target = p.get("package") or p.get("app") or p.get("component") or ""
                   if target:
-                      area = "packages" if p.get("package") else ("apps" if p.get("app") else "src")
+                      _scope = f"apps/{target}/ (src/ and tests/)"
                       p["goal"] = (
-                          f"Requeued after retirement. Work only inside {area}/{target}/: read src/ and tests/, "
+                          f"Requeued after retirement. Work only inside {_scope}: read the existing code and tests, "
                           f"then WRITE code. Add at least one new edge-case/failure test per public function that "
-                          f"tests/ does not already cover, and fix src/ so all tests (old and new) pass. "
+                          f"tests do not already cover, and fix the implementation so all tests (old and new) pass. "
                           f"Original goal: " + str(p.get("goal") or p.get("title") or "")
                       )[:1800]
                   p["status"] = "pending"
