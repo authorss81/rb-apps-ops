@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -7931,8 +7931,10 @@
         "Reducer expressions transform the displayed value and preserve path navigation.",
         "Invalid input and terminal resize or quit sequences restore the terminal and return clear errors."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:21:33Z"
     }
   ],
   "harden_cursor": 11
