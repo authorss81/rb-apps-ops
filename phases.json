@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -4263,11 +4263,13 @@
         "Keep-alive reuse, custom headers, POST bodies, timeouts, and redirect policies behave as specified, with connection errors reported per request rather than aborting the run.",
         "Ctrl-C stops issuing new requests, drains in-flight work, prints consistent partial results, and exits without hanging sockets."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 118,
       "attempts": 0,
       "deferred_attempts": 1,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T12:49:10Z"
     },
     {
       "id": "app-255",
