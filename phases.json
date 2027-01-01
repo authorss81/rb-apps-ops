@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 87,
+  "pending": 86,
   "completed": 68,
   "phases": [
     {
@@ -2723,8 +2723,10 @@
         "Rate-limit responses trigger bounded exponential backoff.",
         "--json emits only requested fields and never leaks tokens."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T04:44:10Z"
     },
     {
       "id": "app-168",
