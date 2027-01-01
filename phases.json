@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -4171,11 +4171,13 @@
         "Dot-stuffed DATA, 8BITMIME payloads, and STARTTLS sessions are accepted correctly, while oversized messages receive a 552 response and leave existing mail intact.",
         "Retention limits evict oldest messages deterministically and concurrent SMTP delivery plus API reads remain race-free."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-01T13:21:59Z"
     },
     {
       "id": "app-250",
