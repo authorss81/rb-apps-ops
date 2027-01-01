@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 116,
   "completed": 68,
   "phases": [
     {
@@ -3804,8 +3804,10 @@
         "When the primary upstream times out or refuses connections, queries fail over to the next healthy upstream and recover after it returns.",
         "Malformed packets, oversized TCP responses, and concurrent queries do not crash the server or corrupt response IDs."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:24:20Z"
     },
     {
       "id": "app-232",
