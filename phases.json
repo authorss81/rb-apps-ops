@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 116,
   "completed": 68,
   "phases": [
     {
@@ -3696,8 +3696,10 @@
         "Recovers from daemon restarts by marking or reaping orphaned jobs and preserving queue ordering.",
         "Returns clear exit codes and diagnostics for unknown task IDs, invalid limits, and failed command launches."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:21:44Z"
     },
     {
       "id": "app-226",
