@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 297,
+  "pending": 296,
   "completed": 68,
   "phases": [
     {
@@ -6864,8 +6864,10 @@
         "Syntax highlighting follows the active file type and does not break on long lines or invalid UTF-8.",
         "Crash signals and terminal resize restore or redraw the terminal cleanly, and unsaved changes prompt before quit."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 46,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:51:46Z"
     },
     {
       "id": "app-402",
