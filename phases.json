@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -7717,8 +7717,10 @@
         "Enforces authentication and rejects path traversal, hidden-file access when disabled, and symlink escapes.",
         "Tests cover range boundaries, HEAD, CORS preflight, auth failures, and concurrent uploads."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:18:37Z"
     },
     {
       "id": "app-431",
