@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 176,
+  "pending": 177,
   "completed": 68,
   "phases": [
     {
@@ -4866,10 +4866,11 @@
         "Concurrent updates use locking or atomic writes and never corrupt the history database.",
         "Edge tests cover deleted directories, symlink targets, case-insensitive matching, and empty databases."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 101,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:56:34Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-291",
