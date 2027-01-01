@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 197,
+  "pending": 196,
   "completed": 68,
   "phases": [
     {
@@ -7519,8 +7519,10 @@
         "Symlink handling never follows loops unless explicitly enabled.",
         "Deletion requires confirmation and permission failures are surfaced per entry."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 120,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T13:17:34Z"
     },
     {
       "id": "app-420",
