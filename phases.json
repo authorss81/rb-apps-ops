@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 236,
+  "pending": 237,
   "completed": 68,
   "phases": [
     {
@@ -5640,10 +5640,11 @@
         "Applies bounded buffering and closes both sides of tunnels on EOF, reset, or auth failure without leaking goroutines or file descriptors.",
         "Integration tests use loopback servers for bidirectional transfer, auth rejection, malformed frames, reverse tunnels, and reconnect."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 77,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T09:20:24Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-334",
