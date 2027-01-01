@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 207,
+  "pending": 206,
   "completed": 68,
   "phases": [
     {
@@ -5046,8 +5046,10 @@
         "Malformed input reports line and column, and deep nesting or invalid UTF-8 is rejected with a bounded, clear error.",
         "Tests cover compact/raw/slurp modes, deterministic key ordering, exit codes, and broken-pipe behavior."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 93,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:04:06Z"
     },
     {
       "id": "app-301",
