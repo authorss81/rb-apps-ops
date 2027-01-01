@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 198,
+  "pending": 197,
   "completed": 68,
   "phases": [
     {
@@ -4354,11 +4354,13 @@
         "Container image scanning accepts a local OCI or docker archive and reports layer provenance",
         "Malformed manifests produce warnings while remaining packages are still reported, and exit status distinguishes partial scan failures"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 115,
       "attempts": 0,
       "deferred_attempts": 2,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-01T13:29:45Z"
     },
     {
       "id": "app-260",
