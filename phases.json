@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 237,
+  "pending": 236,
   "completed": 68,
   "phases": [
     {
@@ -5568,8 +5568,10 @@
         "TUI mode supports file navigation, scrolling, incremental search, reload, and quit, with clean restoration of terminal state on errors or SIGINT.",
         "Tests cover empty files, malformed Markdown, wide tables, unicode, missing files, and ANSI-free piped output."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 79,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T09:18:42Z"
     },
     {
       "id": "app-330",
