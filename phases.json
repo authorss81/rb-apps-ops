@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 117,
+  "pending": 147,
   "completed": 68,
   "phases": [
     {
@@ -3863,7 +3863,457 @@
       "attempts": 0,
       "deferred_attempts": 1,
       "reopened_count": 0
+    },
+    {
+      "id": "app-235",
+      "app": "fuzzy_finder",
+      "title": "Fuzzy Finder Slice 1: Streaming matcher, multi-select, and preview pane",
+      "goal": "Implement a terminal fuzzy finder that streams candidate lines from stdin or a directory walker, ranks matches with a subsequence scorer, and renders a responsive TUI with scrolling, query editing, and multi-select toggles. Handle empty input, very large streams, ANSI-colored candidates, terminal resize, Ctrl-C/Ctrl-D, and non-TTY fallback output deterministically.",
+      "accept": [
+        "ops-core/verify.sh fuzzy_finder exits 0",
+        "Streams at least 100k candidate lines without loading the full set into memory and exits cleanly on EOF.",
+        "Supports typed query refinement, backspace, arrow/Ctrl navigation, Tab multi-select, and Enter selection.",
+        "Preview pane refreshes for the highlighted row and respects configurable preview command timeouts.",
+        "Non-TTY mode prints selected lines only and returns distinct exit codes for no match, cancel, and error."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-236",
+      "app": "file_finder",
+      "title": "File Finder Slice 1: Parallel traversal with gitignore and regex filtering",
+      "goal": "Build a fast recursive file finder with parallel directory traversal, regex or literal name matching, type filters, hidden-file toggles, and hierarchical gitignore handling. Ensure symlink cycles, permission errors, broken ignore files, Unicode paths, and deep trees are handled without crashes or duplicate results.",
+      "accept": [
+        "ops-core/verify.sh file_finder exits 0",
+        "Finds files matching a regex pattern while respecting .gitignore, .ignore, and nested ignore files.",
+        "Supports --hidden, --type file|dir|symlink, --max-depth, and deterministic sorted output.",
+        "Skips unreadable directories with diagnostics while still returning other matches and exit code 0.",
+        "Traversal of a synthetic tree with symlink loops terminates without duplication or hangs."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-237",
+      "app": "disk_usage",
+      "title": "Disk Usage Analyzer Slice 1: Parallel scan, hardlink dedup, and tree report",
+      "goal": "Create a disk usage analyzer that scans directory trees in parallel, deduplicates hardlinks by device/inode, and renders a sorted human-readable tree with percentage bars. Handle sparse files, permission-denied paths, symlink boundaries, min-size thresholds, and cancellation during large scans.",
+      "accept": [
+        "ops-core/verify.sh disk_usage exits 0",
+        "Reports apparent and allocated sizes for files and directories with correct hardlink deduplication.",
+        "Produces stable sorted output with configurable depth, min-size filtering, and optional JSON mode.",
+        "Permission errors are reported on stderr without aborting the overall scan.",
+        "Interrupting a scan terminates workers promptly and does not emit partial corrupted JSON."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-238",
+      "app": "hex_viewer",
+      "title": "Hex Viewer Slice 1: Streaming binary inspector with ANSI byte classes",
+      "goal": "Implement a streaming hex dumper that reads files or stdin in bounded chunks and renders offsets, hex bytes, ASCII columns, and ANSI color classes for printable, control, whitespace, and non-ASCII bytes. Support configurable width, offset base, length limits, and clean handling of truncated or unreadable inputs.",
+      "accept": [
+        "ops-core/verify.sh hex_viewer exits 0",
+        "Dumps files larger than memory using bounded buffering and preserves exact byte alignment across chunk boundaries.",
+        "Colorizes byte categories and disables ANSI automatically when stdout is not a TTY.",
+        "Supports --length, --skip, --width, and --base hexadecimal/decimal with validated bounds.",
+        "Empty files, stdin, binary NUL bytes, and missing files produce correct output or exit codes."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-239",
+      "app": "archive_cli",
+      "title": "Archive CLI Slice 1: Format detection, safe extract, and atomic compression",
+      "goal": "Build a multi-format archive tool that detects tar, zip, gzip, bzip2, xz, and zstd inputs, compresses files into archives, and extracts them safely into a destination directory. Enforce path-traversal protection during extraction, preserve file modes where supported, and write outputs atomically so failed operations leave no partial archives.",
+      "accept": [
+        "ops-core/verify.sh archive_cli exits 0",
+        "Detects supported formats by content and extension, with explicit override flags.",
+        "Rejects absolute paths and ../ traversal entries during extraction without writing outside the destination.",
+        "Failed compression or extraction removes temporary files and exits nonzero with a clear diagnostic.",
+        "Round-trips nested directories, empty files, Unicode names, and read-only permissions in tests."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-240",
+      "app": "backup_tool",
+      "title": "Backup Tool Slice 1: Content-addressed snapshots, dedup, and restore CLI",
+      "goal": "Implement a local backup engine with content-addressed chunk storage, snapshot manifests, incremental deduplication, and restore/verify commands. Design repository writes to be crash-consistent via temporary files and atomic renames, and handle missing chunks, corrupted metadata, interrupted backups, and concurrent repository locks explicitly.",
+      "accept": [
+        "ops-core/verify.sh backup_tool exits 0",
+        "Creates snapshots of nested trees, restores them byte-for-byte, and verifies checksums end-to-end.",
+        "Identical chunks across snapshots are stored once and snapshots correctly reference deduplicated content.",
+        "An interrupted backup leaves no visible partial snapshot and can be retried cleanly.",
+        "Repository lock contention and corrupted chunk detection return clear nonzero errors without modifying source data."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-241",
+      "app": "dns_client",
+      "title": "DNS Client Slice 1: Query wire encoding, record rendering, and JSON output",
+      "goal": "Build a DNS lookup CLI that encodes A, AAAA, MX, TXT, CNAME, NS, and SRV queries over UDP with TCP fallback, parses compressed response names safely, and renders human-readable or JSON output. Handle timeouts, truncated responses, malformed packets, custom resolvers, and multiple record answers without hanging or panicking.",
+      "accept": [
+        "ops-core/verify.sh dns_client exits 0",
+        "Queries local mock DNS servers for supported record types and renders every answer correctly.",
+        "Falls back from UDP to TCP on truncation and honors configurable timeout and retry counts.",
+        "JSON mode emits stable structured records including name, type, TTL, and decoded data.",
+        "Malformed or truncated DNS packets produce a controlled error and nonzero exit code."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-242",
+      "app": "file_transfer",
+      "title": "File Transfer Slice 1: PAKE handshake, chunked relay, and resume support",
+      "goal": "Implement a secure CLI file transfer tool with a short-code PAKE handshake, chunked encrypted transfer over a relay or direct TCP connection, and resumable downloads verified by content hash. Handle interrupted transfers, duplicate chunks, wrong codes, oversized files, and relay disconnects with bounded memory and explicit cleanup.",
+      "accept": [
+        "ops-core/verify.sh file_transfer exits 0",
+        "Transfers single files and directories between two local CLI processes with integrity verification.",
+        "Resumes an interrupted download without retransmitting already verified chunks.",
+        "Rejects incorrect transfer codes and tampered chunks with nonzero exit status and no partial final file.",
+        "Memory usage remains bounded while transferring a file larger than available RAM in tests."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-243",
+      "app": "grpc_client",
+      "title": "gRPC Client Slice 1: Server reflection, unary/streaming calls, and JSON output",
+      "goal": "Create a gRPC command-line client that discovers services via server reflection or proto files, supports unary and streaming RPCs, and sends/receives JSON or protobuf payloads with metadata headers. Handle unavailable servers, reflection failures, invalid JSON, stream cancellation, deadlines, and non-OK status codes with precise diagnostics.",
+      "accept": [
+        "ops-core/verify.sh grpc_client exits 0",
+        "Lists services and methods from a mock server using reflection and invokes unary RPCs with JSON input.",
+        "Supports client-streaming, server-streaming, and bidirectional calls including deadline cancellation.",
+        "Attaches custom metadata headers and reports gRPC status code, message, and details on failure.",
+        "Invalid payloads, missing methods, and unreachable servers exit nonzero without leaking connections."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-244",
+      "app": "secret_scanner",
+      "title": "Secret Scanner Slice 1: Regex rules, entropy checks, and redacted reports",
+      "goal": "Build a repository secret scanner that loads configurable regex and entropy rules, scans tracked files and git history ranges, and reports findings with file, line, rule ID, and redacted evidence. Avoid false positives from binary files, vendor directories, allowlists, and test fixtures while bounding memory and scan time on large histories.",
+      "accept": [
+        "ops-core/verify.sh secret_scanner exits 0",
+        "Detects seeded API keys and tokens in working-tree files and commit diffs with correct line locations.",
+        "Redacts matched secrets by default and emits SARIF or JSON reports only when requested.",
+        "Honors .gitleaksignore-style allowlists, rule-specific excludes, and binary-file skipping.",
+        "Exit codes distinguish clean scans, findings, configuration errors, and invalid git revisions."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-245",
+      "app": "rb-memcache",
+      "title": "Memcached-Compatible Cache Server: Text Protocol, TTL & LRU Eviction",
+      "goal": "Implement a single-binary memcached-compatible server exposing the classic text protocol over TCP with get/set/add/replace/delete/incr/decr/touch/stats commands. Store items in a bounded slab-style arena with lazy plus active TTL expiration, LRU eviction under memory limits, and atomic counters. Handle partial reads, pipelined commands, multi-key gets, and malformed frames without crashing or leaking connections.",
+      "accept": [
+        "ops-core/verify.sh rb-memcache exits 0",
+        "`set`/`get`/`add`/`replace`/`delete`/`incr`/`decr`/`touch` round-trip binary-safe values up to the configured item limit, returning exact memcached status lines.",
+        "Expired keys return `END` and are reclaimed by both lazy lookup and periodic active expiry; LRU eviction keeps memory below `-m` bytes.",
+        "Pipelined and partial TCP frames are parsed correctly across chunk boundaries, with `stats` reporting hits, misses, evictions, and current item counts.",
+        "Concurrent clients can increment the same counter without lost updates, and malformed commands produce `ERROR` responses while the server stays alive."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-246",
+      "app": "rb-mqtt-broker",
+      "title": "MQTT 3.1.1/5.0 Broker: QoS Sessions, Retained Messages & Wildcard Subscriptions",
+      "goal": "Build an embeddable MQTT broker with CONNECT/CONNACK, PUBLISH, SUBSCRIBE/UNSUBSCRIBE, PINGREQ, and DISCONNECT handling over TCP, including clean-session and persistent-session semantics. Route messages through single-level and multi-level wildcard topic filters, retain the last message per topic, and enforce per-client in-flight windows with QoS 1/2 acknowledgements. Ensure slow or disconnecting clients cannot block the event loop or corrupt shared subscription state.",
+      "accept": [
+        "ops-core/verify.sh rb-mqtt-broker exits 0",
+        "QoS 0/1/2 publish-subscribe flows complete with correct packet identifiers and duplicate suppression, including persistent sessions that replay queued messages after reconnect.",
+        "Retained messages are delivered on new matching subscriptions and cleared by an empty retained payload; wildcard filters match and exclude topics according to MQTT rules.",
+        "A slow subscriber with a full in-flight window does not stall publishing clients or the acceptor loop.",
+        "Malformed or oversized MQTT packets close only the offending connection with the expected reason code, and clean disconnect removes session state."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-247",
+      "app": "rb-search-engine",
+      "title": "Full-Text Search HTTP Server: Indexing, Typo Tolerance, Filtering & Ranking",
+      "goal": "Provide a Meilisearch-compatible HTTP API for creating indexes, upserting documents, deleting documents, and executing ranked search queries with typo tolerance, prefix matching, and facet filters. Maintain an inverted index with positional phrase support and configurable ranking rules, and persist index snapshots atomically so restarts preserve data. Process writes through a serialized task queue while serving concurrent reads from consistent snapshots.",
+      "accept": [
+        "ops-core/verify.sh rb-search-engine exits 0",
+        "`POST /indexes/{uid}/documents` and `POST /indexes/{uid}/search` support filtering, sort, limit/offset, attributesToRetrieve, and facet distribution with stable relevance ordering.",
+        "Typo tolerance, prefix search, and phrase queries return expected hits across a multi-thousand-document corpus.",
+        "Crash/restart after acknowledged writes restores the committed index snapshot without duplicate documents or partial updates.",
+        "Concurrent search requests during bulk indexing never observe torn documents or deadlock, and invalid index settings return structured 400 errors."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-248",
+      "app": "rb-socks5",
+      "title": "SOCKS5 Proxy Server: No-Auth/User-Pass, CONNECT & UDP Associate",
+      "goal": "Implement a lightweight SOCKS5 TCP/UDP proxy supporting method negotiation, username/password authentication, IPv4/IPv6/domain CONNECT targets, and UDP ASSOCIATE relay sessions. Enforce configurable allow/deny CIDR rules and connection limits while propagating half-close and idle timeouts correctly. Keep the event loop non-blocking so many simultaneous tunnels and UDP flows share one process without per-connection thread explosions.",
+      "accept": [
+        "ops-core/verify.sh rb-socks5 exits 0",
+        "Standard SOCKS5 clients negotiate no-auth and RFC 1929 user/pass auth, then complete IPv4, IPv6, and domain-name CONNECT requests with bidirectional half-close support.",
+        "UDP ASSOCIATE relays datagrams between client and target with correct SOCKS5 UDP headers and expires idle associations after the configured timeout.",
+        "CIDR allow/deny rules reject disallowed targets with appropriate reply codes without attempting outbound connections.",
+        "Hundreds of concurrent tunnels plus malformed handshakes do not crash, leak file descriptors, or block unrelated connections."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-249",
+      "app": "rb-mail-sink",
+      "title": "SMTP Capture Server & Web Inbox: Multi-Recipient Storage, Search & API",
+      "goal": "Build a Mailpit-compatible SMTP sink that accepts mail on SMTP/STARTTLS, stores messages with headers, text/HTML bodies, and attachments, and serves an embedded web UI plus REST API for inbox listing, search, and deletion. Support SMTP AUTH, size limits, multiple recipients, and graceful handling of DATA dot-stuffing and CRLF normalization. Isolate message storage per ID with bounded retention so high-volume capture does not grow without limit.",
+      "accept": [
+        "ops-core/verify.sh rb-mail-sink exits 0",
+        "SMTP clients can deliver plain, HTML, multipart, and attachment messages to multiple recipients; messages appear in the inbox with decoded headers and bodies.",
+        "REST endpoints list, search, inspect, download attachments, and delete messages, and the embedded UI renders the same data without external assets.",
+        "Dot-stuffed DATA, 8BITMIME payloads, and STARTTLS sessions are accepted correctly, while oversized messages receive a 552 response and leave existing mail intact.",
+        "Retention limits evict oldest messages deterministically and concurrent SMTP delivery plus API reads remain race-free."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-250",
+      "app": "rb-tui-git",
+      "title": "Terminal Git Client: Staging, Commits, Branch/Stash Ops & Diff Panes",
+      "goal": "Create a lazygit-inspired TUI that inspects a repository through a Git command service and presents status, branches, commits, stashes, and diff panes with keyboard navigation. Support line/hunk staging, committing, amending, checking out branches, rebasing, stashing, and push/pull with clear confirmation and error states. Keep the UI responsive by running Git operations asynchronously and redrawing terminal-safe diffs with color and scroll preservation.",
+      "accept": [
+        "ops-core/verify.sh rb-tui-git exits 0",
+        "Users can stage/unstage files and individual hunks, write commit messages, and see the new commit immediately in the log pane.",
+        "Branch checkout, create, merge, rebase, stash push/pop, and discard flows run against a temporary repo fixture and surface non-zero Git stderr without exiting the TUI.",
+        "Diff panes render staged/unstaged hunks with correct context and survive terminal resize and narrow widths without corruption.",
+        "All destructive actions require explicit confirmation and cancellation leaves repository state unchanged."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-251",
+      "app": "rb-tui-sql",
+      "title": "TUI SQL Workbench: Query Editor, Result Grid & Schema Browser",
+      "goal": "Port Harlequin's terminal workflow into a database-agnostic TUI with an SQL editor, scrollable result grid, schema/table browser, and query history. Execute queries asynchronously with cancellation, row and byte limits, and clear errors that preserve the current editor buffer. Render NULLs, blobs, wide columns, and large result sets with stable table formatting and keyboard-driven export to CSV/JSON.",
+      "accept": [
+        "ops-core/verify.sh rb-tui-sql exits 0",
+        "Connecting to a SQLite fixture lists tables and columns in the schema browser, runs multi-statement SQL, and shows typed results with NULL and binary cells clearly marked.",
+        "Long-running queries can be cancelled from the UI without freezing input, and failures leave the editor content and prior results available.",
+        "Result navigation supports horizontal/vertical scrolling, row detail view, and CSV/JSON export that matches the displayed columns.",
+        "Terminal resizing and narrow panes preserve layout, and query history persists across restarts of the session."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-252",
+      "app": "rb-log-viewer",
+      "title": "Log Viewer TUI: Live Follow, Regex Filters, Histograms & SQL Queries",
+      "goal": "Implement an lnav-style log viewer that tails multiple files, detects timestamps and log levels, and provides incremental regex filtering, highlighting, and a time histogram. Offer a SQL-like query mode over parsed log fields, bookmarking between files, and follow mode that survives rotation and truncation. Stream large logs with bounded memory and keep rendering incremental so multi-hundred-megabyte files remain navigable.",
+      "accept": [
+        "ops-core/verify.sh rb-log-viewer exits 0",
+        "Following appended lines to one or more files updates the view and histogram live, including after log rotation/truncation.",
+        "Regex include/exclude filters and level filters update results incrementally and preserve the current scroll anchor.",
+        "SQL queries over extracted timestamp/level/message fields return correct aggregates and can jump to matching lines.",
+        "Opening a large generated log uses bounded memory, remains responsive to key input, and malformed lines are displayed without aborting the parser."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-253",
+      "app": "rb-dns-server",
+      "title": "Authoritative & Forwarding DNS Server: Zones, Caching & Upstream Policies",
+      "goal": "Build a CoreDNS-style DNS server supporting authoritative zone records loaded from files, recursive forwarding to upstream resolvers, response caching with TTL shrinkage, and basic blocklist/rewrite middleware. Parse and emit wire-format DNS over UDP and TCP, including EDNS(0), truncation fallback, and concurrent upstream queries with timeouts. Make plugin behavior observable through a metrics endpoint and structured query logs.",
+      "accept": [
+        "ops-core/verify.sh rb-dns-server exits 0",
+        "`dig`/`nslookup` queries against configured A, AAAA, MX, TXT, and CNAME zone records return authoritative answers with correct TTLs and NXDOMAIN/NODATA behavior.",
+        "Forwarded queries hit the configured upstream with timeout/retry handling, and cached responses decrement TTLs until expiry while honoring zero-TTL records.",
+        "UDP responses exceeding the client-advertised payload size set TC and are served correctly over TCP; EDNS(0) OPT records are handled safely.",
+        "Rewrite and blocklist rules apply deterministically, and a query-rate or metrics endpoint reports counts by plugin without unbounded label growth."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-254",
+      "app": "rb-http-bench",
+      "title": "HTTP Load Tester CLI: Concurrency, RPS Limits, Latency Histograms & URL Files",
+      "goal": "Create an oha-style HTTP benchmarking CLI supporting HTTP/1.1 keep-alive and connection reuse, configurable concurrency, request rate shaping, method/header/body options, and URL input files. Collect per-status counts and latency percentiles via a bounded histogram, and render a live progress view plus a final human or JSON summary. Handle slow servers, connection resets, timeouts, and Ctrl-C cancellation cleanly with accurate partial statistics.",
+      "accept": [
+        "ops-core/verify.sh rb-http-bench exits 0",
+        "A local test server receives exactly the configured request count or runs until duration, with observed concurrency never exceeding `-c` and rate shaping approximating `-q`.",
+        "Latency percentiles, status-code counts, error categories, and throughput in the final summary and JSON output agree with server-side counters within tolerance.",
+        "Keep-alive reuse, custom headers, POST bodies, timeouts, and redirect policies behave as specified, with connection errors reported per request rather than aborting the run.",
+        "Ctrl-C stops issuing new requests, drains in-flight work, prints consistent partial results, and exits without hanging sockets."
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-255",
+      "app": "delta_diff",
+      "title": "Side-by-Side Git Diff & Syntax-Highlighted Pager",
+      "goal": "Build a git diff post-processor compatible with git-delta that parses unified diff hunks, aligns removed and added lines side-by-side, and applies syntax highlighting plus line-number gutters. It must handle binary diffs, rename and copy headers, combined diffs, extremely long lines, and missing color terminals by degrading to plain unified output.",
+      "accept": [
+        "ops-core/verify.sh delta_diff exits 0",
+        "Side-by-side and inline modes render hunks with correct old and new line numbers for added, removed, and context lines",
+        "Syntax highlighting uses file-extension detection and respects NO_COLOR and non-TTY output",
+        "Binary, rename-only, mode-change, and combined merge diffs render without crashing or losing metadata",
+        "CLI accepts flags such as --side-by-side, --line-numbers, --width, and --paging=never with stable exit codes"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-256",
+      "app": "trippy_net",
+      "title": "Live TUI Traceroute & Per-Hop Network Diagnostics",
+      "goal": "Implement a traceroute-style TUI in the spirit of trippy that discovers network hops with ICMP, UDP, or TCP probes, collects per-hop RTT and loss statistics, and updates a live table with jitter and sparkline history. The engine must support configurable probe intervals, max TTL, source interface selection, asynchronous reverse DNS lookup, and graceful cancellation.",
+      "accept": [
+        "ops-core/verify.sh trippy_net exits 0",
+        "Live TUI shows hop address, sent and received counts, loss percentage, best/avg/worst RTT, and recent RTT sparkline",
+        "Supports ICMP, UDP, and TCP probe modes with configurable TTL range, interval, and timeout",
+        "Reverse DNS resolution is asynchronous and failures fall back to raw IPs without blocking probes",
+        "Ctrl-C stops probing cleanly and preserves the final hop table for inspection"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-257",
+      "app": "ttyd_terminal",
+      "title": "Web Terminal Server with PTY Session Sharing",
+      "goal": "Create a web terminal server comparable to ttyd that spawns a PTY-backed shell per WebSocket session, bridges resize and input events, and serves a minimal terminal frontend with authentication and TLS termination options. It must clean up child processes on disconnect, enforce origin and credential checks, and handle backpressure from slow clients.",
+      "accept": [
+        "ops-core/verify.sh ttyd_terminal exits 0",
+        "WebSocket sessions spawn and attach to a real PTY with working stdin/stdout, window resize, and process exit propagation",
+        "CLI supports --port, --interface, --credential, --ssl-cert, --ssl-key, and --read-only",
+        "Unauthorized or bad-origin upgrade requests are rejected before spawning a shell",
+        "Disconnects terminate the child process and release PTY and file descriptors without zombies"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-258",
+      "app": "age_crypto",
+      "title": "age-Compatible Streaming File Encryption CLI",
+      "goal": "Implement an age-compatible file encryption CLI supporting X25519 recipients, scrypt passphrase recipients, armor encoding, and identity files, with streaming encryption so large files never load fully into memory. Decryption must authenticate the whole payload, reject truncated or tampered headers, and avoid overwriting existing outputs unless forced.",
+      "accept": [
+        "ops-core/verify.sh age_crypto exits 0",
+        "Encrypt and decrypt round-trip files using -r age1 recipients and -i identity files, producing interoperable age v1 headers",
+        "Passphrase mode uses scrypt with configurable work factor and supports ASCII-armored output",
+        "Tampered ciphertext, wrong identity, and truncated input fail with nonzero status and clear diagnostics",
+        "Existing output paths are preserved unless --force or --output is supplied, and streaming memory usage stays bounded"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-259",
+      "app": "syft_sbom",
+      "title": "Container & Filesystem SBOM Generator",
+      "goal": "Build an SBOM generator modeled on syft that inventories packages from filesystem directories and container image layers, resolves ecosystems such as OS packages, language manifests, and lockfiles, and emits CycloneDX and SPDX JSON. It must deduplicate identical package evidence, tolerate malformed manifests, and record deterministic identifiers and source locations.",
+      "accept": [
+        "ops-core/verify.sh syft_sbom exits 0",
+        "Scans a directory tree and detects packages from common manifests including package.json, requirements.txt, go.mod, Cargo.toml, and APK/DPKG status",
+        "Emits valid CycloneDX JSON or SPDX JSON selectable via --output-format with stable sorted component ordering",
+        "Container image scanning accepts a local OCI or docker archive and reports layer provenance",
+        "Malformed manifests produce warnings while remaining packages are still reported, and exit status distinguishes partial scan failures"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-260",
+      "app": "qpdf_tool",
+      "title": "qpdf-Compatible PDF Structural Transform & Encryption CLI",
+      "goal": "Create a qpdf-style PDF structural tool that parses cross-reference tables, object graphs, streams, and encryption dictionaries, enabling linearization, page extraction, rotation, password removal, and JSON inspection. It must preserve document integrity, reject malformed xref offsets safely, and stream large embedded files without corrupting object streams.",
+      "accept": [
+        "ops-core/verify.sh qpdf_tool exits 0",
+        "Inspect mode reports pages, object counts, encryption state, and a JSON summary compatible with qpdf --json",
+        "Transform commands support page ranges, rotation, linearization, and decryption with correct password validation",
+        "Output PDFs reopen cleanly and preserve text, annotations, and embedded stream bytes",
+        "Corrupt or truncated inputs fail with descriptive errors and never leave partially written destination files"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-261",
+      "app": "gotify_server",
+      "title": "Self-Hosted Push Notification Server with REST & WebSocket Delivery",
+      "goal": "Implement a self-hosted notification server inspired by gotify with application and client tokens, REST message publishing, WebSocket subscription, message priority, and pluggable persistence. It must enforce token scopes, rate-limit abusive clients, survive restarts with durable message storage, and handle concurrent WebSocket fan-out without unbounded slow-consumer queues.",
+      "accept": [
+        "ops-core/verify.sh gotify_server exits 0",
+        "REST endpoints create apps and clients and publish messages with priority and title/body validation",
+        "WebSocket clients receive newly published messages filtered by token permissions and reconnect cleanly",
+        "Persistence retains applications, clients, and messages across server restarts",
+        "Unauthorized token use, oversized payloads, and excessive publish rates receive structured 4xx or 429 responses"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-262",
+      "app": "k9s_tui",
+      "title": "Kubernetes Terminal Dashboard with Live Watches & Log Streaming",
+      "goal": "Build a Kubernetes terminal dashboard modeled on k9s that connects through kubeconfig contexts, lists namespaces and core workload resources, and supports live refresh, filtering, YAML inspection, and log streaming. It must degrade gracefully when a resource type is unavailable, cancel watches on view switches, and tolerate API timeouts without freezing the UI.",
+      "accept": [
+        "ops-core/verify.sh k9s_tui exits 0",
+        "Loads kubeconfig contexts and switches namespaces while displaying pods, deployments, and services with status columns",
+        "Filtering, sorting, and resource view switching work entirely from the keyboard with responsive redraws",
+        "Selecting a pod streams logs with follow mode and supports tail limits and container selection",
+        "API errors and timeouts render nonfatal status messages, and watches are cancelled when leaving a view"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-263",
+      "app": "tokei_stats",
+      "title": "Fast Repository Code Statistics Counter",
+      "goal": "Create a fast code statistics CLI comparable to tokei that walks repositories respecting gitignore rules, classifies languages by extension and shebang, and reports files, lines, code, comments, and blanks per language. It must parallelize file scanning, handle binary and invalid UTF-8 files, exclude vendored directories by configurable rules, and emit JSON for automation.",
+      "accept": [
+        "ops-core/verify.sh tokei_stats exits 0",
+        "Counts lines by language with code, comment, and blank totals matching fixture repositories and respects .gitignore, .ignore, and explicit --exclude patterns",
+        "Detects shebang-only scripts and maps unknown extensions predictably",
+        "Skips binary files and invalid encodings without failing the scan",
+        "JSON output includes per-language and per-file breakdowns with stable field names and deterministic ordering"
+      ],
+      "status": "pending",
+      "timeout_min": 120
+    },
+    {
+      "id": "app-264",
+      "app": "csv_toolkit",
+      "title": "Streaming CSV/TSV Query, Join & Statistics Toolkit",
+      "goal": "Implement a qsv-style CSV toolkit providing select, filter, sort, join, stats, deduplicate, and SQL-like query commands over streaming CSV and TSV input with RFC 4180 quoting and header handling. It must support delimiter sniffing, typed numeric statistics, deterministic tie-breaking, and safe handling of ragged rows and huge files with bounded memory for streaming commands.",
+      "accept": [
+        "ops-core/verify.sh csv_toolkit exits 0",
+        "select, filter, sort, dedupe, join, and stats commands operate on CSV and TSV fixtures with correct quoted newline and escaped-quote handling",
+        "Query mode accepts SQL over indexed columns and rejects unknown columns with clear nonzero errors",
+        "Ragged rows and invalid UTF-8 are reported according to a configurable error policy without silently corrupting output",
+        "Sorting and joins produce deterministic output, and large-file commands stream without loading the full dataset into memory"
+      ],
+      "status": "pending",
+      "timeout_min": 120
     }
   ],
-  "harden_cursor": 4
+  "harden_cursor": 5
 }
