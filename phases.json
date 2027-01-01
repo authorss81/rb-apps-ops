@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 177,
+  "pending": 176,
   "completed": 68,
   "phases": [
     {
@@ -4578,8 +4578,10 @@
         "Supports hunk jumping, search, horizontal scroll, and clean output when piped or `--color=never`.",
         "Includes snapshot and PTY tests for wide lines, tabs, empty files, and malformed patch input."
       ],
-      "status": "pending",
-      "timeout_min": 120
+      "status": "in_progress",
+      "timeout_min": 107,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-01T08:49:59Z"
     },
     {
       "id": "app-275",
