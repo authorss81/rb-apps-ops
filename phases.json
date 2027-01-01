@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 146,
+  "pending": 147,
   "completed": 68,
   "phases": [
     {
@@ -3912,10 +3912,11 @@
         "Permission errors are reported on stderr without aborting the overall scan.",
         "Interrupting a scan terminates workers promptly and does not emit partial corrupted JSON."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 120,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-01T08:31:35Z"
+      "attempts": 0,
+      "deferred_attempts": 1,
+      "reopened_count": 0
     },
     {
       "id": "app-238",
