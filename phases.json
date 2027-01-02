@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4791,11 +4791,13 @@
         "PromQL subset queries enforce label matching, staleness, and duplicate-sample rules.",
         "Ingestion and query endpoints return structured errors for malformed requests."
       ],
-      "status": "pending",
-      "timeout_min": 56,
+      "status": "in_progress",
+      "timeout_min": 44,
       "attempts": 0,
       "deferred_attempts": 16,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-02T07:27:25Z"
     },
     {
       "id": "app-283",
