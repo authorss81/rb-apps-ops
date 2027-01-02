@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -1788,11 +1788,13 @@
         "Provides `--dry-run` listing planned copies and deletions without modifying the destination",
         "Preserves file mode and reports a per-run summary of transferred bytes and file counts"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 54,
       "attempts": 2,
       "deferred_attempts": 30,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T11:03:03Z"
     },
     {
       "id": "app-115",
