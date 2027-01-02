@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -1501,12 +1501,14 @@
         "`--sort path` produces identical ordered output across repeated runs and worker counts.",
         "A root deleted during traversal exits nonzero with a clear diagnostic while still emitting already-found matches."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 67,
       "attempts": 0,
       "deferred_attempts": 42,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-02T07:48:32Z"
     },
     {
       "id": "app-100",
