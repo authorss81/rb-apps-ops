@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -492,15 +492,13 @@
       "accept": [
         "ops-core/verify.sh spreadsheet exits 0"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 54,
       "attempts": 0,
-      "deferred_attempts": 76,
+      "deferred_attempts": 77,
       "reopened_count": 0,
       "needs_human_requeued": 2,
-      "requeued_at": "2026-12-12T01:23:16Z",
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-02T12:58:18Z"
+      "requeued_at": "2026-12-12T01:23:16Z"
     },
     {
       "id": "app-046",
