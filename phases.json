@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -4014,13 +4014,11 @@
         "JSON mode emits stable structured records including name, type, TTL, and decoded data.",
         "Malformed or truncated DNS packets produce a controlled error and nonzero exit code."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 43,
       "attempts": 0,
-      "deferred_attempts": 18,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-02T08:42:48Z"
+      "deferred_attempts": 19,
+      "reopened_count": 0
     },
     {
       "id": "app-242",
