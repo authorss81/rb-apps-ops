@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -1674,13 +1674,11 @@
         "Ragged rows are rejected or padded according to a documented flag and reported with record numbers.",
         "Non-sorting pipelines process input incrementally with bounded memory on a large streaming input."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 61,
       "attempts": 1,
-      "deferred_attempts": 30,
-      "reopened_count": 0,
-      "claimed_by": "worker-4",
-      "claimed_at": "2027-01-02T10:59:00Z"
+      "deferred_attempts": 31,
+      "reopened_count": 0
     },
     {
       "id": "app-109",
