@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 202,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -7687,11 +7687,13 @@
         "Displays animated images with frame delays and exits cleanly on SIGINT.",
         "Tests cover PNG, JPEG, GIF, missing files, unsupported terminals, and malformed image data."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 40,
       "attempts": 0,
       "deferred_attempts": 13,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-02T09:20:48Z"
     },
     {
       "id": "app-430",
