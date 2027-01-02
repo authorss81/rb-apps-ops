@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4382,11 +4382,13 @@
         "Persistence retains applications, clients, and messages across server restarts",
         "Unauthorized token use, oversized payloads, and excessive publish rates receive structured 4xx or 429 responses"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 48,
       "attempts": 0,
       "deferred_attempts": 17,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-02T08:54:53Z"
     },
     {
       "id": "app-262",
