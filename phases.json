@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4089,11 +4089,13 @@
         "Pipelined and partial TCP frames are parsed correctly across chunk boundaries, with `stats` reporting hits, misses, evictions, and current item counts.",
         "Concurrent clients can increment the same counter without lost updates, and malformed commands produce `ERROR` responses while the server stays alive."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 42,
       "attempts": 0,
       "deferred_attempts": 19,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-2",
+      "claimed_at": "2027-01-02T09:04:11Z"
     },
     {
       "id": "app-246",
