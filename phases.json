@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -5049,13 +5049,11 @@
         "Terminal state is restored after SIGINT, SIGTERM, SIGWINCH, panic, and broken-pipe conditions.",
         "Unit and integration tests cover scoring order, ANSI-safe truncation, invalid UTF-8, and custom bindings."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 42,
       "attempts": 0,
-      "deferred_attempts": 16,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-02T07:29:30Z"
+      "deferred_attempts": 17,
+      "reopened_count": 0
     },
     {
       "id": "app-296",
