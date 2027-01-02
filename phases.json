@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4328,11 +4328,13 @@
         "Tampered ciphertext, wrong identity, and truncated input fail with nonzero status and clear diagnostics",
         "Existing output paths are preserved unless --force or --output is supplied, and streaming memory usage stays bounded"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 61,
       "attempts": 0,
       "deferred_attempts": 15,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T07:03:06Z"
     },
     {
       "id": "app-259",
