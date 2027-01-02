@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4829,11 +4829,13 @@
         "OCI/Docker archives and daemon images load correctly, including images with missing layers.",
         "Headless JSON mode emits deterministic structured image and layer metadata."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 44,
       "attempts": 0,
       "deferred_attempts": 17,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-02T08:59:50Z"
     },
     {
       "id": "app-285",
