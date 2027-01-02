@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -3213,11 +3213,13 @@
         "ops-core/verify.sh app-zoxide exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 101,
       "attempts": 3,
       "deferred_attempts": 100,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-02T07:37:41Z"
     },
     {
       "id": "app-fix-197",
