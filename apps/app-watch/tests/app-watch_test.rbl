@@ -1,0 +1,681 @@
+// app-watch tests: option validation, diff highlighting, scheduler cadence,
+// alternate-screen lifecycle, signal teardown, resize handling and engine
+// integration with deterministic scripted runners.
+import watch_diff
+import watch_terminal
+import watch_scheduler
+import watch_core
+
+test "app-watch: defaults and option forms"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set defaults to watch_core.wc_parse_args(["--", "make", "test"])
+    expect defaults.command to be ["make", "test"]
+    expect defaults.command_text to be "make test"
+    expect defaults.interval to be 2
+    expect defaults.diff to be no
+    expect defaults.diff_permanent to be no
+    expect defaults.no_title to be no
+    expect defaults.precise to be no
+    expect defaults.max_runs to be 0
+    expect defaults.error to be ""
+    set custom to watch_core.wc_parse_args(["-n", "0.5", "-d", "-t", "--precise", "--max-runs", "3", "--", "printf", "hello"])
+    expect custom.interval to be 0.5
+    expect custom.diff to be yes
+    expect custom.no_title to be yes
+    expect custom.precise to be yes
+    expect custom.max_runs to be 3
+    expect custom.command to be ["printf", "hello"]
+    set attached to watch_core.wc_parse_args(["-n=1.25", "-d=permanent", "echo", "hi"])
+    expect attached.interval to be 1.25
+    expect attached.diff_permanent to be yes
+    expect attached.command to be ["echo", "hi"]
+    set compact to watch_core.wc_parse_args(["-n5", "--interval=2.5", "--", "date"])
+    expect compact.interval to be 2.5
+    expect compact.command to be ["date"]
+    set sizes to watch_core.wc_parse_args(["--width", "100", "--height=30", "echo", "x"])
+    expect sizes.columns to be 100
+    expect sizes.rows to be 30
+    set once to watch_core.wc_parse_args(["--once", "echo", "x"])
+    expect once.once to be yes
+    expect once.max_runs to be 1
+    set help to watch_core.wc_parse_args(["--help"])
+    expect help.help to be yes
+    expect help.error to be ""
+    set version to watch_core.wc_parse_args(["-V"])
+    expect version.version to be yes
+    expect version.error to be ""
+    set boundary to watch_core.wc_parse_args(["-t", "echo", "-n", "9"])
+    expect boundary.command to be ["echo", "-n", "9"]
+    expect boundary.interval to be 2
+end
+
+test "app-watch: invalid numeric and unknown options are rejected"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    expect text.contains(watch_core.wc_parse_args(["-n", "abc", "--", "x"]).error, "invalid interval") to be yes
+    expect text.contains(watch_core.wc_parse_args(["-n", "0", "--", "x"]).error, "greater than zero") to be yes
+    expect text.contains(watch_core.wc_parse_args(["-n", "-2", "--", "x"]).error, "invalid interval") to be yes
+    expect text.contains(watch_core.wc_parse_args(["--interval=1e999", "--", "x"]).error, "too large") to be yes
+    expect text.contains(watch_core.wc_parse_args(["-n", "999999", "--", "x"]).error, "too large") to be yes
+    expect text.contains(watch_core.wc_parse_args(["-n"]).error, "missing value") to be yes
+    expect text.contains(watch_core.wc_parse_args(["--interval=nan", "--", "x"]).error, "invalid interval") to be yes
+    expect text.contains(watch_core.wc_parse_args(["--differences=sometimes", "--", "x"]).error, "permanent") to be yes
+    expect text.contains(watch_core.wc_parse_args(["--bogus"]).error, "unknown option") to be yes
+    expect text.contains(watch_core.wc_parse_args(["--max-runs", "x", "--", "x"]).error, "invalid number") to be yes
+    expect text.contains(watch_core.wc_parse_args(["--width", "0", "x"]).error, "greater than zero") to be yes
+    expect text.contains(watch_core.wc_parse_args([]).error, "no command") to be yes
+end
+
+test "app-watch: line diff marks added changed and removed lines"
+    import watch_diff
+    set diff to watch_diff.wd_diff("alpha\nbeta\ngamma\n", "alpha\nBETA\ngamma\ndelta\n")
+    expect diff.current_count to be 4
+    expect diff.previous_count to be 3
+    expect diff.added_count to be 2
+    expect diff.removed_count to be 1
+    expect diff.changed_count to be 2
+    expect diff.current[0].text to be "alpha"
+    expect diff.current[0].changed to be no
+    expect diff.current[1].text to be "BETA"
+    expect diff.current[1].changed to be yes
+    expect diff.current[3].text to be "delta"
+    expect diff.current[3].changed to be yes
+    expect text.contains(diff.summary, "+2") to be yes
+    expect text.contains(diff.summary, "-1") to be yes
+    set stable to watch_diff.wd_diff("same\n", "same\n")
+    expect stable.changed_count to be 0
+    expect stable.current[0].changed to be no
+    expect watch_diff.wd_diff("", "").current to be []
+end
+
+test "app-watch: baseline hides first-run changes and trailing newline is stable"
+    import watch_diff
+    set first to watch_diff.wd_diff("", "one\ntwo\n")
+    expect first.added_count to be 2
+    set baseline to watch_diff.wd_baseline(first)
+    expect baseline.changed_count to be 0
+    expect baseline.added_count to be 0
+    expect baseline.current[0].changed to be no
+    expect baseline.current[1].changed to be no
+    set a to watch_diff.wd_diff("x\n", "x\n\n")
+    set b to watch_diff.wd_diff("x\n\n", "x\n")
+    expect a.current_count to be 1
+    expect b.current_count to be 1
+    expect b.changed_count to be 0
+end
+
+test "app-watch: permanent diff retains changed line highlighting"
+    import watch_diff
+    set first to watch_diff.wd_diff("old\n", "new\n")
+    set kept to watch_diff.wd_apply_permanent(first, [], yes)
+    expect kept.diff.changed_count to be 1
+    expect watch_diff.wd_list_has(kept.permanent, "new") to be yes
+    set stable to watch_diff.wd_diff("new\n", "new\n")
+    set remembered to watch_diff.wd_apply_permanent(stable, kept.permanent, yes)
+    expect remembered.diff.changed_count to be 1
+    expect remembered.diff.current[0].changed to be yes
+    set ordinary to watch_diff.wd_apply_permanent(stable, kept.permanent, no)
+    expect ordinary.diff.changed_count to be 0
+end
+
+test "app-watch: very large diffs use the bounded prefix-suffix fallback"
+    import watch_diff
+    set old_lines to []
+    set new_lines to []
+    set i to 0
+    while i < 950
+        set old_lines to push(old_lines, "line " + to_text(i))
+        if i is 10 then
+            set new_lines to push(new_lines, "changed line")
+        else if i is 400 then
+            set new_lines to push(new_lines, "line " + to_text(i))
+            set new_lines to push(new_lines, "inserted line")
+        else
+            set new_lines to push(new_lines, "line " + to_text(i))
+        end
+        set i to i + 1
+    end
+    set diff to watch_diff.wd_diff(text.join(old_lines, "\n"), text.join(new_lines, "\n"))
+    expect diff.current_count to be 951
+    expect diff.changed_count >= 2 to be yes
+    expect diff.added_count >= 2 to be yes
+    expect diff.removed_count >= 1 to be yes
+end
+
+test "app-watch: scheduler runs immediately and waits for completion"
+    import watch_scheduler
+    set scheduler to watch_scheduler.ws_new(2, 100, no)
+    expect watch_scheduler.ws_due(scheduler, 99) to be no
+    expect watch_scheduler.ws_due(scheduler, 100) to be yes
+    set begun to watch_scheduler.ws_begin(scheduler, 100)
+    expect begun.ok to be yes
+    expect begun.scheduler.running to be yes
+    expect begun.scheduler.runs to be 1
+    expect watch_scheduler.ws_due(begun.scheduler, 101) to be no
+    expect watch_scheduler.ws_begin(begun.scheduler, 101).ok to be no
+    set done to watch_scheduler.ws_complete(begun.scheduler, 103, 0)
+    expect done.ok to be yes
+    expect done.scheduler.running to be no
+    expect done.scheduler.last_duration to be 3
+    expect done.scheduler.overruns to be 1
+    expect done.scheduler.next_due to be 105
+    expect watch_scheduler.ws_due(done.scheduler, 104.9) to be no
+    expect watch_scheduler.ws_due(done.scheduler, 105) to be yes
+end
+
+test "app-watch: precise scheduling keeps cadence and counts skipped slots"
+    import watch_scheduler
+    set scheduler to watch_scheduler.ws_new(2, 0, yes)
+    set begun to watch_scheduler.ws_begin(scheduler, 0)
+    set done to watch_scheduler.ws_complete(begun.scheduler, 5, 0)
+    expect done.scheduler.next_due to be 6
+    expect done.scheduler.skips to be 2
+    expect done.scheduler.overruns to be 1
+    set valid to watch_scheduler.ws_validate_interval("0.25")
+    expect valid.ok to be yes
+    expect valid.value to be 0.25
+    expect watch_scheduler.ws_validate_interval("0").ok to be no
+    expect watch_scheduler.ws_validate_interval("nope").ok to be no
+    expect watch_scheduler.ws_validate_interval("90000").ok to be no
+end
+
+test "app-watch: terminal escapes enter alternate screen and restore it"
+    import watch_terminal
+    set esc to bytes.text([27])
+    expect text.contains(watch_terminal.wt_enter_alternate(), "[?1049h") to be yes
+    expect text.contains(watch_terminal.wt_enter_alternate(), "[?25l") to be yes
+    expect text.contains(watch_terminal.wt_leave_alternate(), "[?1049l") to be yes
+    expect text.contains(watch_terminal.wt_leave_alternate(), "[?25h") to be yes
+    set term to watch_terminal.wt_terminal_new(80, 24)
+    expect term.active to be no
+    set entered to watch_terminal.wt_terminal_enter(term)
+    expect entered.entered to be yes
+    expect entered.terminal.active to be yes
+    expect text.contains(entered.output, "[?1049h") to be yes
+    expect watch_terminal.wt_terminal_enter(entered.terminal).entered to be no
+    set painted to watch_terminal.wt_terminal_paint(entered.terminal, "hello")
+    expect painted.painted to be yes
+    expect text.contains(painted.output, "hello") to be yes
+    expect text.contains(painted.output, "[H") to be yes
+    set left to watch_terminal.wt_terminal_teardown(painted.terminal, "SIGINT")
+    expect left.left to be yes
+    expect left.signal to be "SIGINT"
+    expect left.terminal.active to be no
+    expect text.contains(left.output, "[?1049l") to be yes
+    set again to watch_terminal.wt_terminal_teardown(left.terminal, "SIGTERM")
+    expect again.left to be no
+    expect again.output to be ""
+    expect watch_terminal.wt_signal_name(2) to be "SIGINT"
+    expect watch_terminal.wt_signal_name("term") to be "SIGTERM"
+    expect watch_terminal.wt_signal_name("normal") to be "EXIT"
+end
+
+test "app-watch: output sanitization strips escapes and hostile controls"
+    import watch_terminal
+    set esc to bytes.text([27])
+    set raw to "safe" + esc + "[2J" + esc + "]0;title" + bytes.text([7]) + "line\tend" + bytes.text([13]) + "!"
+    set clean to watch_terminal.wt_sanitize_text(raw)
+    expect clean to be "safeline\tend!"
+    expect text.contains(clean, esc) to be no
+    expect watch_terminal.wt_sanitize_text("a" + bytes.text([0]) + "b") to be "a?b"
+    expect watch_terminal.wt_expand_tabs("a\tb", 4) to be "a   b"
+    expect watch_terminal.wt_fit_line("abcdef", 4) to be "a..."
+    expect watch_terminal.wt_fit_line("abc", 10) to be "abc"
+end
+
+test "app-watch: frame renders header highlights and respects resize"
+    import watch_diff
+    import watch_terminal
+    set options to {command_text: "echo hi", interval: 0.5, no_title: no}
+    set diff to watch_diff.wd_diff("old\n", "new\n")
+    set view to {columns: 40, rows: 6, run: 2, exit_code: 0, duration: 0.25, summary: diff.summary, diff: yes}
+    set frame to watch_terminal.wt_render_frame(diff, options, view)
+    expect text.contains(frame, "Every 0.5s: echo hi") to be yes
+    expect text.contains(frame, "run 2") to be yes
+    expect text.contains(frame, "new") to be yes
+    expect text.contains(frame, bytes.text([27]) + "[7m") to be yes
+    set quiet_options to {command_text: "echo hi", interval: 2, no_title: yes}
+    set quiet_view to {columns: 20, rows: 5, run: 1, exit_code: 0, duration: 0, summary: "unchanged", diff: no}
+    set quiet to watch_terminal.wt_render_frame(watch_diff.wd_unchanged("abcdefghijklmnopqrstuvwxyz"), quiet_options, quiet_view)
+    expect text.contains(quiet, "Every") to be no
+    expect text.contains(quiet, "abcdefghijklmnopq...") to be yes
+    set many_lines to watch_diff.wd_unchanged("1\n2\n3\n4\n5\n6\n7\n8\n9\n10")
+    set tailed to watch_terminal.wt_render_frame(many_lines, quiet_options, {columns: 20, rows: 5, run: 1, exit_code: 0, duration: 0, summary: "unchanged", diff: no})
+    expect text.contains(tailed, "10") to be yes
+    expect text.contains(tailed, "\n1\n") to be no
+    set resized to watch_terminal.wt_terminal_resize(watch_terminal.wt_terminal_new(80, 24), 30, 10)
+    expect resized.columns to be 30
+    expect resized.rows to be 10
+    expect resized.resizes to be 1
+end
+
+test "app-watch: engine repeats runs and highlights changed output"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    import watch_terminal
+    set options to watch_core.wc_parse_args(["-n", "2", "-d", "-d=permanent", "--max-runs", "3", "--", "demo"])
+    set options.diff_permanent to yes
+    set engine to watch_core.wc_engine_new(options, 0)
+    set started to watch_core.wc_engine_start(engine)
+    expect text.contains(started.output, "[?1049h") to be yes
+    set engine to started.engine
+    set runner to {outcomes: [{exit_code: 0, stdout: "one\ntwo\n"}, {exit_code: 0, stdout: "one\nTWO\n"}, {exit_code: 1, stdout: "one\nTWO\n", stderr: "boom\n"}]}
+    set tick1 to watch_core.wc_engine_tick(engine, 0, runner)
+    expect tick1.ran to be yes
+    expect tick1.engine.runs to be 1
+    expect tick1.diff.changed_count to be 0
+    expect text.contains(tick1.frame, "one") to be yes
+    set engine to tick1.engine
+    set tick2 to watch_core.wc_engine_tick(engine, 2, runner)
+    expect tick2.ran to be yes
+    expect tick2.engine.runs to be 2
+    expect tick2.result.ok to be yes
+    expect tick2.diff.changed_count to be 1
+    expect tick2.diff.current[1].text to be "TWO"
+    expect tick2.diff.current[1].changed to be yes
+    expect text.contains(tick2.frame, bytes.text([27]) + "[7m") to be yes
+    set engine to tick2.engine
+    set tick3 to watch_core.wc_engine_tick(engine, 4, runner)
+    expect tick3.ran to be yes
+    expect tick3.result.ok to be no
+    expect tick3.result.exit_code to be 1
+    expect tick3.engine.failures to be 1
+    expect text.contains(tick3.engine.last_output, "boom") to be yes
+    expect tick3.stopped to be yes
+    set stopped to watch_core.wc_engine_shutdown(tick3.engine, "EXIT", 5)
+    expect text.contains(stopped.output, "[?1049l") to be yes
+    expect stopped.engine.terminal.active to be no
+    expect watch_core.wc_engine_summary(stopped.engine).runs to be 3
+    set again to watch_core.wc_engine_shutdown(stopped.engine, "SIGTERM", 6)
+    expect again.output to be ""
+end
+
+test "app-watch: engine handles long commands precise cadence and resize"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set options to watch_core.wc_parse_args(["-n", "1", "--precise", "--max-runs", "2", "--", "slow"])
+    set engine to watch_core.wc_engine_new(options, 0)
+    set engine to watch_core.wc_engine_start(engine).engine
+    set runner to {outcomes: [{exit_code: 0, stdout: "slow done", duration: 4}, {exit_code: 0, stdout: "slow done again", duration: 0}]}
+    set tick1 to watch_core.wc_engine_tick(engine, 0, runner)
+    expect tick1.engine.scheduler.overruns to be 1
+    expect tick1.engine.scheduler.skips to be 4
+    expect tick1.engine.scheduler.next_due to be 5
+    expect watch_core.wc_engine_tick(tick1.engine, 4.9, runner).ran to be no
+    set resized to watch_core.wc_engine_resize(tick1.engine, 40, 8)
+    expect resized.engine.terminal.columns to be 40
+    expect resized.engine.terminal.rows to be 8
+    expect text.contains(resized.output, "[H") to be yes
+    set tick2 to watch_core.wc_engine_tick(resized.engine, 5, runner)
+    expect tick2.ran to be yes
+    expect tick2.result.exit_code to be 0
+    expect tick2.stopped to be yes
+end
+
+test "app-watch: shutdown is signal-safe and restores on normal exit"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set options to watch_core.wc_parse_args(["--", "demo"])
+    set engine to watch_core.wc_engine_new(options, 10)
+    set started to watch_core.wc_engine_start(engine)
+    set tick to watch_core.wc_engine_tick(started.engine, 10, {outcomes: [{exit_code: 0, stdout: "ok", duration: 20}]})
+    expect tick.engine.scheduler.running to be no
+    set interrupted to watch_core.wc_engine_handle_signal(tick.engine, "SIGINT", 12)
+    expect interrupted.signal to be "SIGINT"
+    expect interrupted.engine.stopped to be yes
+    expect interrupted.engine.terminal.active to be no
+    expect text.contains(interrupted.output, "[?1049l") to be yes
+    expect text.contains(interrupted.output, "[?25h") to be yes
+    set normal to watch_core.wc_engine_shutdown(watch_core.wc_engine_new(options, 0), "EXIT", 1)
+    expect normal.engine.stopped to be yes
+    expect normal.signal to be "EXIT"
+end
+
+test "app-watch: CLI help version usage errors and blocked execution are explicit"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set help to watch_core.wc_main(["--help"])
+    expect help.ok to be yes
+    expect help.status to be 0
+    set version to watch_core.wc_main(["--version"])
+    expect version.ok to be yes
+    expect version.status to be 0
+    set bad to watch_core.wc_main(["-n", "0", "--", "x"])
+    expect bad.ok to be no
+    expect bad.status to be 2
+    set missing to watch_core.wc_main([])
+    expect missing.ok to be no
+    expect missing.status to be 2
+    set blocked to watch_core.wc_main(["--once", "--", "echo", "hi"])
+    expect blocked.ok to be no
+    expect blocked.summary.failures to be 1
+    expect blocked.engine.terminal.active to be no
+end
+
+test "app-watch: deterministic session driver repeats and tears down cleanly"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set session_clock to {now: 0}
+    set clock to to ()
+        set session_clock.now to session_clock.now + 2
+        give back session_clock.now
+    end
+    set sleeper to to (seconds)
+        give back seconds
+    end
+    set runner to {outcomes: [{exit_code: 0, stdout: "v1\n"}, {exit_code: 0, stdout: "v1\nv2\n"}]}
+    set session to watch_core.wc_main_with_runner(["-n", "2", "-d", "--max-runs", "2", "--", "demo"], runner, clock, sleeper)
+    expect session.ok to be yes
+    expect session.status to be 0
+    expect session.engine.runs to be 2
+    expect session.engine.terminal.active to be no
+    expect session.engine.failures to be 0
+    expect text.contains(session.summary.diff, "+") to be yes
+end
+
+test "app-watch: once is authoritative regardless of flag order"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set first to watch_core.wc_parse_args(["--once", "--max-runs", "5", "--", "x"])
+    expect first.once to be yes
+    expect first.max_runs to be 1
+    set second to watch_core.wc_parse_args(["--max-runs", "5", "--once", "--", "x"])
+    expect second.max_runs to be 1
+    set limited to watch_core.wc_parse_args(["--max-runs", "4", "--", "x"])
+    expect limited.max_runs to be 4
+    set options to watch_core.wc_parse_args(["--once", "--", "demo"])
+    set engine to watch_core.wc_engine_new(options, 0)
+    set engine to watch_core.wc_engine_start(engine).engine
+    set tick to watch_core.wc_engine_tick(engine, 0, {outcomes: [{exit_code: 0, stdout: "one\n"}]})
+    expect tick.engine.runs to be 1
+    expect tick.stopped to be yes
+end
+
+test "app-watch: interval boundaries and attached values are validated"
+    import watch_scheduler
+    import watch_core
+    expect watch_scheduler.ws_validate_interval("0.000001").ok to be yes
+    expect watch_scheduler.ws_validate_interval("86400").ok to be yes
+    expect watch_scheduler.ws_validate_interval("0.0000001").ok to be no
+    expect watch_scheduler.ws_validate_interval("86401").ok to be no
+    expect watch_scheduler.ws_validate_interval(" 2.5 ").value to be 2.5
+    expect watch_scheduler.ws_validate_interval("+2").value to be 2
+    expect watch_scheduler.ws_validate_interval("-0.5").ok to be no
+    expect watch_scheduler.ws_validate_interval("1_000").ok to be no
+    expect watch_core.wc_parse_args(["-n=1.5", "--", "x"]).interval to be 1.5
+    expect watch_core.wc_parse_args(["-n1.5", "--", "x"]).interval to be 1.5
+    expect text.contains(watch_core.wc_parse_args(["-n=", "--", "x"]).error, "invalid interval") to be yes
+    expect text.contains(watch_core.wc_parse_args(["-n"]).error, "missing value") to be yes
+    expect text.contains(watch_core.wc_parse_args(["--width"]).error, "missing value") to be yes
+    expect text.contains(watch_core.wc_parse_args(["--height=abc", "x"]).error, "invalid number") to be yes
+    expect text.contains(watch_core.wc_parse_args(["-d=", "--", "x"]).error, "permanent") to be yes
+    expect text.contains(watch_core.wc_parse_args(["--", ""]).error, "no command") to be yes
+end
+
+test "app-watch: scheduler cancellation and gap skipping are explicit"
+    import watch_scheduler
+    set scheduler to watch_scheduler.ws_new(2, 0, no)
+    set begun to watch_scheduler.ws_begin(scheduler, 0)
+    set cancelled to watch_scheduler.ws_cancel(begun.scheduler, 1)
+    expect cancelled.running to be no
+    expect cancelled.next_due to be 1
+    expect watch_scheduler.ws_due(cancelled, 1) to be yes
+    set quiet to watch_scheduler.ws_new(2, 10, no)
+    set advanced to watch_scheduler.ws_advance(quiet, 17)
+    expect advanced.next_due to be 18
+    expect advanced.skips to be 4
+    set summary to watch_scheduler.ws_summary(advanced)
+    expect summary.interval to be 2
+    expect summary.skips to be 4
+end
+
+test "app-watch: all termination signals restore the alternate screen once"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set options to watch_core.wc_parse_args(["-d", "--", "demo"])
+    for each sig in ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT", 2, 15, 1, 3]
+        set engine to watch_core.wc_engine_new(options, 5)
+        set engine to watch_core.wc_engine_start(engine).engine
+        expect engine.terminal.active to be yes
+        set stopped to watch_core.wc_engine_handle_signal(engine, sig, 6)
+        expect stopped.engine.terminal.active to be no
+        expect stopped.engine.stopped to be yes
+        expect text.contains(stopped.output, "[?1049l") to be yes
+        expect text.contains(stopped.output, "[?25h") to be yes
+        set again to watch_core.wc_engine_handle_signal(stopped.engine, sig, 7)
+        expect again.output to be ""
+    end
+    expect watch_terminal.wt_signal_name("hup") to be "SIGHUP"
+    expect watch_terminal.wt_signal_name(3) to be "SIGQUIT"
+end
+
+test "app-watch: runner failures are normalized and do not leave the screen active"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set options to watch_core.wc_parse_args(["--max-runs", "1", "--", "boom"])
+    set engine to watch_core.wc_engine_new(options, 0)
+    set engine to watch_core.wc_engine_start(engine).engine
+    set unsupported to to (request)
+        give back 42
+    end
+    set tick to watch_core.wc_engine_tick(engine, 0, unsupported)
+    expect tick.ran to be yes
+    expect tick.result.ok to be no
+    expect text.contains(tick.result.error, "unsupported outcome") to be yes
+    expect tick.engine.failures to be 1
+    expect tick.stopped to be yes
+    set stopped to watch_core.wc_engine_shutdown(tick.engine, "EXIT", 1)
+    expect stopped.engine.terminal.active to be no
+    set summary to watch_core.wc_engine_summary(stopped.engine)
+    expect summary.failures to be 1
+    expect summary.last_error to be tick.result.error
+end
+
+test "app-watch: non-title render clamps small terminals and sanitizes controls"
+    import watch_diff
+    import watch_terminal
+    set options to {command_text: "echo hi", interval: 2, no_title: yes}
+    set view to {columns: 1, rows: 1, run: 1, exit_code: 0, duration: 0, summary: "unchanged", diff: no}
+    set frame to watch_terminal.wt_render_frame(watch_diff.wd_unchanged("abcdef\n\tghij"), options, view)
+    expect text.contains(frame, "Every") to be no
+    expect text.contains(frame, "abcdef") to be yes
+    set crlf to watch_diff.wd_diff("a\r\nb\r\n", "a\r\nB\r\n")
+    expect crlf.current_count to be 2
+    expect crlf.current[1].text to be "B"
+    expect crlf.changed_count to be 1
+end
+
+test "app-watch: captured output is bounded and truncation is explicit"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set capped to watch_core.wc_cap_output("abcdef", 3)
+    expect text.contains(capped, "abc") to be yes
+    expect text.contains(capped, "truncated") to be yes
+    expect watch_core.wc_cap_output("abc", 10) to be "abc"
+    expect watch_core.wc_cap_output("", 10) to be ""
+    expect watch_core.wc_cap_output(nothing, 10) to be ""
+    set tiny to watch_core.wc_cap_output("abcdef", 0)
+    expect text.contains(tiny, "a") to be yes
+    expect text.contains(tiny, "truncated") to be yes
+    set options to watch_core.wc_parse_args(["--max-runs", "1", "--", "big"])
+    set options.output_limit to 8
+    set engine to watch_core.wc_engine_new(options, 0)
+    set engine to watch_core.wc_engine_start(engine).engine
+    set tick to watch_core.wc_engine_tick(engine, 0, {outcomes: [{exit_code: 0, stdout: "abcdefghijklm\n"}]})
+    expect tick.ran to be yes
+    expect text.contains(tick.engine.last_output, "truncated") to be yes
+    expect text.contains(tick.engine.last_output, "abcdefgh") to be yes
+    expect text.contains(tick.engine.last_output, "ijklm") to be no
+    expect watch_core.wc_output_limit({output_limit: 4}) to be 4
+    expect watch_core.wc_output_limit({output_limit: 0}) to be 1
+    expect watch_core.wc_output_limit({}) to be 8388608
+end
+
+test "app-watch: resize after teardown never repaints or consumes runs"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set options to watch_core.wc_parse_args(["-n", "1", "--", "demo"])
+    set engine to watch_core.wc_engine_start(watch_core.wc_engine_new(options, 0)).engine
+    set stopped to watch_core.wc_engine_shutdown(engine, "SIGTERM", 1)
+    expect stopped.engine.terminal.active to be no
+    set resized to watch_core.wc_engine_resize(stopped.engine, 50, 12)
+    expect resized.output to be ""
+    expect resized.engine.terminal.active to be no
+    expect resized.engine.terminal.columns to be 50
+    expect resized.engine.terminal.rows to be 12
+    set tick to watch_core.wc_engine_tick(resized.engine, 2, {outcomes: [{exit_code: 0, stdout: "late"}]})
+    expect tick.ran to be no
+    expect tick.stopped to be yes
+    expect tick.output to be ""
+    expect text.contains(tick.frame, "Every 1s: demo") to be yes
+end
+
+test "app-watch: consecutive failures continue until the run limit"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set options to watch_core.wc_parse_args(["-n", "2", "--max-runs", "3", "--", "flaky"])
+    set engine to watch_core.wc_engine_start(watch_core.wc_engine_new(options, 0)).engine
+    set runner to {outcomes: [
+        {exit_code: 1, stdout: "first\n", stderr: "warn one\n"},
+        {exit_code: 2, stdout: "second\n"},
+        {exit_code: 0, stdout: "third\n"}
+    ]}
+    set tick1 to watch_core.wc_engine_tick(engine, 0, runner)
+    expect tick1.engine.failures to be 1
+    expect tick1.stopped to be no
+    expect text.contains(tick1.engine.last_output, "warn one") to be yes
+    set tick2 to watch_core.wc_engine_tick(tick1.engine, 2, runner)
+    expect tick2.engine.failures to be 2
+    expect tick2.stopped to be no
+    expect tick2.result.exit_code to be 2
+    set tick3 to watch_core.wc_engine_tick(tick2.engine, 4, runner)
+    expect tick3.engine.failures to be 2
+    expect tick3.result.ok to be yes
+    expect tick3.engine.last_error to be ""
+    expect tick3.stopped to be yes
+    set stopped to watch_core.wc_engine_shutdown(tick3.engine, "EXIT", 5)
+    expect stopped.engine.terminal.active to be no
+    expect watch_core.wc_engine_summary(stopped.engine).runs to be 3
+end
+
+test "app-watch: append insert and duplicate line diffs are exact"
+    import watch_diff
+    set appended to watch_diff.wd_diff("a\nb\n", "a\nb\nc\n")
+    expect appended.added_count to be 1
+    expect appended.removed_count to be 0
+    expect appended.changed_count to be 1
+    expect appended.current[2].text to be "c"
+    expect appended.current[2].changed to be yes
+    set inserted to watch_diff.wd_diff("b\nc\n", "a\nb\nc\n")
+    expect inserted.added_count to be 1
+    expect inserted.removed_count to be 0
+    expect inserted.current[0].text to be "a"
+    expect inserted.current[0].changed to be yes
+    expect inserted.current[1].changed to be no
+    set duplicates to watch_diff.wd_diff("x\nx\n", "x\ny\n")
+    expect duplicates.current_count to be 2
+    expect duplicates.current[0].text to be "x"
+    expect duplicates.current[0].changed to be no
+    expect duplicates.current[1].text to be "y"
+    expect duplicates.current[1].changed to be yes
+    expect duplicates.added_count to be 1
+    expect duplicates.removed_count to be 1
+end
+
+test "app-watch: repaint clears row tails and teardown resets attributes"
+    import watch_terminal
+    set term to watch_terminal.wt_terminal_new(40, 10)
+    set entered to watch_terminal.wt_terminal_enter(term)
+    set painted to watch_terminal.wt_terminal_paint(entered.terminal, "long line\nshort")
+    expect painted.painted to be yes
+    expect text.contains(painted.output, "[H") to be yes
+    expect text.contains(painted.output, "[K") to be yes
+    expect text.contains(painted.output, "long line") to be yes
+    set left to watch_terminal.wt_terminal_teardown(painted.terminal, "SIGTERM")
+    expect text.contains(left.output, "[0m") to be yes
+    expect text.contains(left.output, "[?25h") to be yes
+    expect text.contains(left.output, "[?1049l") to be yes
+end
+
+test "app-watch: permanent highlight memory is bounded"
+    import watch_diff
+    set limit to watch_diff.wd_permanent_limit()
+    expect limit to be 10000
+    set values to []
+    set i to 0
+    while i < limit + 5
+        set values to push(values, "line " + to_text(i))
+        set i to i + 1
+    end
+    set remembered to watch_diff.wd_remember_lines([], values)
+    expect length(remembered) to be limit
+    expect watch_diff.wd_list_has(remembered, "line 0") to be no
+    expect watch_diff.wd_list_has(remembered, "line 4") to be no
+    expect watch_diff.wd_list_has(remembered, "line 5") to be yes
+    expect watch_diff.wd_list_has(remembered, "line " + to_text(limit + 4)) to be yes
+end
+
+test "app-watch: a stopped engine cannot re-enter the alternate screen"
+    import watch_diff
+    import watch_terminal
+    import watch_scheduler
+    import watch_core
+    set options to watch_core.wc_parse_args(["-n", "1", "--", "demo"])
+    set engine to watch_core.wc_engine_new(options, 0)
+    set engine to watch_core.wc_engine_start(engine).engine
+    expect engine.terminal.active to be yes
+    set stopped to watch_core.wc_engine_shutdown(engine, "SIGINT", 1)
+    expect stopped.engine.terminal.active to be no
+    set restart to watch_core.wc_engine_start(stopped.engine)
+    expect restart.ok to be no
+    expect restart.entered to be no
+    expect restart.output to be ""
+    expect restart.engine.terminal.active to be no
+    expect text.contains(restart.message, "stopped") to be yes
+end
+
+test "app-watch: huge output renders only the visible tail with highlight"
+    import watch_diff
+    import watch_terminal
+    set lines to []
+    set i to 0
+    while i < 5000
+        set lines to push(lines, "row " + to_text(i))
+        set i to i + 1
+    end
+    set diff to watch_diff.wd_diff(text.join(lines, "\n"), text.join(lines, "\n") + "\nlast")
+    expect diff.current_count to be 5001
+    set options to {command_text: "big", interval: 1, no_title: yes}
+    set view to {columns: 30, rows: 6, run: 2, exit_code: 0, duration: 0, summary: diff.summary, diff: yes}
+    set frame to watch_terminal.wt_render_frame(diff, options, view)
+    expect text.contains(frame, "last") to be yes
+    expect text.contains(frame, "row 0") to be no
+    expect text.contains(frame, bytes.text([27]) + "[7m") to be yes
+end
