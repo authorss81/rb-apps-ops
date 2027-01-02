@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 202,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -2599,11 +2599,13 @@
         "Supports IPv4 and IPv6 targets and parses platform-specific ping output",
         "Ctrl-C and SIGTERM restore the terminal state and exit cleanly"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 44,
       "attempts": 0,
       "deferred_attempts": 25,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T14:20:00Z"
     },
     {
       "id": "app-159",
