@@ -89,7 +89,21 @@ jobs:
                       continue
                   target = p.get("package") or p.get("app") or p.get("component") or ""
                   if target:
-                      _scope = f"apps/{target}/ (src/ and tests/)"
+                      _tr = "app"
+                      if _tr == "pkg" or p.get("package"):
+                          _scope = f"packages/{target}/ (src/ and tests/)"
+                      elif _tr == "app" or p.get("app"):
+                          _scope = f"apps/{target}/ (src/ and tests/)"
+                      elif _tr == "gui":
+                          _scope = f"components/{target}/ (src/ and tests/)"
+                      elif _tr == "ide":
+                          _scope = f"{target}/ at repo root (plus modules/ and tests/; there is NO src/{target}/ dir!)"
+                      elif _tr == "rbos":
+                          _scope = "sim/ (Tier 1) or kernel/, fs/, userland/, desktop/ (Tier 2)"
+                      elif _tr == "rean":
+                          _scope = "lean/, theorems/, and modules/"
+                      else:
+                          _scope = f"{target}/"
                       p["goal"] = (
                           f"Requeued after retirement. Work only inside {_scope}: read the existing code and tests, "
                           f"then WRITE code. Add at least one new edge-case/failure test per public function that "
