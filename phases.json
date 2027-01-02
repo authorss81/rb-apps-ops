@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -3548,11 +3548,13 @@
         "Color output disables under NO_COLOR or non-TTY; sizes/offsets accept decimal and hex.",
         "Exits non-zero with a clear message for missing or unreadable files."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 56,
       "attempts": 0,
       "deferred_attempts": 20,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T11:21:34Z"
     },
     {
       "id": "app-216",
