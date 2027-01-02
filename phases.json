@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 202,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -3868,11 +3868,13 @@
         "Entry read, unread, and bookmark updates persist across server restart and are reflected in API listings and counters.",
         "Malformed XML, redirects, timeouts, and duplicate GUIDs are handled without crashing the fetcher or corrupting stored entries."
       ],
-      "status": "pending",
-      "timeout_min": 71,
+      "status": "in_progress",
+      "timeout_min": 47,
       "attempts": 0,
       "deferred_attempts": 15,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T04:50:17Z"
     },
     {
       "id": "app-234",
