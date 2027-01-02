@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -3850,11 +3850,13 @@
         "Checksum, content-size, and dictionary options produce frames that interoperate with reference zstd tooling.",
         "Bit-flipped frames, truncated blocks, invalid windows, and unsupported frame versions fail with nonzero exit codes."
       ],
-      "status": "pending",
-      "timeout_min": 72,
+      "status": "in_progress",
+      "timeout_min": 47,
       "attempts": 0,
       "deferred_attempts": 15,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T04:49:50Z"
     },
     {
       "id": "app-233",
