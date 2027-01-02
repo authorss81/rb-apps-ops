@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -7380,11 +7380,13 @@
         "Shows speaker notes and timer toggles without leaking them into normal slide rendering.",
         "Rejects empty or unreadable decks and supports --print to emit slides as plain text for non-TTY use."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 40,
       "attempts": 0,
       "deferred_attempts": 15,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-02T09:19:15Z"
     },
     {
       "id": "app-413",
