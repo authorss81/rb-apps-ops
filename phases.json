@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -3332,13 +3332,11 @@
         "ops-core/verify.sh todo_cli exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 90,
       "attempts": 0,
-      "deferred_attempts": 23,
-      "reopened_count": 0,
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-02T07:59:55Z"
+      "deferred_attempts": 24,
+      "reopened_count": 0
     },
     {
       "id": "app-fix-204",
