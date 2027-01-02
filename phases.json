@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -5337,13 +5337,11 @@
         "Connections with missing or wrong secrets are rejected without opening a forwarded tunnel port.",
         "When either peer closes, corresponding proxied streams are torn down cleanly without leaking goroutine/task equivalents or file descriptors."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 50,
       "attempts": 0,
-      "deferred_attempts": 17,
-      "reopened_count": 0,
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-02T09:21:17Z"
+      "deferred_attempts": 18,
+      "reopened_count": 0
     },
     {
       "id": "app-311",
