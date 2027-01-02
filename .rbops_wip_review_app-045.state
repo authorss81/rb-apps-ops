@@ -1,0 +1,61 @@
+ROUND=1
+[0m✱ [0mGlob "**/*" [90min apps/spreadsheet · 44 matches[0m
+[0m⚙ [0mexecute {"code":"const r = await tools.read({path: \"/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/apps/spreadsheet\"}); return r;"} 
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/spreadsheet/src/main.rb [90m[limit=400][0m
+[0m→ [0mRead apps/spreadsheet/src/spreadsheet.rb [90m[limit=400][0m
+[0m→ [0mRead apps/spreadsheet/src/spreadsheet.rbl [90m[limit=2000][0m
+> reviewer · deepseek-v4.1-flash-free
+[0m⚙ [0mexecute {"code":"const r = await tools.grep({pattern: \"^\\s*to [a-z0-9_]+\\(\", path: \"/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/apps/spreadsheet/src/spreadsheet.rb\", limit: 500}); return r;"} 
+[0m✱ [0mGrep "(write_file|read_file|delete|rename|lock|backup|path|os\.|sys\.|shell|assert|recover|while |for each |eval|parse_json|json\.|csv\.|random|hash\.|sha|uuid|symlink|temp)" [90min apps/spreadsheet/src/spreadsheet.rb · 500 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m✱ [0mGrep "(assert|is no|is yes|test_|json\.parse|MAX_|TODO|FIXME|skip|pass)" [90min apps/spreadsheet/tests/spreadsheet_slice14_review_security_fixes_test.rbl · 13 matches[0m
+[0m→ [0mRead apps/spreadsheet/src/spreadsheet.rb [90m[offset=5700, limit=500][0m
+[0m→ [0mRead apps/spreadsheet/src/spreadsheet.rb [90m[offset=4650, limit=500][0m
+> reviewer · deepseek-v4.1-flash-free
+**BLOCKER**
+
+- **Unresolved file-swap TOCTOU race is still documented as open** — `src/spreadsheet.rb:5459` explicitly admits pre-open swap races remain a blocker (`SS-010`). The anchored read path uses path/lstat/realpath/fd-scan checks (`src/spreadsheet.rb:5532-5652`) and only post-verifies after reading (`src/spreadsheet.rb:5657-5684`). A local attacker with directory write access can race symlink/file replacement between checks. Also `files.read(war_fd_path)` at `src/spreadsheet.rb:5652` reads unbounded content after prior size checks, so file growth during the race bypasses `MAX_WORKBOOK_BYTES`.
+- **Exported helpers do unbounded, symlink-following reads of arbitrary paths** — `src/spreadsheet.rb:4660` (`workbook_read_status`), `src/spreadsheet.rb:6155` (`read_text_quiet`), and `src/spreadsheet.rb:5007` (`workbook_csprng_uuid` checks size only after `files.read` at `src/spreadsheet.rb:5014`). Passing `/dev/zero`, a FIFO, or a symlink causes memory exhaustion or blocking DoS; these functions are module-level public surface.
+- **Predictable non-CSPRNG temp/lock names + check-then-use TOCTOU** — `src/spreadsheet.rb:5724` and `src/spreadsheet.rb:6090` use `uuid.generate()` despite security comments claiming never to use it (`src/spreadsheet.rb:5003-5004`, `src/spreadsheet.rb:5985-5988`). `workbook_unique_path` checks existence then returns a path (`src/spreadsheet.rb:6094-6101`), a classic symlink/pre-creation race. Even if `create_exclusive` is used elsewhere (`src/spreadsheet.rb:5750`), the lock/backup naming helper at `src/spreadsheet.rb:6082-6101` is unsafe by design.
+- **Path security is POSIX-`/`-only and fail-open** — `src/spreadsheet.rb:4728`, `src/spreadsheet.rb:4858`, `src/spreadsheet.rb:4869`, and `src/spreadsheet.rb:5131-5152` split/check only `/`; on Windows, backslash traversal and drive/UNC paths bypass ancestor checks. `workbook_path_has_unsafe_ancestor` returns "safe" for non-text/blank input (`src/spreadsheet.rb:4769-4773`), and `workbook_path_child` concatenates names without validating traversal or NUL (`src/spreadsheet.rb:5108-5115`). `src/spreadsheet.rb:4798` relies on `path.resolve(".")` rather than a strict physical-path check.
+- **Atomic save lacks durability and backup guarantees** — `save_workbook` always returns `backup: ""` (`src/spreadsheet.rb:6610-6630`) despite defining `WORKBOOK_BACKUP_SUFFIX` at `src/spreadsheet.rb:15`; temp creation (`src/spreadsheet.rb:5750`) and rename (`src/spreadsheet.rb:5936`) perform no `fsync` of file or parent directory. Restore rename (`src/spreadsheet.rb:5848-5853`) is likewise non-durable. Power loss/crash can silently lose the previous workbook.
+
+**MAJOR**
+
+- **`constant_time_text_equal` is not constant-time and leaks secret length** — `src/spreadsheet.rb:330-371`: loop bound is `ctt_max = max(left_len, right_len)` (`src/spreadsheet.rb:347-350`) and length mismatch is branched internally (`src/spreadsheet.rb:352-354`). Timing reveals length; over-4096 inputs also hash with input-length-dependent work (`src/spreadsheet.rb:341-344`). Do not use this for secrets/paths as currently claimed.
+- **Module-global mutable state is not concurrency-safe or bounded** — `src/spreadsheet.rb:49-51` defines process-wide mutable globals; token/anchor registry updates at `src/spreadsheet.rb:5076-5106` and anchor registry logic are linear scans with no synchronization. Concurrent/reentrant calls can race or leak state; repeated tokens can grow state without bound (DoS).
+- **Failure signaling depends on assertions** — `src/spreadsheet.rbl:5-7` and `src/main.rb:5-7` turn `ok is no` into `assert(...)`. In builds where assertions are stripped/disabled, or if `main` returns malformed/nil data, failed commands can exit successfully or crash on field access instead of reliably returning a nonzero status. Error text may also leak internal paths obtained from I/O errors (`src/spreadsheet.rb:4661-4666`).
+- **Lstat/open errors fail open or erase diagnostics** — `workbook_lstat_safe` swallows all errors as `nothing` (`src/spreadsheet.rb:4675-4690`); `workbook_validate_regular_for_read` returns an empty error string on lstat failure (`src/spreadsheet.rb:4943-4946`); `workbook_path_is_special` falls through to "not special" when lstat fails (`src/spreadsheet.rb:4925-4940`). Permission/race errors can be misclassified as missing/ordinary files.
+- **No explicit restrictive file permissions for workbooks, lock files, or guard tokens** — creations at `src/spreadsheet.rb:5750` and `src/spreadsheet.rb:5771` pass no mode; token generation at `src/spreadsheet.rb:5042-5053` is stored/written through default `create_exclusive`. With a permissive umask, workbook/token material may be readable by other local users. Use `0600`-equivalent creation or verify/document platform behavior.
+- **Security tests are narrow and do not exercise the dangerous paths** — `tests/spreadsheet_slice14_review_security_fixes_test.rbl:6-13` only tests numeric parsing, `:47` wrapper validation, `:138-141` workbook shape errors, and `:207` a missing-read message. No tests cover concurrent symlink swaps, FIFO/device DoS, file-growth during read, Windows path handling, fsync/backup durability, permissions, or true timing behavior.
+
+NEEDS_MORE_SLICES: Eliminate the acknowledged fd/path swap race (`SS-010`), bound/reject all special-file reads, replace all `uuid.generate()` temp/lock naming with CSPRNG anchored-exclusive creation, harden cross-platform path validation, add fsync/backup durability, lock module state, and add adversarial concurrency/symlink/DoS/permission tests.
+timestamp=2026-12-29T00:51:53.517Z level=INFO run=97f6d143 message="Sent HTTP response" http.span=64463 role=server http.method=GET http.url=/api/event http.status=200
+timestamp=2026-12-29T00:51:53.527Z level=INFO run=97f6d143 message="shutdown started" signal=SIGTERM role=cli
+timestamp=2026-12-29T00:51:53.527Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/.git/HEAD type=file http.span=64600 role=server
+timestamp=2026-12-29T00:51:53.531Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/.config/opencode/skill type=file role=server
+timestamp=2026-12-29T00:51:53.531Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/.config/opencode/skills type=file role=server
+timestamp=2026-12-29T00:51:53.531Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/.opencode/skill type=file role=server
+timestamp=2026-12-29T00:51:53.531Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/.opencode/skills type=file role=server
+timestamp=2026-12-29T00:51:53.533Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/CLAUDE.md type=file role=server
+timestamp=2026-12-29T00:51:53.533Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/AGENTS.md type=file role=server
+timestamp=2026-12-29T00:51:53.534Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/CLAUDE.md type=file role=server
+timestamp=2026-12-29T00:51:53.534Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/AGENTS.md type=file role=server
+timestamp=2026-12-29T00:51:53.534Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-29T00:51:53.534Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-29T00:51:53.534Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-29T00:51:53.534Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-29T00:51:53.534Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/CLAUDE.md type=file role=server
+timestamp=2026-12-29T00:51:53.535Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/AGENTS.md type=file role=server
+timestamp=2026-12-29T00:51:53.535Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/.config/opencode/AGENTS.md type=file role=server
+timestamp=2026-12-29T00:51:53.546Z level=INFO run=97f6d143 message="watcher stopped" path=/etc type=entries http.span=64619 role=server
+timestamp=2026-12-29T00:51:53.546Z level=INFO run=97f6d143 message="watcher stopped" path=/ type=entries http.span=64619 role=server
+timestamp=2026-12-29T00:51:53.546Z level=INFO run=97f6d143 message="watcher stopped" path=/home type=entries http.span=64619 role=server
+timestamp=2026-12-29T00:51:53.546Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner type=entries http.span=64619 role=server
+timestamp=2026-12-29T00:51:53.546Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work type=entries http.span=64619 role=server
+timestamp=2026-12-29T00:51:53.546Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/rb-apps-ops type=entries http.span=64619 role=server
+timestamp=2026-12-29T00:51:53.546Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops type=entries http.span=64619 role=server
+timestamp=2026-12-29T00:51:53.546Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo type=entries http.span=64619 role=server
+timestamp=2026-12-29T00:51:53.547Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/.config/opencode type=directory http.span=64620 role=server
+timestamp=2026-12-29T00:51:53.551Z level=INFO run=97f6d143 message="watcher stopped" path=/home/runner/.opencode type=directory http.span=64624 role=server

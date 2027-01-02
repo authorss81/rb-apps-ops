@@ -1,0 +1,386 @@
+test "decimal and text helpers: invalid shapes and rounding boundaries stay deterministic"
+    import Spreadsheet
+    expect Spreadsheet.workbook_text_is_ascii(nothing) to be no
+    expect Spreadsheet.workbook_text_is_ascii(42) to be no
+    expect Spreadsheet.workbook_text_is_ascii([]) to be no
+    expect Spreadsheet.workbook_text_is_ascii("") to be yes
+    expect Spreadsheet.workbook_text_is_ascii("abc\n\u0000\u007f") to be yes
+    expect Spreadsheet.workbook_text_is_ascii("caf\u00e9") to be no
+    expect Spreadsheet.workbook_text_is_ascii("\u0080") to be no
+
+    set parsed_int to Spreadsheet.decimal_round_parse(123)
+    expect parsed_int.digits to be "123"
+    expect parsed_int.dec_pos to be 3
+    set parsed_neg to Spreadsheet.decimal_round_parse(-12.5)
+    expect parsed_neg.digits to be "125"
+    expect parsed_neg.dec_pos to be 2
+    set parsed_frac to Spreadsheet.decimal_round_parse(0.5)
+    expect parsed_frac.digits to be "05"
+    expect parsed_frac.dec_pos to be 1
+
+    expect Spreadsheet.decimal_round_increment("0") to be "1"
+    expect Spreadsheet.decimal_round_increment("9") to be "10"
+    expect Spreadsheet.decimal_round_increment("199") to be "200"
+    expect Spreadsheet.decimal_round_increment("099") to be "100"
+    expect Spreadsheet.decimal_round_increment("") to be "1"
+    expect Spreadsheet.decimal_round_nonzero("") to be no
+    expect Spreadsheet.decimal_round_nonzero("0000") to be no
+    expect Spreadsheet.decimal_round_nonzero("0010") to be yes
+    expect Spreadsheet.decimal_round_nonzero("abc") to be yes
+
+    expect Spreadsheet.decimal_round_number(nothing, 0, "") to be "#NUM!"
+    expect Spreadsheet.decimal_round_number("12", 0, "") to be "#NUM!"
+    expect Spreadsheet.decimal_round_number(1.5, 1.5, "") to be "#VALUE!"
+    expect Spreadsheet.decimal_round_number(1.5, "2", "") to be "#VALUE!"
+    expect Spreadsheet.decimal_round_number(1.25, 16, "") to be 1.25
+    expect Spreadsheet.decimal_round_number(0, 16, "") to be 0
+    expect Spreadsheet.decimal_round_number(1, -309, "down") to be 0
+    expect Spreadsheet.decimal_round_number(1, -309, "up") to be "#NUM!"
+    expect Spreadsheet.decimal_round_number(0, -309, "up") to be 0
+end
+
+test "path and token helpers: boundary arguments and guarded state stay safe"
+    import Spreadsheet
+    expect Spreadsheet.workbook_path_parent_directory(nothing) to be ""
+    expect Spreadsheet.workbook_path_parent_directory(42) to be ""
+    expect Spreadsheet.workbook_path_parent_directory("file") to be "."
+    expect Spreadsheet.workbook_path_parent_directory("/file") to be "/"
+    expect Spreadsheet.workbook_path_parent_directory("/a/b") to be "/a"
+    expect Spreadsheet.workbook_path_parent_directory("a/b") to be "a"
+
+    expect Spreadsheet.workbook_path_child(nothing, "x") to be ""
+    expect Spreadsheet.workbook_path_child("d", nothing) to be ""
+    expect Spreadsheet.workbook_path_child("/", "x") to be "/x"
+    expect Spreadsheet.workbook_path_child("d", "x") to be "d/x"
+    expect Spreadsheet.workbook_path_display_child(".", "x") to be "x"
+    expect Spreadsheet.workbook_path_display_child("/", "x") to be "/x"
+    expect Spreadsheet.workbook_path_display_child("d", "x") to be "d/x"
+    expect Spreadsheet.workbook_path_display_child(nothing, "x") to be ""
+
+    expect Spreadsheet.workbook_split_path(nothing) is nothing to be yes
+    expect Spreadsheet.workbook_split_path("") is nothing to be yes
+    expect Spreadsheet.workbook_split_path("   ") is nothing to be yes
+    expect Spreadsheet.workbook_split_path("a/") is nothing to be yes
+    expect Spreadsheet.workbook_split_path("a/.") is nothing to be yes
+    expect Spreadsheet.workbook_split_path("a/..") is nothing to be yes
+    set bare to Spreadsheet.workbook_split_path("file.txt")
+    expect bare.parent to be "."
+    expect bare.leaf to be "file.txt"
+    set rooted to Spreadsheet.workbook_split_path("/a")
+    expect rooted.parent to be "/"
+    expect rooted.leaf to be "a"
+    set nested to Spreadsheet.workbook_split_path("a/b/c")
+    expect nested.parent to be "a/b"
+    expect nested.leaf to be "c"
+    set hidden to Spreadsheet.workbook_split_path(".hidden")
+    expect hidden.parent to be "."
+    expect hidden.leaf to be ".hidden"
+
+    expect Spreadsheet.workbook_same_file_safe(nothing, "tests") to be no
+    expect Spreadsheet.workbook_same_file_safe("tests", 42) to be no
+    expect Spreadsheet.workbook_same_file_safe("tests", "./tests") to be yes
+    expect Spreadsheet.workbook_same_file_safe("tests", "docs") to be no
+    expect Spreadsheet.workbook_same_file_safe("tests/.missing_s19_a", "tests/.missing_s19_b") to be no
+
+    expect Spreadsheet.workbook_hex_prefix_number(nothing) is nothing to be yes
+    expect Spreadsheet.workbook_hex_prefix_number("") is nothing to be yes
+    expect Spreadsheet.workbook_hex_prefix_number("0000000000000") is nothing to be yes
+    expect Spreadsheet.workbook_hex_prefix_number("AB") is nothing to be yes
+    expect Spreadsheet.workbook_hex_prefix_number("-1") is nothing to be yes
+    expect Spreadsheet.workbook_hex_prefix_number("0") to be 0
+    expect Spreadsheet.workbook_hex_prefix_number("ff") to be 255
+    expect Spreadsheet.workbook_hex_prefix_number("abcdef") to be 11259375
+
+    set uuid_one to Spreadsheet.workbook_csprng_uuid()
+    if uuid_one is not "" then
+        expect length(uuid_one) to be 36
+        expect text.slice(uuid_one, 8, 1) to be "-"
+        expect text.slice(uuid_one, 13, 1) to be "-"
+        expect text.slice(uuid_one, 18, 1) to be "-"
+        expect text.slice(uuid_one, 23, 1) to be "-"
+        set uuid_two to Spreadsheet.workbook_csprng_uuid()
+        expect uuid_two is not uuid_one to be yes
+    end
+    expect Spreadsheet.workbook_csprng_token(nothing) to be ""
+    expect Spreadsheet.workbook_csprng_token("   ") to be ""
+    expect Spreadsheet.workbook_csprng_token(42) to be ""
+    set token to Spreadsheet.workbook_csprng_token("guard")
+    if token is not "" then
+        expect starts_with(token, "guard-") to be yes
+        expect length(token) > 6 to be yes
+    end
+
+    expect Spreadsheet.workbook_guard_token_get("tests/.missing_s19_guard") to be ""
+    Spreadsheet.workbook_guard_token_set("tests/.s19_guard_path", "token-one")
+    expect Spreadsheet.workbook_guard_token_get("tests/.s19_guard_path") to be "token-one"
+    Spreadsheet.workbook_guard_token_set("tests/.s19_guard_path", "token-two")
+    expect Spreadsheet.workbook_guard_token_get("tests/.s19_guard_path") to be "token-two"
+    Spreadsheet.workbook_guard_token_set("tests/.s19_guard_other", "other")
+    expect Spreadsheet.workbook_guard_token_get("tests/.s19_guard_other") to be "other"
+    Spreadsheet.workbook_guard_token_clear("tests/.s19_guard_path")
+    expect Spreadsheet.workbook_guard_token_get("tests/.s19_guard_path") to be ""
+    expect Spreadsheet.workbook_guard_token_get("tests/.s19_guard_other") to be "other"
+    Spreadsheet.workbook_guard_token_clear("tests/.s19_guard_other")
+    expect Spreadsheet.workbook_guard_token_get("tests/.s19_guard_other") to be ""
+    Spreadsheet.workbook_guard_token_clear("tests/.missing_s19_guard")
+end
+
+test "anchors and anchored reads: crafted handles, limits, special paths and cleanup fail closed"
+    import Spreadsheet
+    expect Spreadsheet.workbook_anchor_open(nothing).ok to be no
+    expect Spreadsheet.workbook_anchor_open("").ok to be no
+    expect Spreadsheet.workbook_anchor_open("tests/").ok to be no
+    expect Spreadsheet.workbook_anchor_open("tests/.missing_s19_dir/file").ok to be no
+    expect Spreadsheet.workbook_anchor_open("tests/fixtures/regular.csv/child").ok to be no
+
+    set path to "tests/.spreadsheet_slice19_anchor.txt"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    files.write(path, "hello")
+    set anchor to Spreadsheet.workbook_anchor_open(path)
+    expect anchor.ok to be yes
+    expect anchor.leaf to be ".spreadsheet_slice19_anchor.txt"
+    expect starts_with(anchor.fd_path, "/proc/self/fd/") to be yes
+    expect Spreadsheet.workbook_anchor_entry_path(anchor, "other") to be anchor.fd_path + "/other"
+    expect Spreadsheet.workbook_anchor_entry_path(anchor, ".hidden") to be anchor.fd_path + "/.hidden"
+    expect Spreadsheet.workbook_anchor_entry_path(anchor, "a/b") is nothing to be yes
+    expect Spreadsheet.workbook_anchor_entry_path(anchor, "") is nothing to be yes
+    expect Spreadsheet.workbook_anchor_entry_path(anchor, ".") is nothing to be yes
+    expect Spreadsheet.workbook_anchor_entry_path(anchor, "..") is nothing to be yes
+    expect Spreadsheet.workbook_anchor_entry_path(anchor, 42) is nothing to be yes
+    expect Spreadsheet.workbook_anchor_entry_path(nothing, "other") is nothing to be yes
+    expect Spreadsheet.workbook_anchor_entry_path({ok: yes, fd_path: "tests"}, "other") is nothing to be yes
+
+    set read_one to Spreadsheet.workbook_anchored_read_at(anchor, anchor.leaf, 5)
+    expect read_one.ok to be yes
+    expect read_one.text to be "hello"
+    set read_short to Spreadsheet.workbook_anchored_read_at(anchor, anchor.leaf, 4)
+    expect read_short.ok to be no
+    expect contains(read_short.error, "too large") to be yes
+    expect Spreadsheet.workbook_anchored_read_at(anchor, anchor.leaf, 0).ok to be no
+    expect Spreadsheet.workbook_anchored_read_at(anchor, anchor.leaf, -1).ok to be no
+    expect Spreadsheet.workbook_anchored_read_at(anchor, anchor.leaf, "5").ok to be no
+    expect Spreadsheet.workbook_anchored_read_at(anchor, "", 10).ok to be no
+    expect Spreadsheet.workbook_anchored_read_at(anchor, "..", 10).ok to be no
+    expect Spreadsheet.workbook_anchored_read_at(anchor, "a/b", 10).ok to be no
+    expect Spreadsheet.workbook_anchored_read_at(anchor, ".missing_s19_file", 10).ok to be no
+    expect Spreadsheet.workbook_anchored_read_at(nothing, anchor.leaf, 10).ok to be no
+    expect Spreadsheet.workbook_anchored_read_at({ok: yes, fd_path: "tests", dir: "tests"}, anchor.leaf, 10).ok to be no
+
+    set dir_anchor to Spreadsheet.workbook_anchor_open("tests")
+    expect dir_anchor.ok to be yes
+    set dir_read to Spreadsheet.workbook_anchored_read_at(dir_anchor, "tests", 10)
+    expect dir_read.ok to be no
+    expect contains(dir_read.error, "directory") to be yes
+    expect Spreadsheet.workbook_anchored_read_at(dir_anchor, "tests/..", 10).ok to be no
+
+    set path_read to Spreadsheet.workbook_anchored_read_path(path, 5)
+    expect path_read.ok to be yes
+    expect path_read.text to be "hello"
+    expect Spreadsheet.workbook_anchored_read_path(path, 4).ok to be no
+    expect Spreadsheet.workbook_anchored_read_path(path, -1).ok to be no
+    expect Spreadsheet.workbook_anchored_read_path("tests/.missing_s19_file", 10).ok to be no
+    set dir_path_read to Spreadsheet.workbook_anchored_read_path("tests", 10)
+    expect dir_path_read.ok to be no
+    expect contains(dir_path_read.error, "directory") to be yes
+    set special_read to Spreadsheet.workbook_anchored_read_path("tests/fixtures/link.csv", 100)
+    expect special_read.ok to be no
+    expect Spreadsheet.workbook_anchored_read_path("/dev/null", 10).ok to be no
+
+    set malformed_read to Spreadsheet.workbook_anchored_read_path("tests/fixtures/malformed_utf8.json", 1024)
+    expect malformed_read.ok to be no
+    expect Spreadsheet.load_workbook("tests/fixtures/malformed_utf8.json").ok to be no
+    expect Spreadsheet.read_text_limited_quiet("tests/fixtures/malformed_utf8.json", 1024).ok to be no
+
+    expect Spreadsheet.workbook_anchor_close(nothing) is nothing to be yes
+    expect Spreadsheet.workbook_anchor_close(42) is nothing to be yes
+    expect Spreadsheet.workbook_anchor_close({}) is nothing to be yes
+    expect Spreadsheet.workbook_anchor_close({handle: nothing}) is nothing to be yes
+    Spreadsheet.workbook_anchor_close(anchor)
+    Spreadsheet.workbook_anchor_close(anchor)
+    Spreadsheet.workbook_anchor_close(dir_anchor)
+    files.delete(path)
+end
+
+test "anchored mutations: sibling reservation, removal, restore and atomic write reject traversal and bad content"
+    import Spreadsheet
+    set anchor to Spreadsheet.workbook_anchor_open("tests/.spreadsheet_slice19_ops.txt")
+    expect anchor.ok to be yes
+    set fixture_regular to "tests/fixtures/regular.csv"
+    set fixture_content to files.read(fixture_regular)
+
+    expect Spreadsheet.workbook_unique_leaf(nothing, ".s", ".tmp") to be ""
+    expect Spreadsheet.workbook_unique_leaf({ok: yes, fd_path: "tests"}, ".s", ".tmp") to be ""
+    expect Spreadsheet.workbook_unique_leaf(anchor, nothing, ".tmp") to be ""
+    expect Spreadsheet.workbook_unique_leaf(anchor, ".s", nothing) to be ""
+    expect Spreadsheet.workbook_unique_leaf(anchor, "", ".tmp") to be ""
+    expect Spreadsheet.workbook_unique_leaf(anchor, ".", ".tmp") to be ""
+    expect Spreadsheet.workbook_unique_leaf(anchor, "..", ".tmp") to be ""
+    expect Spreadsheet.workbook_unique_leaf(anchor, "../escape", ".tmp") to be ""
+    expect Spreadsheet.workbook_unique_leaf(anchor, ".s", "/escape") to be ""
+    set leaf_one to Spreadsheet.workbook_unique_leaf(anchor, ".s19_unique", ".tmp")
+    set leaf_two to Spreadsheet.workbook_unique_leaf(anchor, ".s19_unique", ".tmp")
+    expect starts_with(leaf_one, ".s19_unique.tmp.") to be yes
+    expect starts_with(leaf_two, ".s19_unique.tmp.") to be yes
+    expect leaf_one is not leaf_two to be yes
+    expect files.exists("tests/" + leaf_one) to be no
+
+    expect Spreadsheet.workbook_create_sibling_anchored(nothing, ".s19", ".tmp", "x").ok to be no
+    expect Spreadsheet.workbook_create_sibling_anchored({ok: yes, fd_path: "tests"}, ".s19", ".tmp", "x").ok to be no
+    expect Spreadsheet.workbook_create_sibling_anchored(anchor, "../escape", ".tmp", "x").ok to be no
+    expect Spreadsheet.workbook_create_sibling_anchored(anchor, ".s19", "/escape", "x").ok to be no
+    expect Spreadsheet.workbook_create_sibling_anchored(anchor, ".s19", ".tmp", 42).ok to be no
+    set sibling_one to Spreadsheet.workbook_create_sibling_anchored(anchor, ".spreadsheet_slice19_sib", ".tmp", "payload \u00e9")
+    expect sibling_one.ok to be yes
+    expect files.read(Spreadsheet.workbook_path_child("tests", sibling_one.name)) to be "payload \u00e9"
+    set sibling_two to Spreadsheet.workbook_create_sibling_anchored(anchor, ".spreadsheet_slice19_sib", ".tmp", "")
+    expect sibling_two.ok to be yes
+    expect sibling_one.name is not sibling_two.name to be yes
+    expect files.read(Spreadsheet.workbook_path_child("tests", sibling_two.name)) to be ""
+    files.delete(Spreadsheet.workbook_path_child("tests", sibling_one.name))
+    files.delete(Spreadsheet.workbook_path_child("tests", sibling_two.name))
+
+    set exclusive_path to "tests/.spreadsheet_slice19_excl.txt"
+    if files.exists(exclusive_path) then
+        files.delete(exclusive_path)
+    end
+    expect Spreadsheet.workbook_create_exclusive_anchored(nothing, "x").ok to be no
+    expect Spreadsheet.workbook_create_exclusive_anchored("", "x").ok to be no
+    expect Spreadsheet.workbook_create_exclusive_anchored(exclusive_path, 42).ok to be no
+    expect Spreadsheet.workbook_create_exclusive_anchored(fixture_regular, "hacked").ok to be no
+    expect files.read(fixture_regular) to be fixture_content
+    set exclusive_one to Spreadsheet.workbook_create_exclusive_anchored(exclusive_path, "first")
+    expect exclusive_one.ok to be yes
+    expect files.read(exclusive_path) to be "first"
+    expect Spreadsheet.workbook_create_exclusive_anchored(exclusive_path, "second").ok to be no
+    expect files.read(exclusive_path) to be "first"
+    files.delete(exclusive_path)
+
+    set remove_path to "tests/.spreadsheet_slice19_remove.txt"
+    files.write(remove_path, "remove me")
+    Spreadsheet.workbook_remove_anchored_quiet(nothing, "x")
+    Spreadsheet.workbook_remove_anchored_quiet({ok: yes, fd_path: "tests"}, ".spreadsheet_slice19_remove.txt")
+    expect files.exists(remove_path) to be yes
+    Spreadsheet.workbook_remove_anchored_quiet(anchor, "")
+    Spreadsheet.workbook_remove_anchored_quiet(anchor, ".")
+    Spreadsheet.workbook_remove_anchored_quiet(anchor, "..")
+    Spreadsheet.workbook_remove_anchored_quiet(anchor, "../regular.csv")
+    Spreadsheet.workbook_remove_anchored_quiet(anchor, "tests")
+    expect files.exists("tests") to be yes
+    Spreadsheet.workbook_remove_anchored_quiet(anchor, ".spreadsheet_slice19_remove.txt")
+    expect files.exists(remove_path) to be no
+
+    set fixture_anchor to Spreadsheet.workbook_anchor_open("tests/fixtures/link.csv")
+    expect fixture_anchor.ok to be yes
+    Spreadsheet.workbook_remove_anchored_quiet(fixture_anchor, "link.csv")
+    expect files.exists("tests/fixtures/link.csv") to be yes
+    Spreadsheet.workbook_anchor_close(fixture_anchor)
+
+    set restore_path to "tests/.spreadsheet_slice19_restore.txt"
+    files.write(restore_path, "new")
+    expect Spreadsheet.workbook_restore_old_text_anchored(nothing, ".spreadsheet_slice19_restore.txt", "old") to be no
+    expect Spreadsheet.workbook_restore_old_text_anchored({ok: yes, fd_path: "tests"}, ".spreadsheet_slice19_restore.txt", "old") to be no
+    expect Spreadsheet.workbook_restore_old_text_anchored(anchor, "", "old") to be no
+    expect Spreadsheet.workbook_restore_old_text_anchored(anchor, "a/b", "old") to be no
+    expect Spreadsheet.workbook_restore_old_text_anchored(anchor, ".spreadsheet_slice19_restore.txt", 42) to be no
+    expect files.read(restore_path) to be "new"
+    set fixture_restore_anchor to Spreadsheet.workbook_anchor_open("tests/fixtures/.spreadsheet_slice19_ops.txt")
+    expect fixture_restore_anchor.ok to be yes
+    expect Spreadsheet.workbook_restore_old_text_anchored(fixture_restore_anchor, "linkdir", "old") to be no
+    expect files.exists("tests/fixtures/linkdir") to be yes
+    Spreadsheet.workbook_anchor_close(fixture_restore_anchor)
+    expect Spreadsheet.workbook_restore_old_text_anchored(anchor, ".spreadsheet_slice19_restore.txt", "old content \u00e9") to be yes
+    expect files.read(restore_path) to be "old content \u00e9"
+    set leftovers to 0
+    for each entry in path.list("tests")
+        if contains(entry, ".spreadsheet_slice19_restore.txt.restore") then
+            set leftovers to leftovers + 1
+        end
+    end
+    expect leftovers to be 0
+    files.delete(restore_path)
+
+    set atomic_path to "tests/.spreadsheet_slice19_atomic.txt"
+    if files.exists(atomic_path) then
+        files.delete(atomic_path)
+    end
+    set atomic_anchor to Spreadsheet.workbook_anchor_open(atomic_path)
+    expect atomic_anchor.ok to be yes
+    files.write(atomic_path, "old")
+    expect Spreadsheet.workbook_write_text_atomic_anchored(nothing, atomic_path, "x").ok to be no
+    expect Spreadsheet.workbook_write_text_atomic_anchored({ok: yes, fd_path: "tests", leaf: ".spreadsheet_slice19_atomic.txt"}, atomic_path, "x").ok to be no
+    expect Spreadsheet.workbook_write_text_atomic_anchored(atomic_anchor, 42, "x").ok to be no
+    expect Spreadsheet.workbook_write_text_atomic_anchored(atomic_anchor, atomic_path, 42).ok to be no
+    expect files.read(atomic_path) to be "old"
+    set written to Spreadsheet.workbook_write_text_atomic_anchored(atomic_anchor, atomic_path, "new\r\nline \u00e9")
+    expect written.ok to be yes
+    expect written.path to be atomic_path
+    expect files.read(atomic_path) to be "new\r\nline \u00e9"
+    set written_empty to Spreadsheet.workbook_write_text_atomic_anchored(atomic_anchor, atomic_path, "")
+    expect written_empty.ok to be yes
+    expect files.read(atomic_path) to be ""
+    set directory_anchor to Spreadsheet.workbook_anchor_open("tests")
+    expect directory_anchor.ok to be yes
+    set directory_write to Spreadsheet.workbook_write_text_atomic_anchored(directory_anchor, "tests", "x")
+    expect directory_write.ok to be no
+    expect contains(directory_write.error, "directory") to be yes
+    expect files.exists("tests") to be yes
+    set symlink_anchor to Spreadsheet.workbook_anchor_open("tests/fixtures/link.csv")
+    expect symlink_anchor.ok to be yes
+    set symlink_write to Spreadsheet.workbook_write_text_atomic_anchored(symlink_anchor, "tests/fixtures/link.csv", "hacked")
+    expect symlink_write.ok to be no
+    expect files.read(fixture_regular) to be fixture_content
+    Spreadsheet.workbook_anchor_close(symlink_anchor)
+    Spreadsheet.workbook_anchor_close(directory_anchor)
+    Spreadsheet.workbook_anchor_close(atomic_anchor)
+    Spreadsheet.workbook_anchor_close(anchor)
+    files.delete(atomic_path)
+end
+
+test "workbook payload helpers: invalid shapes, deterministic json and amplified saves fail closed"
+    import Spreadsheet
+    expect Spreadsheet.workbook_json_record_bytes(nothing) to be 2
+    expect Spreadsheet.workbook_json_record_bytes(42) to be 2
+    expect Spreadsheet.workbook_json_record_bytes([]) to be 2
+    expect Spreadsheet.workbook_json_record_bytes("") to be 2
+    expect Spreadsheet.workbook_json_record_bytes("a") to be 3
+    expect Spreadsheet.workbook_json_record_bytes("\n") to be 4
+    expect Spreadsheet.workbook_json_record_bytes("\u00e9") to be Spreadsheet.workbook_text_size(json.stringify("\u00e9"))
+
+    set small to Spreadsheet.create_sheet(2, 2)
+    expect Spreadsheet.workbook_payload_size_error(small) to be ""
+    expect Spreadsheet.workbook_payload_size_error(nothing) is not "" to be yes
+    expect Spreadsheet.workbook_payload_size_error({name: "s", rows: 1, cols: 1, cells: "bad"}) is not "" to be yes
+    expect Spreadsheet.workbook_payload_size_error({name: 42, rows: 1, cols: 1, cells: []}) is not "" to be yes
+    expect Spreadsheet.workbook_payload_size_error({name: "s", rows: 1, cols: 1, cells: [{row: 0, col: 0, input: 42}]}) is not "" to be yes
+    expect Spreadsheet.workbook_payload_size_error({name: "s", rows: 1, cols: 1, cells: [42]}) is not "" to be yes
+
+    set json_one to Spreadsheet.workbook_payload_json(small)
+    set json_two to Spreadsheet.workbook_payload_json(small)
+    expect is_text(json_one) to be yes
+    expect starts_with(json_one, "{") to be yes
+    expect contains(json_one, "\"integrity\": \"sha256:") to be yes
+    expect json_one to be json_two
+    expect Spreadsheet.workbook_payload_json(nothing) to be ""
+    expect Spreadsheet.workbook_payload_json({name: "s", rows: 1, cols: 1, cells: "bad"}) to be ""
+    expect Spreadsheet.workbook_payload_json({name: "s", rows: 1, cols: 1, cells: [{row: 0, col: 0, input: 42}]}) to be ""
+
+    set huge_input to Spreadsheet.repeat_text("x", 32768)
+    set huge_cells to []
+    set index to 0
+    while index < 200
+        set huge_cells to push(huge_cells, {row: index, col: 0, input: huge_input})
+        set index to index + 1
+    end
+    set huge to {name: "huge", rows: 200, cols: 1, cells: huge_cells}
+    expect contains(Spreadsheet.workbook_payload_size_error(huge), "too large") to be yes
+    set huge_path to "tests/.spreadsheet_slice19_huge.json"
+    if files.exists(huge_path) then
+        files.delete(huge_path)
+    end
+    set saved to Spreadsheet.save_workbook(huge, huge_path)
+    expect saved.ok to be no
+    expect contains(saved.error, "too large") to be yes
+    expect files.exists(huge_path) to be no
+end

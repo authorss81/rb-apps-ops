@@ -1,0 +1,45 @@
+test "anchors: registry and fd-path helpers validate malformed and stale inputs"
+    import Spreadsheet
+    expect Spreadsheet.workbook_anchor_registry_find(nothing) is nothing to be yes
+    expect Spreadsheet.workbook_anchor_registry_find("") is nothing to be yes
+    expect Spreadsheet.workbook_anchor_registry_find("missing-token") is nothing to be yes
+    expect Spreadsheet.workbook_anchor_registry_remove(nothing) is nothing to be yes
+    expect Spreadsheet.workbook_anchor_registry_remove("") is nothing to be yes
+    expect Spreadsheet.workbook_anchor_registry_add(nothing) is nothing to be yes
+    set synthetic to {token: "anchor-edge-test", fd_path: "/proc/self/fd/4", dir: "/tmp"}
+    Spreadsheet.workbook_anchor_registry_add(synthetic)
+    expect Spreadsheet.workbook_anchor_registry_find("anchor-edge-test").dir to be "/tmp"
+    Spreadsheet.workbook_anchor_registry_remove("anchor-edge-test")
+    expect Spreadsheet.workbook_anchor_registry_find("anchor-edge-test") is nothing to be yes
+
+    expect Spreadsheet.workbook_anchor_fd_path_ok(nothing) to be no
+    expect Spreadsheet.workbook_anchor_fd_path_ok(42) to be no
+    expect Spreadsheet.workbook_anchor_fd_path_ok("") to be no
+    expect Spreadsheet.workbook_anchor_fd_path_ok("/proc/self/fd/") to be no
+    expect Spreadsheet.workbook_anchor_fd_path_ok("/proc/self/fd/abc") to be no
+    expect Spreadsheet.workbook_anchor_fd_path_ok("/proc/self/fd/4x") to be no
+    expect Spreadsheet.workbook_anchor_fd_path_ok("/tmp/4") to be no
+    expect Spreadsheet.workbook_anchor_fd_path_ok("/proc/self/fd/4") to be yes
+
+    expect Spreadsheet.workbook_anchor_identity_ok(nothing) to be no
+    expect Spreadsheet.workbook_anchor_identity_ok({ok: no}) to be no
+    expect Spreadsheet.workbook_anchor_identity_ok({ok: yes, handle: nothing}) to be no
+    set lock to "tests/.spreadsheet_slice21_anchor.lock"
+    if files.exists(lock) then
+        files.delete(lock)
+    end
+    files.write(lock, "x\n")
+    set opened to Spreadsheet.workbook_anchor_open(lock)
+    expect opened.ok to be yes
+    expect Spreadsheet.workbook_anchor_identity_ok(opened) to be yes
+    expect Spreadsheet.workbook_anchor_registry_find(opened.token) is not nothing to be yes
+    set tampered to {ok: yes, handle: opened.handle, fd_path: opened.fd_path, dir: "/tmp", leaf: opened.leaf, parent: opened.parent, token: opened.token, error: ""}
+    expect Spreadsheet.workbook_anchor_identity_ok(tampered) to be no
+    set bad_fd to {ok: yes, handle: opened.handle, fd_path: "/tmp/fd/4", dir: opened.dir, leaf: opened.leaf, parent: opened.parent, token: opened.token, error: ""}
+    expect Spreadsheet.workbook_anchor_identity_ok(bad_fd) to be no
+    Spreadsheet.workbook_anchor_close(opened)
+    expect Spreadsheet.workbook_anchor_registry_find(opened.token) is nothing to be yes
+    expect Spreadsheet.workbook_anchor_identity_ok(opened) to be no
+    Spreadsheet.workbook_anchor_close(nothing)
+    files.delete(lock)
+end
