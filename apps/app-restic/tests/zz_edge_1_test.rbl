@@ -1,0 +1,71 @@
+// Edge-case and failure-path coverage for public helpers, storage,
+// repository metadata, packs, resumable uploads, locks, restore safety,
+// integrity checks, pruning, and CLI option parsing.
+test "helper edge cases clamp bounds and reject malformed records"
+    import AppRestic
+    import AppResticTestFixture
+    expect AppRestic.positive_mod(7, 0) to be 0
+    expect AppRestic.positive_mod(-1, 5) to be 4
+    expect AppRestic.byte_slice([1, 2, 3], -2, 2) to be [1, 2]
+    expect AppRestic.byte_slice([1, 2, 3], 1, 0) to be []
+    expect AppRestic.byte_slice([1, 2, 3], 1, -1) to be []
+    expect AppRestic.byte_slice(12, 0, 1) to be []
+    expect AppRestic.slice_hex("abcdef", -2, 2) to be "ab"
+    expect AppRestic.slice_hex("abcdef", 2, -1) to be ""
+    expect AppRestic.slice_hex("abcdef", 20, 2) to be ""
+    expect AppRestic.slice_hex(12, 0, 2) to be ""
+    expect AppRestic.is_hex_text("abc", 3) to be yes
+    expect AppRestic.is_hex_text("ABC", 3) to be no
+    expect AppRestic.is_hex_text(123, 3) to be no
+    expect AppRestic.is_hex_string("a") to be no
+    expect AppRestic.is_hex_string("zz") to be no
+    expect AppRestic.is_hex_string("aabb") to be yes
+    expect AppRestic.is_valid_id("not-an-id") to be no
+    expect AppRestic.is_safe_component("ok-key") to be yes
+    expect AppRestic.is_safe_component("") to be no
+    expect AppRestic.is_safe_component(".") to be no
+    expect AppRestic.is_safe_component("..") to be no
+    expect AppRestic.is_safe_component("a/b") to be no
+    expect AppRestic.is_safe_component("a\\b") to be no
+    expect AppRestic.is_safe_component(123) to be no
+    set t_id to hash.sha256("edge chunk")
+    set t_other_id to hash.sha256("edge other chunk")
+    expect AppRestic.is_pack_key("pack-" + t_id) to be yes
+    expect AppRestic.is_pack_key("pack-short") to be no
+    expect AppRestic.is_pack_key(12) to be no
+    expect AppRestic.valid_chunk_record({id: t_id, size: 3}) to be yes
+    expect AppRestic.valid_chunk_record({id: t_id, size: 1.5}) to be no
+    expect AppRestic.valid_chunk_record({id: t_id, size: -1}) to be no
+    expect AppRestic.valid_chunk_record("bad") to be no
+    expect AppRestic.valid_pack_record({id: t_id, key: "pack-" + t_id, size: 4, chunks: [t_id]}) to be yes
+    expect AppRestic.valid_pack_record({id: t_id, key: "pack-" + t_other_id, chunks: [t_id]}) to be no
+    expect AppRestic.valid_pack_record({id: t_id, chunks: [t_id, t_id]}) to be no
+    expect AppRestic.valid_pack_record({id: t_id, size: 1.5}) to be no
+    expect AppRestic.default_chunker().min to be 512
+    expect AppRestic.normalize_chunker("bad").ok to be no
+    set t_clamped to AppRestic.normalize_chunker({min: 1, max: 99999999, divisor: 0})
+    expect t_clamped.ok to be yes
+    expect t_clamped.chunker.min to be 64
+    expect t_clamped.chunker.max to be 1048576
+    expect t_clamped.chunker.divisor to be 1
+    expect AppRestic.chunk_bytes("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", [], 0, -5, 0) to be []
+    expect AppRestic.chunk_text("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", "", 64, 64, 1) to be []
+    set t_pack_key to AppRestic.pack_key("../escape")
+    expect starts_with(t_pack_key, "pack-") to be yes
+    expect AppRestic.is_safe_component(t_pack_key) to be yes
+    expect starts_with(AppRestic.upload_meta_key("../bad"), "upload-meta-") to be yes
+    expect AppRestic.upload_part_key("up", -1) to be ""
+    expect AppRestic.upload_part_count(0, 10) to be 1
+    expect AppRestic.upload_part_text("abcdef", -1, 2) to be ""
+    expect AppRestic.upload_part_text("abcdef", 1, 0) to be ""
+    set t_meta_parts to AppRestic.upload_parts_meta("abcdef", 0)
+    expect length(t_meta_parts) to be 1
+    expect t_meta_parts[0].size to be 6
+    set t_unique to AppRestic.list_add_unique(["a"], "a")
+    expect length(t_unique) to be 1
+    set t_unique to AppRestic.list_add_unique(t_unique, "b")
+    expect length(t_unique) to be 2
+    expect AppRestic.list_contains(t_unique, "b") to be yes
+    expect AppRestic.list_contains(t_unique, "c") to be no
+end
+

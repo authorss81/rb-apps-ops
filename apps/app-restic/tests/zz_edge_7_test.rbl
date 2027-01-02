@@ -1,0 +1,41 @@
+// Edge-case and failure-path coverage for public helpers, storage,
+// repository metadata, packs, resumable uploads, locks, restore safety,
+// integrity checks, pruning, and CLI option parsing.
+test "path collection snapshot helpers and unsafe restore paths reject edge inputs"
+    import AppRestic
+    import AppResticTestFixture
+    expect AppRestic.path_excluded("a.txt", "/tmp/a.txt", [""]) to be yes
+    expect AppRestic.path_excluded("a.txt", "/tmp/a.txt", ["skip"]) to be no
+    expect AppRestic.path_excluded("a.txt", "/tmp/a.txt", ["a.txt"]) to be yes
+    expect AppRestic.path_excluded("a.txt", "/tmp/a.txt", "bad") to be yes
+    expect AppRestic.collect_source_files(["tests/restic_edge_missing_source"], []).ok to be no
+    files.write("tests/restic_edge_path_a.txt", "path edge a\n")
+    set t_dup to AppRestic.collect_source_files(["tests/restic_edge_path_a.txt", "tests/restic_edge_path_a.txt"], [])
+    expect t_dup.ok to be no
+    expect contains(t_dup.message, "Duplicate") to be yes
+    set t_collected to AppRestic.collect_source_files(["tests/restic_edge_path_a.txt"], [""])
+    expect t_collected.ok to be no
+    expect AppRestic.metadata_for(nothing, "a") to be nothing
+    expect AppRestic.metadata_for({path: "a", mode: "1"}, "a").mode to be "1"
+    expect AppRestic.metadata_for([{path: "a", mode: "1"}, {path: "b", mode: "2"}], "b").mode to be "2"
+    expect AppRestic.metadata_for([{path: "a"}], "missing") to be nothing
+    set t_snapshot to {id: "ignored", version: 1, parent: nothing, time: 5, host: "h", tags: [], paths: [], summary: {files: 0, bytes: 0, chunks: 0}, files: []}
+    set t_unsigned to AppRestic.snapshot_unsigned(t_snapshot)
+    expect t_unsigned.id to be nothing
+    expect t_unsigned.version to be 1
+    set t_file_a to {path: "a", size: 1, metadata: nothing, chunks: [{id: hash.sha256("a"), size: 1}]}
+    set t_file_b to {path: "a", size: 2, metadata: nothing, chunks: [{id: hash.sha256("a"), size: 1}, {id: hash.sha256("b"), size: 1}]}
+    expect AppRestic.file_digest(t_file_a) is not AppRestic.file_digest(t_file_b) to be yes
+    expect AppRestic.find_file([t_file_a], "a").found to be yes
+    expect AppRestic.find_file([t_file_a], "b").found to be no
+    expect AppRestic.unsafe_restore_path("") to be yes
+    expect AppRestic.unsafe_restore_path(".") to be yes
+    expect AppRestic.unsafe_restore_path("../x") to be yes
+    expect AppRestic.unsafe_restore_path("a//b") to be yes
+    expect AppRestic.unsafe_restore_path("a\\b") to be yes
+    expect AppRestic.unsafe_restore_path("C:/x") to be yes
+    expect AppRestic.unsafe_restore_path("/abs") to be yes
+    expect AppRestic.unsafe_restore_path("a/b.txt") to be no
+    files.delete("tests/restic_edge_path_a.txt")
+end
+

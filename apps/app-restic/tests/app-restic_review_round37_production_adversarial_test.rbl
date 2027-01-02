@@ -1,0 +1,123 @@
+// Review round 37 production-path adversarial coverage: real 600000-iteration
+// production init (explicit unaudited-crypto opt-in required by the documented
+// core blocker), production backup/restore, production lock contention, and
+// tampered production chunk/snapshot fail-closed behavior. Production open
+// fail-closed gates are exercised against the real production config without
+// a second 600000-round KDF (which would exceed the test VM step budget), while
+// successful legacy-floor production open is covered in round 30.
+
+test "round37 production init backup restore lock contention and tampering fail closed"
+    import AppRestic
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_salt to "00112233445566778899aabbccddeeff"
+    set t_password to "round37 production password"
+    set t_store to AppRestic.store_open("tests/restic_r37_prod").store
+    AppRestic.remove_repo(t_store)
+
+    // Production crypto gate fails closed before KDF work or config writes.
+    set t_no_opt to AppRestic.init_repo(t_store, t_password, {salt: t_salt, iterations: 600000, master_key: t_master, created: 370000})
+    expect t_no_opt.ok to be no
+    expect t_no_opt.code to be "crypto_unaudited"
+    expect AppRestic.store_has(t_store, "config") to be no
+    set t_low to AppRestic.init_repo(t_store, t_password, {salt: t_salt, iterations: 599999, master_key: t_master, created: 370000, unsafe_unaudited_crypto: yes})
+    expect t_low.ok to be no
+    expect t_low.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+    set t_empty_pw to AppRestic.init_repo(t_store, "", {salt: t_salt, iterations: 600000, master_key: t_master, created: 370000, unsafe_unaudited_crypto: yes})
+    expect t_empty_pw.ok to be no
+    expect t_empty_pw.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+
+    // Real production init at the 600000 creation floor.
+    set t_init to AppRestic.init_repo(t_store, t_password, {salt: t_salt, iterations: 600000, master_key: t_master, created: 370000, unsafe_unaudited_crypto: yes})
+    expect t_init.ok to be yes
+    expect t_init.repo.config.iterations to be 600000
+    expect t_init.repo.config.crypto_format to be AppRestic.crypto_format_version()
+    expect t_init.repo.master_key to be t_master
+    expect AppRestic.store_has(t_store, "config") to be yes
+
+    // Production open still fails closed without a valid explicit opt-in;
+    // these checks run before KDF derivation.
+    set t_open_default to AppRestic.open_repo(t_store, t_password)
+    expect t_open_default.ok to be no
+    expect t_open_default.code to be "crypto_unaudited"
+    set t_open_wrong_type to AppRestic.open_repo_with_options(t_store, t_password, {unsafe_unaudited_crypto: "yes"})
+    expect t_open_wrong_type.ok to be no
+    expect t_open_wrong_type.code to be "crypto_unaudited"
+    set t_repo to t_init.repo
+
+    set t_src to "tests/restic_r37_prod_src.txt"
+    set t_text to "round37 production backup payload\n" + text.pad("", 900, "ab")
+    files.write(t_src, t_text)
+
+    // Production backup lock contention from a foreign owner fails closed
+    // without writing snapshot, index, or lock ownership changes.
+    set t_holder to AppRestic.lock_enter(t_store, {owner: "r37-holder", stale_seconds: 600})
+    expect t_holder.ok to be yes
+    expect t_holder.acquired to be yes
+    expect t_holder.token is not "" to be yes
+    set t_blocked to AppRestic.backup(t_repo, [t_src], {time: 370001, host: "r37", owner: "r37-intruder", part_size: 0})
+    expect t_blocked.ok to be no
+    expect t_blocked.code to be "lock_contention"
+    expect length(AppRestic.load_snapshots(t_repo).snapshots.ids) to be 0
+    set t_inspected to AppRestic.lock_load(t_store)
+    expect t_inspected.locked to be yes
+    expect t_inspected.lock.owner to be "r37-holder"
+    set t_leave to AppRestic.lock_leave(t_store, t_holder)
+    expect t_leave.ok to be yes
+    expect AppRestic.lock_load(t_store).locked to be no
+
+    // Successful production backup and restore.
+    set t_backup to AppRestic.backup(t_repo, [t_src], {time: 370002, host: "r37", part_size: 0})
+    expect t_backup.ok to be yes
+    expect t_backup.snapshot.id is not "" to be yes
+    expect length(t_backup.snapshot.files) to be 1
+    expect length(t_backup.snapshot.files[0].chunks) >= 1 to be yes
+    expect AppRestic.lock_load(t_store).locked to be no
+
+    set t_dest_name to "restic_r37_prod_src.txt"
+    set t_dest to "tests/fixtures/restore/" + t_dest_name
+    if files.exists(t_dest) then
+        files.delete(t_dest)
+    end
+    set t_restore to AppRestic.restore_snapshot(t_repo, t_backup.snapshot.id, "tests/fixtures/restore", {flat: yes})
+    expect t_restore.ok to be yes
+    expect length(t_restore.restored) to be 1
+    expect files.read(t_dest) to be t_text
+
+    // Tamper a production chunk ciphertext; restore fails before overwriting.
+    set t_chunk_id to t_backup.snapshot.files[0].chunks[0].id
+    set t_chunk_key to AppRestic.chunk_key(t_chunk_id)
+    set t_chunk_orig to AppRestic.store_get(t_store, t_chunk_key).text
+    set t_raw to base64.decode(t_chunk_orig)
+    set t_flipped to AppRestic.positive_mod(t_raw[20] + 1, 256)
+    set t_tampered to base64.encode(chain(AppRestic.byte_slice(t_raw, 0, 20), [t_flipped], AppRestic.byte_slice(t_raw, 21, length(t_raw) - 21)))
+    expect AppRestic.store_put(t_store, t_chunk_key, t_tampered).ok to be yes
+    set t_bad_restore to AppRestic.restore_snapshot(t_repo, t_backup.snapshot.id, "tests/fixtures/restore", {flat: yes})
+    expect t_bad_restore.ok to be no
+    expect length(t_bad_restore.restored) to be 0
+    expect files.read(t_dest) to be t_text
+    expect AppRestic.check_repo(t_repo).ok to be no
+    expect AppRestic.cat_chunk(t_repo, t_chunk_id).ok to be no
+    expect AppRestic.store_put(t_store, t_chunk_key, t_chunk_orig).ok to be yes
+    expect AppRestic.check_repo(t_repo).ok to be yes
+
+    // Tamper the signed production snapshot token; restore still fails closed.
+    set t_snap_key to AppRestic.snapshot_key(t_backup.snapshot.id)
+    set t_snap_orig to AppRestic.store_get(t_store, t_snap_key).text
+    set t_sraw to base64.decode(t_snap_orig)
+    set t_sflip to AppRestic.positive_mod(t_sraw[20] + 1, 256)
+    set t_stamper to base64.encode(chain(AppRestic.byte_slice(t_sraw, 0, 20), [t_sflip], AppRestic.byte_slice(t_sraw, 21, length(t_sraw) - 21)))
+    expect AppRestic.store_put(t_store, t_snap_key, t_stamper).ok to be yes
+    set t_snap_bad_restore to AppRestic.restore_snapshot(t_repo, t_backup.snapshot.id, "tests/fixtures/restore", {flat: yes})
+    expect t_snap_bad_restore.ok to be no
+    expect length(t_snap_bad_restore.restored) to be 0
+    expect files.read(t_dest) to be t_text
+    expect AppRestic.store_put(t_store, t_snap_key, t_snap_orig).ok to be yes
+
+    if files.exists(t_dest) then
+        files.delete(t_dest)
+    end
+    files.delete(t_src)
+    AppRestic.remove_repo(t_store)
+end

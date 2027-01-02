@@ -1,0 +1,170 @@
+// Round-45 review hardening: symmetric snapshot path-list validation,
+// preflight-pinned restore prior state through commit, CLI help bypassing
+// password-file reads, explicit missing init-option errors, and HTTPS-only
+// README/source alignment.
+
+test "round45 backup validates snapshot path lists before any write"
+    import AppRestic
+    import AppResticTestFixture
+    set t_store_path to "tests/restic_r45_backup_store"
+    set t_store to AppRestic.store_open(t_store_path).store
+    AppRestic.remove_repo(t_store)
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_repo to AppResticTestFixture.init_repo(t_store, "master", {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: t_master, created: 1000}).repo
+    set t_src to "tests/restic_r45_backup_src.txt"
+    files.write(t_src, "round45 backup payload\n")
+    set t_good to AppRestic.backup(t_repo, [t_src], {time: 450001, host: "r45", part_size: 0})
+    expect t_good.ok to be yes
+    set t_before to AppRestic.store_list(t_store, "")
+
+    set t_many_src to [t_src]
+    while length(t_many_src) < 100001
+        set t_many_src to chain(t_many_src, t_many_src)
+    end
+    set t_many_src to take(t_many_src, 100001)
+    expect length(t_many_src) to be 100001
+
+    set t_cases to [
+        {sources: [text.pad("", 4097, "a")], excludes: []},
+        {sources: [t_src + AppRestic.text_char_from_codepoint(10)], excludes: []},
+        {sources: [t_many_src], excludes: ["restic_r45_backup_src.txt"]}
+    ]
+    set t_case_time to 450002
+    for each t_case in t_cases
+        set t_bad to AppRestic.backup(t_repo, t_case.sources, {time: t_case_time, host: "r45", excludes: t_case.excludes, part_size: 0})
+        expect t_bad.ok to be no
+        expect t_bad.code to be "source_error"
+        expect contains(t_bad.message, "Backup sources are invalid") to be yes
+        expect AppRestic.store_list(t_store, "") to be t_before
+        set t_loaded to AppRestic.list_snapshots(t_good.repo)
+        expect t_loaded.ok to be yes
+        expect length(t_loaded.snapshots) to be 1
+        set t_case_time to t_case_time + 1
+    end
+
+    // Shared helper rejects malformed item types and non-UTF-8 text as well,
+    // matching the loader invariants used by load_snapshot_budget.
+    set t_paths_check to AppRestic.validate_snapshot_path_list([t_src])
+    expect t_paths_check.ok to be yes
+    expect AppRestic.validate_snapshot_path_list("not-a-list").ok to be no
+    expect AppRestic.validate_snapshot_path_list([123]).ok to be no
+    expect AppRestic.validate_snapshot_path_list([""]).ok to be no
+    expect AppRestic.validate_snapshot_path_list([AppRestic.text_char_from_codepoint(0)]).ok to be no
+    expect AppRestic.validate_snapshot_path_list(t_many_src).ok to be no
+
+    files.delete(t_src)
+    AppRestic.remove_repo(t_store)
+end
+
+test "round45 restore commit pins preflight prior bytes"
+    import AppRestic
+    set t_base to "tests/fixtures/restore"
+    set t_base_real to AppRestic.path_real_text(t_base)
+    expect t_base_real is not "" to be yes
+    set t_name to "restic_r45_pinned.txt"
+    set t_file to t_base + "/" + t_name
+    if files.exists(t_file) then
+        files.delete(t_file)
+    end
+
+    files.write(t_file, "verified prior\n")
+    set t_ok to AppRestic.restore_write_staged_pinned(t_base, t_base_real, t_name, "new payload\n", 64, yes, "verified prior\n")
+    expect t_ok.ok to be yes
+    expect t_ok.prior_present to be yes
+    expect t_ok.prior_text to be "verified prior\n"
+    expect files.read(t_file) to be "new payload\n"
+
+    // Preflight-verified bytes differ from current destination: fail closed
+    // and leave the destination untouched.
+    files.write(t_file, "verified prior\n")
+    set t_mismatch to AppRestic.restore_write_staged_pinned(t_base, t_base_real, t_name, "should not commit\n", 64, yes, "other prior\n")
+    expect t_mismatch.ok to be no
+    expect contains(t_mismatch.message, "changed") to be yes
+    expect files.read(t_file) to be "verified prior\n"
+
+    // Destination disappeared after preflight verification.
+    files.delete(t_file)
+    set t_missing to AppRestic.restore_write_staged_pinned(t_base, t_base_real, t_name, "should not commit\n", 64, yes, "verified prior\n")
+    expect t_missing.ok to be no
+    expect contains(t_missing.message, "disappeared") to be yes
+    expect files.exists(t_file) to be no
+
+    // Destination appeared after preflight recorded absence.
+    files.write(t_file, "late arrival\n")
+    set t_appeared to AppRestic.restore_write_staged_pinned(t_base, t_base_real, t_name, "should not commit\n", 64, no, "")
+    expect t_appeared.ok to be no
+    expect contains(t_appeared.message, "appeared") to be yes
+    expect files.read(t_file) to be "late arrival\n"
+    files.delete(t_file)
+
+    // Absent preflight state commits a new file and reports no prior bytes.
+    set t_new to AppRestic.restore_write_staged_pinned(t_base, t_base_real, t_name, "brand new\n", 0, no, "")
+    expect t_new.ok to be yes
+    expect t_new.prior_present to be no
+    expect files.read(t_file) to be "brand new\n"
+    files.delete(t_file)
+
+    // Preflight size growth is rejected before overwrite.
+    files.write(t_file, "verified prior\n")
+    set t_grown to AppRestic.restore_write_staged_pinned(t_base, t_base_real, t_name, "should not commit\n", 64, yes, "verified prior\nextra")
+    expect t_grown.ok to be no
+    expect files.read(t_file) to be "verified prior\n"
+    files.delete(t_file)
+
+    // Verify the public restore path retains exact preflight bytes rather
+    // than discarding them, and uses the pinned commit helper.
+    set t_source to files.read("src/modules/AppRestic.rb")
+    expect contains(t_source, "set rs_prior to {present: yes, text: rs_existing_read.text}") to be yes
+    expect contains(t_source, "restore_write_staged_pinned(rs_target, rs_target_real, rs_item.name, rs_item.text, rs_prior_remaining, rs_item_prior.present, rs_item_prior.text)") to be yes
+end
+
+test "round45 CLI help bypasses password file and init parsers report missing values"
+    import AppRestic
+    set t_missing_pw to "tests/restic_r45_missing_password_file.txt"
+    if files.exists(t_missing_pw) then
+        files.delete(t_missing_pw)
+    end
+    set t_help_missing to AppRestic.run_command(["--repo", "tests/restic_r45_absent", "--password-file", t_missing_pw, "help"])
+    expect t_help_missing.ok to be yes
+    expect contains(t_help_missing.output, "app-restic") to be yes
+    set t_help_flag to AppRestic.run_command(["--password-file", t_missing_pw, "--help"])
+    expect t_help_flag.ok to be yes
+    expect contains(t_help_flag.output, "app-restic") to be yes
+    // A directory/unreadable target is also bypassed for help dispatch.
+    set t_help_dir to AppRestic.run_command(["--password-file", "tests/fixtures/restore", "help"])
+    expect t_help_dir.ok to be yes
+    // Non-help commands still require and open the password file.
+    set t_stats_missing to AppRestic.run_command(["--repo", "tests/restic_r45_absent", "--password-file", t_missing_pw, "stats"])
+    expect t_stats_missing.ok to be no
+    expect contains(t_stats_missing.message, "Password file not found") to be yes
+
+    set t_missing_iterations to AppRestic.parse_init_options(["--iterations"])
+    expect t_missing_iterations.ok to be no
+    expect contains(t_missing_iterations.message, "--iterations needs") to be yes
+    set t_missing_created to AppRestic.parse_init_options(["--created"])
+    expect t_missing_created.ok to be no
+    expect contains(t_missing_created.message, "--created needs") to be yes
+    set t_missing_created_tail to AppRestic.parse_init_options(["--iterations", "600000", "--created"])
+    expect t_missing_created_tail.ok to be no
+    expect contains(t_missing_created_tail.message, "--created needs") to be yes
+    set t_valid_init to AppRestic.parse_init_options(["--iterations", "600000", "--created", "123"])
+    expect t_valid_init.ok to be yes
+end
+
+test "round45 README remote URI documentation matches HTTPS-only validation"
+    import AppRestic
+    set t_readme to files.read("README.md")
+    set t_source to files.read("src/modules/AppRestic.rb")
+    expect contains(t_readme, "`remote:https://host/repo`") to be yes
+    expect contains(t_readme, "`https://host/repo`") to be yes
+    expect contains(t_readme, "`s3+https://host/bucket`") to be yes
+    expect contains(t_readme, "HTTPS-only") to be yes
+    expect contains(t_readme, "`http://host/repo`") to be no
+    expect contains(t_readme, "`remote:http://host/repo`") to be no
+    expect contains(t_readme, "| `s3+http://host/bucket` |") to be no
+    expect contains(t_source, "if starts_with(vrb_lower, \"https://\") is no then") to be yes
+    expect contains(t_source, "to validate_snapshot_path_list(vspl_paths)") to be yes
+    set t_crypto to AppRestic.crypto_boundary_status()
+    expect t_crypto.production_ready to be no
+    expect t_crypto.audited to be no
+end

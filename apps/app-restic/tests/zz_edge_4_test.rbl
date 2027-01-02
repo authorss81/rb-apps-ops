@@ -1,0 +1,79 @@
+// Edge-case and failure-path coverage for public helpers, storage,
+// repository metadata, packs, resumable uploads, locks, restore safety,
+// integrity checks, pruning, and CLI option parsing.
+test "pack build parse verify and resumable write edge cases"
+    import AppRestic
+    import AppResticTestFixture
+    set t_store to AppRestic.store_open("tests/restic_edge_pack").store
+    AppRestic.remove_repo(t_store)
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_options to {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: t_master, created: 1000}
+    set t_repo to AppResticTestFixture.init_repo(t_store, "master", t_options).repo
+    set t_data to bytes.from_text("pack edge payload with enough bytes for testing\n")
+    set t_chunk to {id: AppRestic.derive_chunk_id(t_master, t_data), size: length(t_data), data: t_data}
+    set t_built to AppRestic.build_pack(t_master, [t_chunk])
+    expect length(t_built.id) to be 64
+    expect t_built.key to be "pack-" + t_built.id
+    expect AppRestic.parse_pack(t_built.text, t_built.id).ok to be yes
+    set t_versioned to json.parse(t_built.text)
+    set t_versioned.version to 2
+    set t_versioned.id to hash.sha256(json.stringify({version: 2, chunks: t_versioned.chunks}))
+    set t_bad_version to AppRestic.parse_pack(json.stringify(t_versioned), "")
+    expect t_bad_version.ok to be no
+    expect t_bad_version.code to be "tampered_pack"
+    expect contains(t_bad_version.message, "version") to be yes
+    set t_fractional to json.parse(t_built.text)
+    set t_fractional_part to t_fractional.chunks[0]
+    set t_fractional_part.size to 1.5
+    set t_fractional.chunks to [t_fractional_part]
+    set t_fractional.id to hash.sha256(json.stringify({version: 1, chunks: t_fractional.chunks}))
+    expect AppRestic.parse_pack(json.stringify(t_fractional), "").code to be "partial_pack"
+    set t_duplicated to json.parse(t_built.text)
+    set t_duplicated.chunks to [t_duplicated.chunks[0], t_duplicated.chunks[0]]
+    set t_duplicated.id to hash.sha256(json.stringify({version: 1, chunks: t_duplicated.chunks}))
+    expect AppRestic.parse_pack(json.stringify(t_duplicated), "").code to be "partial_pack"
+    expect AppRestic.load_pack(t_repo, hash.sha256("no pack")).code to be "pack_missing"
+    expect AppRestic.chunk_object_valid(t_store, t_master, t_chunk) to be no
+    set t_sealed to AppRestic.seal_object_bytes_with_nonce(t_master, t_data, AppRestic.chunk_nonce(t_chunk.id), "chunk:" + t_chunk.id)
+    expect AppRestic.store_put(t_store, AppRestic.chunk_key(t_chunk.id), t_sealed).ok to be yes
+    expect AppRestic.chunk_object_valid(t_store, t_master, t_chunk) to be yes
+    expect AppRestic.chunk_object_valid(t_store, t_master, {id: t_chunk.id, size: t_chunk.size + 1}) to be no
+    expect AppRestic.chunk_object_valid(t_store, hash.sha256("other"), t_chunk) to be no
+    expect AppRestic.write_pack(t_store, t_master, [], {}).pack to be nothing
+    set t_upload_id to AppRestic.slice_hex(hash.sha256("app-restic:upload:" + t_built.key + ":" + hash.sha256(t_built.text)), 0, 32)
+    expect AppRestic.upload_begin(t_store, t_upload_id, t_built.key, t_built.text, 32).ok to be yes
+    expect AppRestic.upload_write_part(t_store, t_upload_id, 0, t_built.text).ok to be yes
+    set t_written to AppRestic.write_pack(t_store, t_master, [t_chunk], {part_size: 32, upload_id: t_upload_id})
+    expect t_written.ok to be yes
+    expect t_written.pack.id to be t_built.id
+    expect t_written.resumed > 0 to be yes
+    expect AppRestic.load_pack(t_repo, t_built.id).ok to be yes
+    set t_verify_ok to AppRestic.verify_pack(t_repo, {id: t_built.id})
+    expect t_verify_ok.ok to be yes
+    expect t_verify_ok.chunks to be 1
+    set t_verify_bad to AppRestic.verify_pack(t_repo, {id: t_built.id, chunks: [t_chunk.id, hash.sha256("missing")]})
+    expect t_verify_bad.ok to be no
+    set t_dedup to AppRestic.write_pack(t_store, t_master, [t_chunk], {part_size: 32, upload_id: t_upload_id})
+    expect t_dedup.ok to be yes
+    expect t_dedup.dedup to be yes
+    AppRestic.remove_repo(t_store)
+    set t_repo2 to AppResticTestFixture.init_repo(t_store, "master", t_options).repo
+    set t_text to ""
+    set t_i to 0
+    while t_i < 20
+        set t_text to t_text + "writer row " + to_text(t_i) + " abcdefghijklmnopqrstuvwxyz\n"
+        set t_i to t_i + 1
+    end
+    set t_chunks to AppRestic.chunk_text(t_master, t_text, 64, 256, 64)
+    set t_writer to AppRestic.pack_writer_new(t_store, t_master, 1)
+    expect t_writer.target to be 64
+    set t_added to AppRestic.pack_writer_add(t_writer, t_chunks[0], {part_size: 0})
+    expect t_added.ok to be yes
+    set t_writer to t_added.writer
+    set t_flushed to AppRestic.pack_writer_finish(t_writer, {part_size: 0})
+    expect t_flushed.ok to be yes
+    expect length(t_flushed.writer.packs) > 0 to be yes
+    expect AppRestic.pack_writer_flush(AppRestic.pack_writer_new(t_store, t_master, 64)).pack to be nothing
+    AppRestic.remove_repo(t_store)
+end
+

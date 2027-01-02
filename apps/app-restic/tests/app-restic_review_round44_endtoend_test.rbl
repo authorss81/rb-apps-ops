@@ -1,0 +1,134 @@
+// Round-44 review hardening: end-to-end public restore error-byte budget,
+// CLI prune option fail-closed behavior, and oversized/malformed chunk tokens
+// through the public restore workflow.
+
+test "round44 public restore enforces aggregate error-byte cap on long paths"
+    import AppRestic
+    import AppResticTestFixture
+    set t_limits to AppRestic.restore_limits()
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_store to AppRestic.store_open("tests/restic_r44_errcap_store").store
+    AppRestic.remove_repo(t_store)
+    set t_repo to AppResticTestFixture.init_repo(t_store, "master", {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: t_master, created: 1000}).repo
+    // Five files with 63 missing chunks each and ~3900-byte path names produce
+    // > 1 MiB of attacker-controlled decode error text while the snapshot stays small.
+    set t_long to text.pad("", 3900, "x")
+    set t_files to []
+    set t_paths to []
+    set t_f to 0
+    while t_f < 5
+        set t_name to t_long + to_text(t_f)
+        set t_chunks to []
+        set t_i to 0
+        while t_i < 63
+            append("t_chunks", {id: hash.sha256("round44 missing chunk " + to_text(t_f) + ":" + to_text(t_i)), size: 1})
+            set t_i to t_i + 1
+        end
+        append("t_files", {path: t_name, size: 63, metadata: {}, chunks: t_chunks})
+        append("t_paths", t_name)
+        set t_f to t_f + 1
+    end
+    set t_snap to {version: 1, id: "", parent: nothing, time: 160000, host: "r44", tags: [], paths: t_paths, summary: {files: 5, bytes: 315, chunks: 315, new_chunks: 0, packs: 0}, files: t_files}
+    set t_snap_id to AppRestic.snapshot_digest(t_snap)
+    set t_snap.id to t_snap_id
+    set t_sealed to AppRestic.seal_object_with_nonce(t_master, json.stringify(t_snap), AppRestic.snapshot_nonce(t_snap_id), "snapshot:" + t_snap_id)
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_snap_id), t_sealed).ok to be yes
+    files.write("tests/fixtures/restore/restic_r44_prior.txt", "prior content\n")
+    set t_restored to AppRestic.restore_snapshot(t_repo, t_snap_id, "tests/fixtures/restore", {})
+    expect t_restored.ok to be no
+    expect t_restored.code to be "restore_failed"
+    expect length(t_restored.errors) <= t_limits.max_errors to be yes
+    set t_joined to join(t_restored.errors, " ")
+    expect AppRestic.text_byte_length_probe_capped(t_joined, t_limits.max_error_bytes + 1) <= t_limits.max_error_bytes to be yes
+    expect contains(t_joined, "Restore error limit") to be yes
+    expect files.read("tests/fixtures/restore/restic_r44_prior.txt") to be "prior content\n"
+    expect files.exists("tests/fixtures/restore/" + t_long + "000") to be no
+    files.delete("tests/fixtures/restore/restic_r44_prior.txt")
+    AppRestic.remove_repo(t_store)
+end
+
+test "round44 CLI prune rejects dry-run and destructive flags without mutating store"
+    import AppRestic
+    import AppResticTestFixture
+    set t_store_path to "tests/restic_r44_cli_prune_store"
+    set t_store to AppRestic.store_open(t_store_path).store
+    AppRestic.remove_repo(t_store)
+    set t_init to AppResticTestFixture.init_repo(t_store, "prune-secret", {salt: "00112233445566778899aabbccddeeff", iterations: 100000, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000})
+    expect t_init.ok to be yes
+    files.write("tests/restic_r44_cli_src.txt", "round44 cli prune payload\n")
+    set t_backup to AppRestic.backup(t_init.repo, ["tests/restic_r44_cli_src.txt"], {time: 2000, host: "r44"})
+    expect t_backup.ok to be yes
+    set t_orphan_key to "chunk-" + text.pad("", 64, "b")
+    expect AppRestic.store_put(t_store, t_orphan_key, "orphan").ok to be yes
+    files.write("tests/restic_r44_cli_pw.txt", "prune-secret\n")
+    set t_before to AppRestic.store_list(t_store, "")
+    for each t_flag in ["--dry-run", "--force", "--keep-last", "--help"]
+        set t_cli to AppRestic.run_command(["--unsafe-unaudited-crypto", "--repo", t_store_path, "--password-file", "tests/restic_r44_cli_pw.txt", "prune", t_flag])
+        expect t_cli.ok to be no
+        expect contains(t_cli.message, "Unknown prune option") to be yes
+        expect AppRestic.store_list(t_store, "") to be t_before
+        expect AppRestic.store_has(t_store, "lock") to be no
+    end
+    set t_api_dry to AppRestic.prune_repo_with(t_init.repo, {dry_run: yes})
+    expect t_api_dry.ok to be yes
+    expect t_api_dry.dry_run to be yes
+    expect AppRestic.store_list(t_store, "") to be t_before
+    set t_cli_ok to AppRestic.run_command(["--unsafe-unaudited-crypto", "--repo", t_store_path, "--password-file", "tests/restic_r44_cli_pw.txt", "prune"])
+    expect t_cli_ok.ok to be yes
+    expect AppRestic.store_has(t_store, t_orphan_key) to be no
+    files.delete("tests/restic_r44_cli_src.txt")
+    files.delete("tests/restic_r44_cli_pw.txt")
+    AppRestic.remove_repo(t_store)
+end
+
+test "round44 public restore rejects oversized chunk tokens and symlink parent paths"
+    import AppRestic
+    import AppResticTestFixture
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_store to AppRestic.store_open("tests/restic_r44_token_store").store
+    AppRestic.remove_repo(t_store)
+    set t_repo to AppResticTestFixture.init_repo(t_store, "master", {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: t_master, created: 1000}).repo
+    set t_good_id to hash.sha256("round44 good chunk")
+    set t_bad_id to hash.sha256("round44 oversized chunk")
+    set t_good_bytes to bytes.from_text("good chunk payload\n")
+    set t_good_token to AppRestic.seal_object_bytes_with_nonce(t_master, t_good_bytes, AppRestic.fresh_nonce(), "chunk:" + t_good_id)
+    expect AppRestic.store_put(t_store, AppRestic.chunk_key(t_good_id), t_good_token).ok to be yes
+    set t_million_a to text.pad("", 1000000, "A")
+    set t_huge_token to t_million_a + t_million_a + text.pad("", 796269, "A")
+    expect AppRestic.store_put(t_store, AppRestic.chunk_key(t_bad_id), t_huge_token).ok to be yes
+    set t_snap to {version: 1, id: "", parent: nothing, time: 160001, host: "r44", tags: [], paths: ["a.txt", "b.txt"], summary: {files: 2, bytes: 20, chunks: 2, new_chunks: 0, packs: 0}, files: [{path: "a.txt", size: 19, metadata: {}, chunks: [{id: t_good_id, size: 19}]}, {path: "b.txt", size: 1, metadata: {}, chunks: [{id: t_bad_id, size: 1}]}]}
+    set t_snap_id to AppRestic.snapshot_digest(t_snap)
+    set t_snap.id to t_snap_id
+    set t_sealed to AppRestic.seal_object_with_nonce(t_master, json.stringify(t_snap), AppRestic.snapshot_nonce(t_snap_id), "snapshot:" + t_snap_id)
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_snap_id), t_sealed).ok to be yes
+    files.write("tests/fixtures/restore/restic_r44_a.txt", "prior a\n")
+    files.write("tests/fixtures/restore/restic_r44_b.txt", "prior b\n")
+    set t_restored to AppRestic.restore_snapshot(t_repo, t_snap_id, "tests/fixtures/restore", {flat: yes})
+    expect t_restored.ok to be no
+    expect t_restored.code to be "restore_failed"
+    expect length(t_restored.errors) > 0 to be yes
+    expect files.read("tests/fixtures/restore/restic_r44_a.txt") to be "prior a\n"
+    expect files.read("tests/fixtures/restore/restic_r44_b.txt") to be "prior b\n"
+    // A symlinked parent directory in a snapshot path fails closed in preflight.
+    set t_sym_snap to {version: 1, id: "", parent: nothing, time: 160002, host: "r44", tags: [], paths: ["linkdir/escape.txt"], summary: {files: 1, bytes: 19, chunks: 1, new_chunks: 0, packs: 0}, files: [{path: "linkdir/escape.txt", size: 19, metadata: {}, chunks: [{id: t_good_id, size: 19}]}]}
+    set t_sym_id to AppRestic.snapshot_digest(t_sym_snap)
+    set t_sym_snap.id to t_sym_id
+    set t_sym_sealed to AppRestic.seal_object_with_nonce(t_master, json.stringify(t_sym_snap), AppRestic.snapshot_nonce(t_sym_id), "snapshot:" + t_sym_id)
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_sym_id), t_sym_sealed).ok to be yes
+    set t_victim to "tests/restic_symlink_victim.txt"
+    set t_victim_before to nothing
+    if files.exists(t_victim) then
+        set t_victim_before to files.read(t_victim)
+    end
+    set t_sym_restored to AppRestic.restore_snapshot(t_repo, t_sym_id, "tests/fixtures/symlink_restore_target", {})
+    expect t_sym_restored.ok to be no
+    expect t_sym_restored.code to be "unsafe_restore_path"
+    if t_victim_before is nothing then
+        expect files.exists(t_victim) to be no
+    else
+        expect files.read(t_victim) to be t_victim_before
+    end
+    files.delete("tests/fixtures/restore/restic_r44_a.txt")
+    files.delete("tests/fixtures/restore/restic_r44_b.txt")
+    AppRestic.remove_repo(t_store)
+end

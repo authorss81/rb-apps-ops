@@ -1,0 +1,34 @@
+// Edge-case and failure-path coverage for public helpers, storage,
+// repository metadata, packs, resumable uploads, locks, restore safety,
+// integrity checks, pruning, and CLI option parsing.
+test "store edge cases reject empty URIs and unsafe keys"
+    import AppRestic
+    import AppResticTestFixture
+    expect AppRestic.store_open("local:").ok to be no
+    expect AppRestic.store_open("remote:").ok to be no
+    expect AppRestic.store_open("s3://").ok to be no
+    expect AppRestic.store_open("s3+http://").ok to be no
+    expect AppRestic.store_open("s3+https://").ok to be no
+    expect AppRestic.open_remote_store("", "").ok to be no
+    expect AppRestic.open_remote_store("https://example.test/r", "local:").ok to be no
+    set t_store to AppRestic.store_open("tests/restic_edge_store").store
+    AppRestic.remove_repo(t_store)
+    expect AppRestic.store_get(t_store, "../victim").ok to be no
+    set t_missing to AppRestic.store_delete(t_store, "missing")
+    expect t_missing.ok to be yes
+    expect t_missing.removed to be no
+    expect AppRestic.store_put(t_store, "config", "edge config").ok to be yes
+    expect AppRestic.store_put_atomic(t_store, "index", "{}").ok to be yes
+    set t_listed to AppRestic.store_list(t_store, "")
+    expect t_listed.ok to be yes
+    expect length(t_listed.keys) to be 2
+    set t_bad_store to AppRestic.store_open("tests/fixtures/restic_edge_missing_dir/repo").store
+    expect AppRestic.store_put(t_bad_store, "config", "x").ok to be no
+    expect AppRestic.store_put_atomic(t_bad_store, "index", "{}").ok to be no
+    expect AppRestic.store_list(t_bad_store, "").ok to be no
+    expect AppRestic.store_clear(t_bad_store).ok to be no
+    expect AppRestic.store_clear(t_store).ok to be yes
+    expect AppRestic.store_has(t_store, "config") to be no
+    expect AppRestic.store_has(t_store, "index") to be no
+end
+

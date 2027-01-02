@@ -1,0 +1,39 @@
+// Round 33 hardening: restore chunk budget and zero-size chunk rejection.
+
+test "round33 restore rejects zero-size and excessive chunk work"
+    import AppRestic
+    import AppResticTestFixture
+    set t_store_path to "tests/restic_r33_store"
+    set t_store to AppRestic.store_open(t_store_path).store
+    AppRestic.remove_repo(t_store)
+    set t_init to AppResticTestFixture.init_repo(t_store, "r33-pass", {salt: "00112233445566778899aabbccddeeff", iterations: 2, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000})
+    expect t_init.ok to be yes
+
+    // Build a crafted snapshot with a zero-size chunk entry.
+    set t_file to {path: "zero.txt", size: 0, chunks: [{id: "0000000000000000000000000000000000000000000000000000000000000000", size: 0}]}
+    set t_snap to {version: 1, id: "snap0", time: 1, host: "h", paths: ["zero.txt"], tags: [], files: [t_file], tree: nothing}
+    // Direct decode should reject zero-size chunk.
+    set t_decoded to AppRestic.restore_decode_file(t_init.repo, t_file, "zero.txt")
+    expect t_decoded.ok to be no
+    expect contains(join(t_decoded.errors, " "), "zero") to be yes
+
+    // Too many chunks should be rejected by budget.
+    set t_many to []
+    set t_i to 0
+    while t_i < 20000
+        append("t_many", {id: "0000000000000000000000000000000000000000000000000000000000000000", size: 1})
+        set t_i to t_i + 1
+    end
+    set t_big_file to {path: "big.txt", size: 20000, chunks: t_many}
+    set t_decoded2 to AppRestic.restore_decode_file(t_init.repo, t_big_file, "big.txt")
+    expect t_decoded2.ok to be no
+
+    AppRestic.remove_repo(t_store)
+end
+
+test "round33 CLI rejects duplicate unsafe opt-in flag"
+    import AppRestic
+    set t_result to AppRestic.run_command(["--unsafe-unaudited-crypto", "--unsafe-unaudited-crypto", "--repo", "tests/restic_r33_store2", "--password-file", "tests/nope.txt", "init"])
+    expect t_result.ok to be no
+    expect contains(t_result.message, "Duplicate --unsafe-unaudited-crypto") to be yes
+end

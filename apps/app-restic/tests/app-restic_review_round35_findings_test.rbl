@@ -1,0 +1,126 @@
+// Review round 35 findings: canonical containment/traversal, malformed option
+// keys fail closed, no synthetic PID identity, and crypto bypass attempts.
+
+test "round35 path_is_under rejects traversal and encoded/Unicode separators"
+    import AppRestic
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/../etc") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/./file.txt") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore//file.txt") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/%2e%2e/etc") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/%2E%2e/etc") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/%2fetc") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/%5cetc") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/%00etc") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\u2215b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\u2044b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\uff0fb") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\uff3cb") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\u29f5b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\u29f9b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\u2216b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\uff0eb") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\u2024b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\u3002b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "safe/restore/file.txt") to be no
+    expect AppRestic.path_is_under("safe/restore", "/safe/restore/file.txt") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore\n/file.txt") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/file.txt") to be yes
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore") to be yes
+    expect AppRestic.path_is_under("/", "/etc/passwd") to be yes
+end
+
+test "round35 restore path helpers reject traversal end-to-end"
+    import AppRestic
+    expect AppRestic.unsafe_restore_path("../escape") to be yes
+    expect AppRestic.unsafe_restore_path("..") to be yes
+    expect AppRestic.unsafe_restore_path("dir/../escape") to be yes
+    expect AppRestic.unsafe_restore_path("dir/%2e%2e/escape") to be yes
+    expect AppRestic.unsafe_restore_path("dir/%2fescape") to be yes
+    expect AppRestic.unsafe_restore_path("dir/%5cescape") to be yes
+    expect AppRestic.unsafe_restore_path("dir/\u2215escape") to be yes
+    expect AppRestic.unsafe_restore_path("dir/\uff0fescape") to be yes
+    expect AppRestic.unsafe_restore_path("dir/./escape") to be yes
+    expect AppRestic.unsafe_restore_path("/abs") to be yes
+    expect AppRestic.unsafe_restore_path("dir//escape") to be yes
+    expect AppRestic.unsafe_restore_path("dir/ok.txt") to be no
+    expect AppRestic.valid_snapshot_path_text("../escape") to be no
+    expect AppRestic.valid_snapshot_path_text("dir/%2e%2e/escape") to be no
+    expect AppRestic.valid_snapshot_path_text("dir/\u2044escape") to be no
+    expect AppRestic.valid_snapshot_path_text("dir/ok.txt") to be yes
+end
+
+test "round35 malformed option keys fail closed"
+    import AppRestic
+    // Non-record options fail closed
+    expect AppRestic.option_get("bad", "owner", "default") to be nothing
+    expect AppRestic.option_get(42, "owner", "default") to be nothing
+    set t_validate_bad to AppRestic.option_record_validate("bad", ["owner"], "Test")
+    expect t_validate_bad.ok to be no
+    set t_validate_unknown to AppRestic.option_record_validate({owner: "x", nope: 1}, ["owner"], "Test")
+    expect t_validate_unknown.ok to be no
+    // Known key with wrong type fails closed at boolean parser
+    set t_bool_bad to AppRestic.option_bool({force: "yes"}, "force", no)
+    expect t_bool_bad.ok to be no
+    // Empty/malformed option record object is rejected
+    set t_validate_list to AppRestic.option_record_validate([1], ["owner"], "Test")
+    expect t_validate_list.ok to be no
+end
+
+test "round35 process identity keeps fallback sentinel non-live under trusted procfs"
+    import AppRestic
+    // Missing proc root yields deterministic fallback identity, never a real PID.
+    expect AppRestic.proc_identity_from_root("/proc/does-not-exist-r35") to be 0
+    expect AppRestic.current_pid_from_proc("/proc/does-not-exist-r35") to be AppRestic.fallback_process_pid()
+    expect AppRestic.current_owner() is not "" to be yes
+    // A fake synthetic pid must never be treated as alive.
+    expect AppRestic.process_alive_in(AppRestic.fallback_process_pid(), "/proc") to be no
+    expect AppRestic.proc_liveness_state_in(AppRestic.fallback_process_pid(), "", "/proc") to be "unknown"
+    // Unknown procfs liveness must fail closed for reclamation decisions.
+    // process_alive_in returns yes when procfs is untrusted to prevent stale-reclaim;
+    // proc_liveness_state_in returns "unknown" (never dead/alive classification).
+    expect AppRestic.process_alive_in(1, "/proc/does-not-exist-r35") to be yes
+    expect AppRestic.proc_liveness_state_in(1, "", "/proc/does-not-exist-r35") to be "unknown"
+end
+
+test "round35 lock acquisition fails closed without trusted proc identity"
+    import AppRestic
+    // A malformed/unknown lock cannot be stolen by claiming stale.
+    expect AppRestic.lock_is_stale({pid: AppRestic.fallback_process_pid(), host: "h", owner: "o", token: "t", start_time: "1", time: 1}, 999999999) to be no
+    expect AppRestic.lock_is_stale({pid: 1, host: "h", owner: "o", token: "t", start_time: "x", time: 1}, 999999999) to be no
+    // Synthetic/fallback PID must never be accepted as a live owner identity.
+    expect AppRestic.current_pid_from_proc("/proc/does-not-exist-r35") to be AppRestic.fallback_process_pid()
+    expect AppRestic.current_process_start_time_from_root("/proc/does-not-exist-r35") to be ""
+
+    set t_root to "tests/restic_r35_lock"
+    set t_store to AppRestic.store_open(t_root).store
+    AppRestic.remove_repo(t_store)
+    // Normal acquire should work in this environment (trusted proc identity).
+    set t_lock to AppRestic.lock_acquire(t_store, {owner: "pid:1", stale_seconds: 10})
+    expect t_lock.ok to be yes
+    if t_lock.ok is yes then
+        set t_rel to AppRestic.lock_release(t_store, t_lock.token)
+        expect t_rel.ok to be yes
+    end
+    AppRestic.remove_repo(t_store)
+end
+
+test "round35 crypto boundary cannot be bypassed by malformed options"
+    import AppRestic
+    set t_store to AppRestic.store_open("tests/restic_r35_crypto").store
+    AppRestic.remove_repo(t_store)
+    // No opt-in
+    set t1 to AppRestic.init_repo(t_store, "master", {salt: "00112233445566778899aabbccddeeff", iterations: 600000, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000})
+    expect t1.ok to be no
+    expect t1.code to be "crypto_unaudited"
+    // Wrong type opt-in
+    set t2 to AppRestic.init_repo(t_store, "master", {salt: "00112233445566778899aabbccddeeff", iterations: 600000, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000, unsafe_unaudited_crypto: "yes"})
+    expect t2.ok to be no
+    set t3 to AppRestic.init_repo(t_store, "master", {salt: "00112233445566778899aabbccddeeff", iterations: 600000, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000, unsafe_unaudited_crypto: 1})
+    expect t3.ok to be no
+    // Unknown option mixed in must fail closed
+    set t4 to AppRestic.init_repo(t_store, "master", {salt: "00112233445566778899aabbccddeeff", iterations: 600000, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000, unsafe_unaudited_crypto: yes, nope: yes})
+    expect t4.ok to be no
+    expect AppRestic.store_has(t_store, "config") to be no
+    AppRestic.remove_repo(t_store)
+end

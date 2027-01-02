@@ -1,0 +1,342 @@
+// Review round 36 findings: independent HMAC/PBKDF2 vectors (including long
+// keys and empty inputs), AEAD empty/Unicode/non-canonical token cases,
+// equal_bytes/fixed-length coverage, explicit nothing option rejection, and
+// end-to-end restore traversal/collision/symlink rejection with error codes.
+
+test "round36 HMAC RFC 4231 long-key block-boundary and empty vectors"
+    import AppRestic
+    // RFC 4231 test cases 6 and 7 use a 131-byte 0xaa key (hashed first).
+    set t_long_key to []
+    set t_i to 0
+    while t_i < 131
+        append("t_long_key", 170)
+        set t_i to t_i + 1
+    end
+    expect AppRestic.hmac_hex(t_long_key, "Test Using Larger Than Block-Size Key - Hash Key First") to be "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+    expect AppRestic.hmac_hex(t_long_key, "This is a test using a larger than block-size key and a larger than block-size data. The key needs to be hashed before being used by the HMAC algorithm.") to be "9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2"
+    // Exactly block-size (64 bytes) must NOT be hashed first; 65 bytes must.
+    set t_key64 to []
+    set t_i to 0
+    while t_i < 64
+        append("t_key64", 170)
+        set t_i to t_i + 1
+    end
+    expect AppRestic.hmac_hex(t_key64, "block boundary") to be "075c1a2e4f09d1c76c114e3d0a0fb5a56ed722e2a168a3a381ac2291feb796e6"
+    set t_key65 to chain(t_key64, [170])
+    expect AppRestic.hmac_hex(t_key65, "block boundary") to be "01b29a2c0ac658545cf3f1a421f85bd0df2b3d9b16f9663b43c82289e372eff6"
+    // Empty key and/or empty message vectors.
+    expect AppRestic.hmac_hex([], []) to be "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad"
+    expect AppRestic.hmac_hex("", "") to be "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad"
+    expect AppRestic.hmac_hex("", "hello") to be "4352b26e33fe0d769a8922a6ba29004109f01688e26acc9e6cb347e5a5afc4da"
+    expect AppRestic.hmac_hex([256], "x") to be ""
+    expect AppRestic.hmac_hex("key", [300]) to be ""
+end
+
+test "round36 PBKDF2 known-answer vectors floors defaults and malformed inputs"
+    import AppRestic
+    import AppResticTestFixture
+    set t_salt to "73616c74313233343536373839303132"
+    expect AppRestic.default_iterations() to be 600000
+    expect AppRestic.min_production_iterations() to be 100000
+    expect AppRestic.min_creation_iterations() to be 600000
+    expect AppRestic.max_iterations() to be 600000
+    // Published PBKDF2-HMAC-SHA256 vectors (password/salt, 32-byte key).
+    expect AppResticTestFixture.derive_key_test("password", t_salt, 2) to be "604f37d241440a43bd569dd1baacba514460bc19819f7fa87a491ad0070ec921"
+    expect AppRestic.derive_key("password", t_salt, 100000) to be "0999328945d063f63ed5cdf935bdf1080f207ce8a20cadad462ab027de2925b8"
+    // Floor/range and malformed parameter fail-closed behavior.
+    expect AppResticTestFixture.derive_key_test("password", t_salt, 1) to be ""
+    expect AppResticTestFixture.derive_key_test("password", t_salt, 600001) to be ""
+    expect AppResticTestFixture.derive_key_test("password", "zz", 2) to be ""
+    expect AppResticTestFixture.derive_key_test("password", "abc", 2) to be ""
+    expect AppResticTestFixture.derive_key_test("", t_salt, 2) to be ""
+    expect AppResticTestFixture.derive_key_test("   ", t_salt, 2) to be ""
+    expect AppResticTestFixture.derive_key_test(123, t_salt, 2) to be ""
+    expect AppResticTestFixture.derive_key_test("password", t_salt, "2") to be ""
+    expect AppRestic.derive_key("password", t_salt, 1) to be ""
+    expect AppRestic.derive_key("password", t_salt, 99999) to be ""
+    expect AppRestic.derive_key("password", t_salt, 600001) to be ""
+    expect AppRestic.derive_key("password", "zz", 100000) to be ""
+    expect AppRestic.derive_key("", t_salt, 100000) to be ""
+    expect AppRestic.derive_key("password", t_salt, 100000.5) to be ""
+    expect AppRestic.derive_key_rounds("password", t_salt, 99999) to be ""
+    expect AppRestic.derive_key_rounds("password", t_salt, 600001) to be ""
+    expect AppRestic.derive_key_rounds("password", nothing, 100000) to be ""
+end
+
+test "round36 AEAD noncanonical empty Unicode and identity vectors"
+    import AppRestic
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_other_master to "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100"
+    set t_nonce to "00112233445566778899aabbccddeeff"
+    // Frozen vector and canonical base64 acceptance.
+    set t_frozen to "l2J6lnkohBuEsYAkj5Zyn6a1G7u9Qy8bhsHu9/tkwe/X26RH3UtkKak9YenJ5VB8CIVUvsh8/I4m+UWR1hjT5WJ+BXM="
+    expect AppRestic.open_bytes(t_master, t_frozen).ok to be yes
+    expect AppRestic.open_bytes(t_master, t_frozen).value to be bytes.from_text("restic crypto vector")
+    // Non-canonical pad bits and surrounding whitespace are rejected.
+    set t_noncanon to text.slice(t_frozen, 0, 90) + "N="
+    expect t_noncanon is not t_frozen to be yes
+    expect AppRestic.open_bytes(t_master, t_noncanon).ok to be no
+    expect AppRestic.open_bytes(t_master, t_frozen + "\n").ok to be no
+    expect AppRestic.open_bytes(t_master, " " + t_frozen).ok to be no
+    // Truncated valid-base64 tokens still fail authentication/length checks.
+    set t_raw to base64.decode(t_frozen)
+    expect AppRestic.open_bytes(t_master, base64.encode(AppRestic.byte_slice(t_raw, 0, 47))).ok to be no
+    expect AppRestic.open_bytes(t_master, base64.encode(AppRestic.byte_slice(t_raw, 0, length(t_raw) - 1))).ok to be no
+    // Empty plaintext round-trips and remains key-bound.
+    set t_empty to AppRestic.seal_bytes_with_nonce(t_master, [], t_nonce)
+    expect t_empty is not "" to be yes
+    set t_empty_open to AppRestic.open_bytes(t_master, t_empty)
+    expect t_empty_open.ok to be yes
+    expect t_empty_open.value to be []
+    expect AppRestic.open_bytes(t_other_master, t_empty).ok to be no
+    // Unicode/UTF-8 payload round-trips byte-exactly.
+    set t_unicode to bytes.from_text("round36 café 世界 ☃ \u00e9\u96ea")
+    set t_unicode_token to AppRestic.seal_bytes_with_nonce(t_master, t_unicode, t_nonce)
+    expect t_unicode_token is not "" to be yes
+    set t_unicode_open to AppRestic.open_bytes(t_master, t_unicode_token)
+    expect t_unicode_open.ok to be yes
+    expect t_unicode_open.value to be t_unicode
+    // Identity/AAD binding: object tokens never open under another identity.
+    set t_identity to "chunk:round36"
+    set t_obj to AppRestic.seal_object_bytes_with_nonce(t_master, t_unicode, t_nonce, t_identity)
+    expect t_obj is not "" to be yes
+    expect AppRestic.open_object_bytes(t_master, t_obj, t_identity).ok to be yes
+    expect AppRestic.open_object_bytes(t_master, t_obj, "chunk:round36-other").ok to be no
+    expect AppRestic.open_object_bytes(t_master, t_obj, "bytes:v1").ok to be no
+    expect AppRestic.open_object_bytes(t_other_master, t_obj, t_identity).ok to be no
+end
+
+test "round36 equal_bytes fixed and constant-time helpers reject malformed inputs"
+    import AppRestic
+    expect AppRestic.equal_bytes([1, 2, 3, 4], [1, 2, 3, 4]) to be yes
+    expect AppRestic.equal_bytes([1, 2, 3, 4], [1, 2, 3, 5]) to be no
+    expect AppRestic.equal_bytes([1, 2, 3, 4], [1, 2, 3]) to be no
+    expect AppRestic.equal_bytes([], []) to be no
+    expect AppRestic.equal_bytes([1], [1, 2]) to be no
+    expect AppRestic.equal_bytes([256], [256]) to be no
+    expect AppRestic.equal_bytes([1, "2"], [1, 2]) to be no
+    expect AppRestic.equal_bytes([1, 2.5], [1, 2.5]) to be no
+    expect AppRestic.equal_bytes("ab", "ab") to be no
+    expect AppRestic.equal_bytes(nothing, [1]) to be no
+    expect AppRestic.equal_bytes_fixed([1, 2, 3, 4], [1, 2, 3, 4], 4) to be yes
+    expect AppRestic.equal_bytes_fixed([1, 2, 3, 4], [1, 2, 3, 4], 3) to be no
+    expect AppRestic.equal_bytes_fixed([1, 2, 3, 4], [1, 2, 3, 4], 0) to be no
+    expect AppRestic.equal_bytes_fixed([1, 2, 3, 4], [1, 2, 3, 4], -1) to be no
+    expect AppRestic.equal_bytes_fixed([1, 2, 3, 4], [1, 2, 3, 4], "4") to be no
+    expect AppRestic.equal_bytes_fixed([1, 2, 3, 4], [1, 2, 3, 4], 1e308) to be no
+    expect AppRestic.equal_bytes_fixed([1, 2, 3, 4], [1, 2, 3], 4) to be no
+    expect AppRestic.equal_bytes_fixed([], [], 0) to be no
+    expect AppRestic.equal_bytes_fixed([1, 2, 3, 300], [1, 2, 3, 300], 4) to be no
+    expect AppRestic.constant_time_equal_bytes([1, 2, 3, 4], [1, 2, 3, 4], 4) to be yes
+    expect AppRestic.constant_time_equal_bytes([1, 2, 3, 4], [1, 2, 3, 5], 4) to be no
+    expect AppRestic.constant_time_equal_bytes([1, 2, 3, 4], [1, 2, 3, 4], 3) to be no
+    expect AppRestic.constant_time_equal_bytes([1, 2, 3, 4], nothing, 4) to be no
+    expect AppRestic.constant_time_equal_bytes(nothing, [1, 2, 3, 4], 4) to be no
+    expect AppRestic.constant_time_equal_bytes([1, 2, 3, "4"], [1, 2, 3, 4], 4) to be no
+end
+
+test "round36 explicit nothing option values fail closed while absent keys default"
+    import AppRestic
+    expect AppRestic.option_get({}, "force", yes) to be yes
+    expect AppRestic.option_get(nothing, "force", yes) to be yes
+    expect AppRestic.option_get({force: yes}, "force", no) to be yes
+    expect AppRestic.option_get({force: nothing}, "force", yes) is nothing to be yes
+    expect AppRestic.option_get({dry_run: nothing}, "dry_run", no) is nothing to be yes
+    expect AppRestic.option_get({flat: nothing}, "flat", no) is nothing to be yes
+    expect AppRestic.option_get({tags: nothing}, "tags", []) is nothing to be yes
+    expect AppRestic.option_get({host: nothing}, "host", "default") is nothing to be yes
+    expect AppRestic.option_get({force: nothing, typo: yes}, "force", yes) is nothing to be yes
+    expect AppRestic.option_bool({force: nothing}, "force", no).ok to be no
+    expect AppRestic.option_bool({flat: nothing}, "flat", no).ok to be no
+    expect AppRestic.option_bool({dry_run: nothing}, "dry_run", no).ok to be no
+    expect AppRestic.option_bool({}, "force", yes).ok to be yes
+    set t_store to AppRestic.store_open("tests/restic_r36_nothing").store
+    AppRestic.remove_repo(t_store)
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_salt to "00112233445566778899aabbccddeeff"
+    // Explicit nothing must not silently select the 600000 default.
+    set t_nothing_iter to AppRestic.init_repo(t_store, "master", {salt: t_salt, iterations: nothing, master_key: t_master, created: 1000, unsafe_unaudited_crypto: yes})
+    expect t_nothing_iter.ok to be no
+    expect t_nothing_iter.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+    set t_nothing_salt to AppRestic.init_repo(t_store, "master", {salt: nothing, iterations: 600000, master_key: t_master, created: 1000, unsafe_unaudited_crypto: yes})
+    expect t_nothing_salt.ok to be no
+    expect AppRestic.store_has(t_store, "config") to be no
+    set t_nothing_key to AppRestic.init_repo(t_store, "master", {salt: t_salt, iterations: 600000, master_key: nothing, created: 1000, unsafe_unaudited_crypto: yes})
+    expect t_nothing_key.ok to be no
+    expect AppRestic.store_has(t_store, "config") to be no
+    AppRestic.remove_repo(t_store)
+end
+
+test "round36 restore traversal control Unicode flat collision and symlink fail end-to-end with codes"
+    import AppRestic
+    import AppResticTestFixture
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_store to AppRestic.store_open("tests/restic_r36_restore").store
+    AppRestic.remove_repo(t_store)
+    set t_repo to AppResticTestFixture.init_repo(t_store, "master", {salt: "00112233445566778899aabbccddeeff", iterations: 2, master_key: t_master, created: 1000}).repo
+    set t_src to "tests/restic_r36_src.txt"
+    files.write(t_src, "round36 restore payload\n")
+    set t_backup to AppRestic.backup(t_repo, [t_src], {time: 360001, host: "r36"})
+    expect t_backup.ok to be yes
+    set t_file to t_backup.snapshot.files[0]
+
+    // Unsafe snapshot paths are refused before any destination write.
+    set t_abs_target to "/tmp/restic_r36_abs_should_not_exist.txt"
+    if files.exists(t_abs_target) then
+        files.delete(t_abs_target)
+    end
+    set t_bad_paths to ["../escape.txt", "/tmp/restic_r36_abs_should_not_exist.txt", "dir\\escape.txt", "dir/%2e%2e/escape.txt", "dir/%2fescape.txt", "dir/%5cescape.txt", "dir/\u2215escape.txt", "dir/\uff0fescape.txt", "dir/ok\n.txt", "dir/ok" + AppRestic.text_char_from_codepoint(0) + ".txt", "CON", "dir/trailing."]
+    set t_time to 360002
+    for each t_bad_path in t_bad_paths
+        set t_bad_file to {path: t_bad_path, size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+        set t_bad_snap to {version: 1, id: "", parent: nothing, time: t_time, host: "r36", tags: [], paths: [t_bad_path], summary: {files: 1, bytes: t_file.size, chunks: length(t_file.chunks), new_chunks: 0, packs: 0}, files: [t_bad_file]}
+        set t_bad_id to AppRestic.snapshot_digest(t_bad_snap)
+        set t_bad_snap.id to t_bad_id
+        set t_bad_sealed to AppRestic.seal_object_with_nonce(t_master, json.stringify(t_bad_snap), AppRestic.snapshot_nonce(t_bad_id), "snapshot:" + t_bad_id)
+        expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_bad_id), t_bad_sealed).ok to be yes
+        set t_bad_restore to AppRestic.restore_snapshot(t_repo, t_bad_id, "tests/fixtures/restore", {})
+        expect t_bad_restore.ok to be no
+        expect t_bad_restore.code to be "snapshot_invalid"
+        expect length(t_bad_restore.restored) to be 0
+        expect files.exists(t_abs_target) to be no
+        expect files.exists("tests/fixtures/restore/escape.txt") to be no
+        set t_time to t_time + 1
+    end
+
+    // Exact duplicate and ancestor/descendant path collisions in snapshot.
+    set t_dup_file to {path: "dup36.txt", size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+    set t_dup_snap to {version: 1, id: "", parent: nothing, time: t_time, host: "r36", tags: [], paths: ["dup36.txt", "dup36.txt"], summary: {files: 2, bytes: t_file.size + t_file.size, chunks: length(t_file.chunks) * 2, new_chunks: 0, packs: 0}, files: [t_dup_file, t_dup_file]}
+    set t_dup_id to AppRestic.snapshot_digest(t_dup_snap)
+    set t_dup_snap.id to t_dup_id
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_dup_id), AppRestic.seal_object_with_nonce(t_master, json.stringify(t_dup_snap), AppRestic.snapshot_nonce(t_dup_id), "snapshot:" + t_dup_id)).ok to be yes
+    set t_dup_restore to AppRestic.restore_snapshot(t_repo, t_dup_id, "tests/fixtures/restore", {})
+    expect t_dup_restore.ok to be no
+    expect t_dup_restore.code to be "snapshot_invalid"
+    expect length(t_dup_restore.restored) to be 0
+    expect files.exists("tests/fixtures/restore/dup36.txt") to be no
+
+    set t_prefix_parent to {path: "prefix36.txt", size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+    set t_prefix_child to {path: "prefix36.txt/child.txt", size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+    set t_prefix_snap to {version: 1, id: "", parent: nothing, time: t_time + 1, host: "r36", tags: [], paths: ["prefix36.txt", "prefix36.txt/child.txt"], summary: {files: 2, bytes: t_file.size + t_file.size, chunks: length(t_file.chunks) * 2, new_chunks: 0, packs: 0}, files: [t_prefix_parent, t_prefix_child]}
+    set t_prefix_id to AppRestic.snapshot_digest(t_prefix_snap)
+    set t_prefix_snap.id to t_prefix_id
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_prefix_id), AppRestic.seal_object_with_nonce(t_master, json.stringify(t_prefix_snap), AppRestic.snapshot_nonce(t_prefix_id), "snapshot:" + t_prefix_id)).ok to be yes
+    set t_prefix_restore to AppRestic.restore_snapshot(t_repo, t_prefix_id, "tests/fixtures/restore", {})
+    expect t_prefix_restore.ok to be no
+    expect t_prefix_restore.code to be "snapshot_invalid"
+    expect files.exists("tests/fixtures/restore/prefix36.txt") to be no
+
+    // Flat-name collision: distinct nested paths collapse to the same basename.
+    set t_flat_a to {path: "dir_a/dup36.txt", size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+    set t_flat_b to {path: "dir_b/dup36.txt", size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+    set t_flat_snap to {version: 1, id: "", parent: nothing, time: t_time + 2, host: "r36", tags: [], paths: ["dir_a/dup36.txt", "dir_b/dup36.txt"], summary: {files: 2, bytes: t_file.size + t_file.size, chunks: length(t_file.chunks) * 2, new_chunks: 0, packs: 0}, files: [t_flat_a, t_flat_b]}
+    set t_flat_id to AppRestic.snapshot_digest(t_flat_snap)
+    set t_flat_snap.id to t_flat_id
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_flat_id), AppRestic.seal_object_with_nonce(t_master, json.stringify(t_flat_snap), AppRestic.snapshot_nonce(t_flat_id), "snapshot:" + t_flat_id)).ok to be yes
+    set t_flat_restore to AppRestic.restore_snapshot(t_repo, t_flat_id, "tests/fixtures/restore", {flat: yes})
+    expect t_flat_restore.ok to be no
+    expect t_flat_restore.code to be "unsafe_restore_path"
+    expect length(t_flat_restore.restored) to be 0
+    expect files.exists("tests/fixtures/restore/dup36.txt") to be no
+
+    // Explicit flat: nothing must fail closed as invalid_argument.
+    set t_safe_file to {path: "restic_r36_safe.txt", size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+    set t_safe_snap to {version: 1, id: "", parent: nothing, time: t_time + 3, host: "r36", tags: [], paths: ["restic_r36_safe.txt"], summary: {files: 1, bytes: t_file.size, chunks: length(t_file.chunks), new_chunks: 0, packs: 0}, files: [t_safe_file]}
+    set t_safe_id to AppRestic.snapshot_digest(t_safe_snap)
+    set t_safe_snap.id to t_safe_id
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_safe_id), AppRestic.seal_object_with_nonce(t_master, json.stringify(t_safe_snap), AppRestic.snapshot_nonce(t_safe_id), "snapshot:" + t_safe_id)).ok to be yes
+    set t_nothing_flat to AppRestic.restore_snapshot(t_repo, t_safe_id, "tests/fixtures/restore", {flat: nothing})
+    expect t_nothing_flat.ok to be no
+    expect t_nothing_flat.code to be "invalid_argument"
+    expect length(t_nothing_flat.restored) to be 0
+    expect files.exists("tests/fixtures/restore/restic_r36_safe.txt") to be no
+
+    // Missing destination parent directory is refused before writes.
+    set t_missing_parent_file to {path: "missing_parent_r36/file.txt", size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+    set t_missing_parent_snap to {version: 1, id: "", parent: nothing, time: t_time + 4, host: "r36", tags: [], paths: ["missing_parent_r36/file.txt"], summary: {files: 1, bytes: t_file.size, chunks: length(t_file.chunks), new_chunks: 0, packs: 0}, files: [t_missing_parent_file]}
+    set t_missing_parent_id to AppRestic.snapshot_digest(t_missing_parent_snap)
+    set t_missing_parent_snap.id to t_missing_parent_id
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_missing_parent_id), AppRestic.seal_object_with_nonce(t_master, json.stringify(t_missing_parent_snap), AppRestic.snapshot_nonce(t_missing_parent_id), "snapshot:" + t_missing_parent_id)).ok to be yes
+    set t_missing_parent_restore to AppRestic.restore_snapshot(t_repo, t_missing_parent_id, "tests/fixtures/restore", {})
+    expect t_missing_parent_restore.ok to be no
+    expect t_missing_parent_restore.code to be "unsafe_restore_path"
+    expect files.exists("tests/fixtures/restore/missing_parent_r36/file.txt") to be no
+
+    // Symlink restore destination/victim is never overwritten.
+    set t_victim to "tests/restic_symlink_victim.txt"
+    files.write(t_victim, "round36 victim untouched\n")
+    set t_symlink_file to {path: "escape.txt", size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+    set t_symlink_snap to {version: 1, id: "", parent: nothing, time: t_time + 5, host: "r36", tags: [], paths: ["escape.txt"], summary: {files: 1, bytes: t_file.size, chunks: length(t_file.chunks), new_chunks: 0, packs: 0}, files: [t_symlink_file]}
+    set t_symlink_id to AppRestic.snapshot_digest(t_symlink_snap)
+    set t_symlink_snap.id to t_symlink_id
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_symlink_id), AppRestic.seal_object_with_nonce(t_master, json.stringify(t_symlink_snap), AppRestic.snapshot_nonce(t_symlink_id), "snapshot:" + t_symlink_id)).ok to be yes
+    set t_symlink_restore to AppRestic.restore_snapshot(t_repo, t_symlink_id, "tests/fixtures/symlink_restore_target", {})
+    expect t_symlink_restore.ok to be no
+    expect t_symlink_restore.code to be "unsafe_restore_path"
+    expect length(t_symlink_restore.restored) to be 0
+    expect files.read(t_victim) to be "round36 victim untouched\n"
+
+    // Direct restore_write_staged rejections expose structured unsafe_path/invalid_argument codes.
+    set t_base to "tests/fixtures/backup_tree"
+    set t_base_real to AppRestic.path_real_text(t_base)
+    set t_stage_abs to AppRestic.restore_write_staged(t_base, t_base_real, "/tmp/restic_r36_abs_should_not_exist.txt", "bad")
+    expect t_stage_abs.ok to be no
+    set t_stage_traversal to AppRestic.restore_write_staged(t_base, t_base_real, "../escape.txt", "bad")
+    expect t_stage_traversal.ok to be no
+    expect t_stage_traversal.code is not "" to be yes
+    set t_stage_symlink to AppRestic.restore_write_staged("tests/fixtures/symlink_restore_target", AppRestic.path_real_text("tests/fixtures/symlink_restore_target"), "escape.txt", "bad")
+    expect t_stage_symlink.ok to be no
+    expect t_stage_symlink.code to be "unsafe_path"
+    expect files.read(t_victim) to be "round36 victim untouched\n"
+
+    files.delete(t_victim)
+    files.delete(t_src)
+    AppRestic.remove_repo(t_store)
+end
+
+test "round36 production crypto gate and creation floor fail closed end-to-end"
+    import AppRestic
+    import AppResticTestFixture
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_salt to "00112233445566778899aabbccddeeff"
+    set t_store to AppRestic.store_open("tests/restic_r36_gate").store
+    AppRestic.remove_repo(t_store)
+    expect AppRestic.crypto_production_use_allowed() to be no
+    expect AppRestic.crypto_boundary_status().production_ready to be no
+    set t_no_opt to AppRestic.init_repo(t_store, "master", {salt: t_salt, iterations: 600000, master_key: t_master, created: 1000})
+    expect t_no_opt.ok to be no
+    expect t_no_opt.code to be "crypto_unaudited"
+    expect AppRestic.store_has(t_store, "config") to be no
+    set t_str_opt to AppRestic.init_repo(t_store, "master", {salt: t_salt, iterations: 600000, master_key: t_master, created: 1000, unsafe_unaudited_crypto: "yes"})
+    expect t_str_opt.ok to be no
+    expect t_str_opt.code to be "crypto_unaudited"
+    set t_num_opt to AppRestic.init_repo(t_store, "master", {salt: t_salt, iterations: 600000, master_key: t_master, created: 1000, unsafe_unaudited_crypto: 1})
+    expect t_num_opt.ok to be no
+    expect t_num_opt.code to be "crypto_unaudited"
+    set t_low_new to AppRestic.init_repo(t_store, "master", {salt: t_salt, iterations: 599999, master_key: t_master, created: 1000, unsafe_unaudited_crypto: yes})
+    expect t_low_new.ok to be no
+    expect t_low_new.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+    expect AppRestic.parse_init_options(["--iterations", "599999"]).ok to be no
+    expect AppRestic.parse_init_options(["--iterations", "600000"]).ok to be yes
+    // Production open rejects fixture-only weak configs with an explicit opt-in.
+    set t_weak_init to AppResticTestFixture.init_repo(t_store, "master", {salt: t_salt, iterations: 2, master_key: t_master, created: 1000})
+    expect t_weak_init.ok to be yes
+    set t_weak_open to AppRestic.open_repo_with_options(t_store, "master", {unsafe_unaudited_crypto: yes})
+    expect t_weak_open.ok to be no
+    expect t_weak_open.code to be "config_corrupt"
+    AppRestic.remove_repo(t_store)
+    // Legacy 100000-floor fixture config still requires explicit opt-in to open.
+    set t_legacy_store to AppRestic.store_open("tests/restic_r36_gate_legacy").store
+    AppRestic.remove_repo(t_legacy_store)
+    set t_legacy_init to AppResticTestFixture.init_repo(t_legacy_store, "master", {salt: t_salt, iterations: 100000, master_key: t_master, created: 1000})
+    expect t_legacy_init.ok to be yes
+    set t_legacy_open to AppRestic.open_repo(t_legacy_store, "master")
+    expect t_legacy_open.ok to be no
+    expect t_legacy_open.code to be "crypto_unaudited"
+    set t_legacy_open_str to AppRestic.open_repo_with_options(t_legacy_store, "master", {unsafe_unaudited_crypto: "yes"})
+    expect t_legacy_open_str.ok to be no
+    expect t_legacy_open_str.code to be "crypto_unaudited"
+    AppRestic.remove_repo(t_legacy_store)
+end

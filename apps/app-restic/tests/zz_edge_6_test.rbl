@@ -1,0 +1,48 @@
+// Edge-case and failure-path coverage for public helpers, storage,
+// repository metadata, packs, resumable uploads, locks, restore safety,
+// integrity checks, pruning, and CLI option parsing.
+test "lock helpers enforce ownership tokens and malformed lock handling"
+    import AppRestic
+    import AppResticTestFixture
+    set t_store to AppRestic.store_open("tests/restic_edge_lock").store
+    AppRestic.remove_repo(t_store)
+    set t_options to {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000}
+    AppResticTestFixture.init_repo(t_store, "master", t_options)
+    expect AppRestic.lock_load(t_store).locked to be no
+    expect AppRestic.lock_guard(t_store, {owner: "guard"}).ok to be yes
+    set t_a to AppRestic.lock_acquire(t_store, {owner: "owner-a"})
+    expect t_a.ok to be yes
+    expect AppRestic.lock_guard(t_store, {owner: "owner-a"}).ok to be yes
+    expect AppRestic.lock_guard(t_store, {owner: "owner-b"}).code to be "lock_contention"
+    expect AppRestic.lock_guard(t_store, {owner: "owner-b", force: yes}).ok to be yes
+    expect AppRestic.lock_is_mine(t_a.lock, "owner-a") to be yes
+    expect AppRestic.lock_is_mine(t_a.lock, "owner-b") to be no
+    expect AppRestic.lock_is_mine(nothing, "owner-a") to be no
+    set t_enter_same to AppRestic.lock_enter(t_store, {owner: "owner-a"})
+    expect t_enter_same.ok to be yes
+    expect t_enter_same.acquired to be no
+    expect AppRestic.lock_leave(t_store, t_enter_same).ok to be yes
+    expect AppRestic.lock_inspect(t_store, {}).locked to be yes
+    set t_enter_b to AppRestic.lock_enter(t_store, {owner: "owner-b"})
+    expect t_enter_b.ok to be no
+    expect t_enter_b.code to be "lock_contention"
+    expect AppRestic.lock_release(t_store, t_a.token).ok to be yes
+    set t_enter_c to AppRestic.lock_enter(t_store, {owner: "owner-c"})
+    expect t_enter_c.ok to be yes
+    expect t_enter_c.acquired to be yes
+    expect AppRestic.lock_leave(t_store, t_enter_c).ok to be yes
+    expect AppRestic.lock_inspect(t_store, {}).locked to be no
+    set t_idle to AppRestic.lock_release(t_store, "no-token")
+    expect t_idle.ok to be yes
+    expect t_idle.released to be no
+    expect AppRestic.lock_is_stale(nothing, 100) to be no
+    expect AppRestic.store_put(t_store, "lock", "not-json").ok to be yes
+    set t_malformed to AppRestic.lock_load(t_store)
+    expect t_malformed.malformed to be yes
+    expect AppRestic.lock_guard(t_store, {owner: "owner-d"}).code to be "lock_contention"
+    expect AppRestic.lock_acquire(t_store, {owner: "owner-d", force: yes}).ok to be no
+    expect AppRestic.lock_force_release(t_store).ok to be yes
+    expect AppRestic.lock_inspect(t_store, {}).locked to be no
+    AppRestic.remove_repo(t_store)
+end
+

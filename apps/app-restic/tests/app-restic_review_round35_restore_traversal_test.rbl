@@ -1,0 +1,31 @@
+test "round35 restore_write_staged rejects traversal and symlink escape end-to-end"
+    import AppRestic
+    set t_base to "tests/fixtures/backup_tree"
+    set t_base_real to AppRestic.path_real_text(t_base)
+    expect t_base_real is not "" to be yes
+
+    set t_dotdot to AppRestic.restore_write_staged(t_base, t_base_real, "../escape.txt", "bad")
+    expect t_dotdot.ok to be no
+
+    set t_encoded to AppRestic.restore_write_staged(t_base, t_base_real, "dir/%2e%2e/escape.txt", "bad")
+    expect t_encoded.ok to be no
+
+    set t_unicode to AppRestic.restore_write_staged(t_base, t_base_real, "dir/\u2215escape.txt", "bad")
+    expect t_unicode.ok to be no
+
+    set t_abs to AppRestic.restore_write_staged(t_base, t_base_real, "/tmp/escape.txt", "bad")
+    expect t_abs.ok to be no
+
+    // Symlinked parent/target must be rejected by restore_write_staged.
+    set t_sym_base to "tests/fixtures/symlink_restore_target"
+    set t_sym_real to AppRestic.path_real_text(t_sym_base)
+    set t_victim to "tests/restic_symlink_victim_r35.txt"
+    if files.exists(t_victim) then
+        files.delete(t_victim)
+    end
+    files.write(t_victim, "safe\n")
+    set t_sym to AppRestic.restore_write_staged(t_sym_base, t_sym_real, "escape.txt", "overwritten")
+    expect t_sym.ok to be no
+    expect files.read(t_victim) to be "safe\n"
+    files.delete(t_victim)
+end

@@ -1,0 +1,53 @@
+test "upload abort fails closed on malformed upload id"
+    import AppRestic
+    set t_store to AppRestic.store_open("tests/fixtures/cleanup_fail").store
+    set t_bad to AppRestic.upload_abort(t_store, "../bad")
+    expect t_bad.ok to be no
+    expect t_bad.code to be "invalid_argument"
+    set t_bad2 to AppRestic.upload_abort(t_store, "")
+    expect t_bad2.ok to be no
+    expect t_bad2.code to be "invalid_argument"
+end
+
+test "upload status and write_part fail closed on malformed inputs"
+    import AppRestic
+    set t_store to AppRestic.store_open("tests/fixtures/cleanup_fail").store
+    set t_status to AppRestic.upload_status(t_store, "../bad")
+    expect t_status.ok to be no
+
+    set t_write to AppRestic.upload_write_part(t_store, "nope", -1, "x")
+    expect t_write.ok to be no
+    expect t_write.code to be "invalid_argument"
+
+    set t_write2 to AppRestic.upload_write_part(t_store, "nope", 0, 123)
+    expect t_write2.ok to be no
+    expect t_write2.code to be "invalid_argument"
+end
+
+test "lock and process helpers fail closed on malformed inputs"
+    import AppRestic
+    expect AppRestic.process_alive_in(-1, "/proc") to be no
+    expect AppRestic.process_alive_in(0, "/proc") to be no
+    expect AppRestic.process_alive_in(4294967296, "/proc") to be no
+    expect AppRestic.proc_liveness_state_in(-1, "", "/proc") to be "unknown"
+    expect AppRestic.proc_liveness_state_in(1, 123, "/proc") to be "unknown"
+    expect AppRestic.lock_is_stale(nothing, 10) to be no
+    expect AppRestic.lock_is_stale({version: 1}, 10) to be no
+    expect AppRestic.lock_is_stale({version: 1, owner: "x", pid: 1, host: "h", time: 1, token: "t"}, 0) to be no
+end
+
+test "store delete/remove_repo fail closed on malformed store"
+    import AppRestic
+    set t_del to AppRestic.store_delete("bad", "config")
+    expect t_del.ok to be no
+    set t_rm to AppRestic.remove_repo("bad")
+    expect t_rm.ok to be no
+    expect t_rm.message to be "Repository store is malformed."
+end
+
+test "upload_finish fails closed on missing upload"
+    import AppRestic
+    set t_store to AppRestic.store_open("tests/fixtures/cleanup_fail").store
+    set t_fin to AppRestic.upload_finish(t_store, "missing-upload-id")
+    expect t_fin.ok to be no
+end

@@ -1,0 +1,75 @@
+test "process identity helpers fail closed on boundary pids"
+    import AppRestic
+    expect AppRestic.process_alive_in(0, "/proc") to be no
+    expect AppRestic.process_alive_in(-1, "/proc") to be no
+    expect AppRestic.process_alive_in(1.5, "/proc") to be no
+    // trusted procfs: unknown/nonexistent pid is not alive (definitive), but malformed is rejected
+    expect AppRestic.process_alive_in(4294967296, "/proc") to be no
+    // missing procfs: unknown liveness fails closed (treated as alive) except invalid pids
+    expect AppRestic.process_alive_in(0, "tests/restic_missing_proc") to be no
+    expect AppRestic.process_alive_in(1, "tests/restic_missing_proc") to be yes
+    expect AppRestic.process_alive_in(4294967295, "tests/restic_missing_proc") to be yes
+    expect AppRestic.current_pid_from_proc("tests/restic_missing_proc") > 0 to be yes
+    set t_host to AppRestic.current_host_from_proc("tests/restic_missing_proc")
+    expect starts_with(t_host, "unknown-host-") to be yes
+    // explicit pid zero in lock records never valid/stale
+    set t_zero_lock to {version: 1, owner: "pid:0", pid: 0, host: "foreign-host", time: 1, token: "z", note: ""}
+    expect AppRestic.valid_lock_record(t_zero_lock) to be no
+    expect AppRestic.lock_is_stale(t_zero_lock, 999999999) to be no
+    expect AppRestic.lock_is_stale_with_proc(t_zero_lock, 999999999, "tests/restic_missing_proc") to be no
+end
+
+test "upload_abort fails closed for malformed id and preserves metadata on cleanup failure"
+    import AppRestic
+    set t_store to AppRestic.store_open("tests/fixtures/cleanup_fail").store
+    // malformed ids
+    set t_bad to AppRestic.upload_abort(t_store, "../x")
+    expect t_bad.ok to be no
+    expect t_bad.code to be "invalid_argument"
+    set t_bad2 to AppRestic.upload_abort(t_store, "")
+    expect t_bad2.ok to be no
+    // cleanup failure path: symlink at part location preserves metadata
+    set t_pack_built to AppRestic.build_pack("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", [])
+    set t_text to t_pack_built.text
+    set t_pack_key to t_pack_built.key
+    set t_link to "tests/fixtures/symlink_backup_file"
+    set t_part to "tests/fixtures/cleanup_fail/upload-part-retry-clean-edge-0"
+    expect AppRestic.upload_begin(t_store, "retry-clean-edge", t_pack_key, t_text, 6).ok to be yes
+    files.rename(t_link, t_part)
+    set t_abort_fail to AppRestic.upload_abort(t_store, "retry-clean-edge")
+    expect t_abort_fail.ok to be no
+    expect t_abort_fail.code to be "upload_cleanup_failed"
+    expect AppRestic.store_has(t_store, "upload-meta-retry-clean-edge") to be yes
+    // repair and retry
+    files.rename(t_part, t_link)
+    set t_abort_ok to AppRestic.upload_abort(t_store, "retry-clean-edge")
+    expect t_abort_ok.ok to be yes
+    expect AppRestic.store_has(t_store, "upload-meta-retry-clean-edge") to be no
+end
+
+test "upload_abort handles corrupt metadata by requiring enumeration"
+    import AppRestic
+    set t_store to AppRestic.store_open("tests/restic_resume_corrupt_meta").store
+    AppRestic.remove_repo(t_store)
+    // create a stray part and corrupt meta
+    expect AppRestic.store_put_atomic(t_store, "upload-part-corruptmeta-0", "orphan").ok to be yes
+    expect AppRestic.store_put(t_store, "upload-meta-corruptmeta", "not-json{{{").ok to be yes
+    set t_abort to AppRestic.upload_abort(t_store, "corruptmeta")
+    expect t_abort.ok to be yes
+    expect AppRestic.store_has(t_store, "upload-meta-corruptmeta") to be no
+    expect AppRestic.store_has(t_store, "upload-part-corruptmeta-0") to be no
+    AppRestic.remove_repo(t_store)
+end
+
+test "upload_status and upload_finish fail closed on malformed/missing upload"
+    import AppRestic
+    set t_store to AppRestic.store_open("tests/fixtures/cleanup_fail").store
+    set t_status to AppRestic.upload_status(t_store, "../bad")
+    expect t_status.ok to be no
+    set t_status2 to AppRestic.upload_status(t_store, "missing-upload-zzz")
+    expect t_status2.ok to be no
+    set t_fin to AppRestic.upload_finish(t_store, "../bad")
+    expect t_fin.ok to be no
+    set t_fin2 to AppRestic.upload_finish(t_store, "missing-upload-zzz")
+    expect t_fin2.ok to be no
+end

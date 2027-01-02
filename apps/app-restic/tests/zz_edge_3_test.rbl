@@ -1,0 +1,84 @@
+// Edge-case and failure-path coverage for public helpers, storage,
+// repository metadata, packs, resumable uploads, locks, restore safety,
+// integrity checks, pruning, and CLI option parsing.
+test "malformed index and snapshot lists are rejected without trusting metadata"
+    import AppRestic
+    import AppResticTestFixture
+    set t_store to AppRestic.store_open("tests/restic_edge_meta").store
+    AppRestic.remove_repo(t_store)
+    set t_options to {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccdceeff", created: 1000}
+    set t_init to AppResticTestFixture.init_repo(t_store, "master", t_options)
+    AppRestic.remove_repo(t_store)
+    set t_options to {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000}
+    set t_init to AppResticTestFixture.init_repo(t_store, "master", t_options)
+    set t_repo to t_init.repo
+    set t_id to hash.sha256("meta chunk")
+    set t_pid to hash.sha256("meta pack")
+    expect AppRestic.index_generation(nothing) to be 0
+    expect AppRestic.index_packs(nothing) to be []
+    set t_index to AppRestic.empty_index()
+    expect t_index.generation to be 0
+    set t_index to AppRestic.index_add(t_index, t_id, 10)
+    set t_index to AppRestic.index_add(t_index, t_id, 10)
+    expect length(t_index.chunks) to be 1
+    expect AppRestic.index_find(t_index, t_id).found to be yes
+    expect AppRestic.index_find(t_index, hash.sha256("absent")).found to be no
+    set t_pack to {id: t_pid, key: "pack-" + t_pid, size: 20, chunks: [t_id]}
+    set t_index to AppRestic.index_add_pack(t_index, t_pack)
+    set t_index to AppRestic.index_add_pack(t_index, t_pack)
+    expect length(t_index.packs) to be 1
+    expect AppRestic.index_find_pack(t_index, t_pid).found to be yes
+    expect AppRestic.index_find_pack(t_index, hash.sha256("no-pack")).found to be no
+    set t_index to AppRestic.index_remove(t_index, t_id)
+    expect length(t_index.chunks) to be 0
+    set t_index to AppRestic.index_add(t_index, t_id, 10)
+    set t_repo.index to t_index
+    set t_commit to AppRestic.commit_index(t_repo)
+    expect t_commit.ok to be yes
+    expect t_commit.generation to be 1
+    set t_save to AppRestic.save_index(t_repo)
+    expect t_save.ok to be yes
+    expect t_save.generation to be 2
+    expect AppRestic.commit_snapshots(t_repo).ok to be yes
+    expect AppRestic.save_snapshots(t_repo).ok to be yes
+    set t_snap_list to AppRestic.snapshots_normalized([])
+    expect t_snap_list.version to be 1
+    expect AppRestic.snapshots_with_mac([], t_repo.master_key).mac is not "" to be yes
+    expect AppRestic.config_payload(t_repo.config).version to be 1
+    expect AppRestic.option_get({host: "h"}, "host", "d") to be "h"
+    expect AppRestic.option_get({host: "h"}, "missing", "d") to be "d"
+    expect AppRestic.option_get(nothing, "host", "d") to be "d"
+    set t_original_index to AppRestic.store_get(t_store, "index").text
+    set t_original_snapshots to AppRestic.store_get(t_store, "snapshots").text
+    set t_bad_index to json.parse(t_original_index)
+    set t_bad_index.generation to "not-a-number"
+    set t_bad_index.checksum to AppRestic.index_digest(t_bad_index)
+    set t_bad_index.mac to AppRestic.index_mac(t_bad_index, t_repo.master_key)
+    expect AppRestic.store_put(t_store, "index", json.stringify(t_bad_index)).ok to be yes
+    set t_loaded to AppRestic.load_index(t_repo)
+    expect t_loaded.ok to be no
+    expect t_loaded.code to be "index_corrupt"
+    set t_bad_index to json.parse(t_original_index)
+    set t_bad_index.chunks to [{id: t_id, size: 1.5}]
+    set t_bad_index.checksum to AppRestic.index_digest(t_bad_index)
+    set t_bad_index.mac to AppRestic.index_mac(t_bad_index, t_repo.master_key)
+    expect AppRestic.store_put(t_store, "index", json.stringify(t_bad_index)).ok to be yes
+    expect AppRestic.load_index(t_repo).ok to be no
+    set t_bad_index to json.parse(t_original_index)
+    set t_bad_index.packs to [{id: t_pid, key: "pack-" + hash.sha256("wrong"), chunks: [t_id]}]
+    set t_bad_index.checksum to AppRestic.index_digest(t_bad_index)
+    set t_bad_index.mac to AppRestic.index_mac(t_bad_index, t_repo.master_key)
+    expect AppRestic.store_put(t_store, "index", json.stringify(t_bad_index)).ok to be yes
+    expect AppRestic.load_index(t_repo).ok to be no
+    set t_bad_snapshots to {version: 99, ids: [], checksum: AppRestic.snapshots_digest([]), mac: AppRestic.snapshots_mac([], t_repo.master_key)}
+    expect AppRestic.store_put(t_store, "snapshots", json.stringify(t_bad_snapshots)).ok to be yes
+    set t_loaded_snaps to AppRestic.load_snapshots(t_repo)
+    expect t_loaded_snaps.ok to be no
+    expect t_loaded_snaps.code to be "snapshots_corrupt"
+    expect AppRestic.store_put(t_store, "index", t_original_index).ok to be yes
+    expect AppRestic.store_put(t_store, "snapshots", t_original_snapshots).ok to be yes
+    expect AppRestic.load_index(t_repo).ok to be yes
+    expect AppRestic.load_snapshots(t_repo).ok to be yes
+    AppRestic.remove_repo(t_store)
+end
+

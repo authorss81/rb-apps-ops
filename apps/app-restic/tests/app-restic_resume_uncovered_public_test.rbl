@@ -1,0 +1,115 @@
+test "option and byte helper uncovered edge cases"
+    import AppRestic
+    set t_keys to AppRestic.option_known_keys()
+    expect is_list(t_keys) to be yes
+    expect AppRestic.option_name_allowed("salt", t_keys) to be yes
+    expect AppRestic.option_name_allowed("definitely_not_an_option", t_keys) to be no
+    expect AppRestic.option_name_allowed("salt", "nope") to be no
+
+    set t_ok to AppRestic.option_key_text("salt")
+    expect t_ok.ok to be yes
+    expect t_ok.text to be "salt"
+    set t_empty to AppRestic.option_key_text("")
+    expect t_empty.ok to be no
+    set t_num to AppRestic.option_key_text(1)
+    expect t_num.ok to be no
+
+    expect AppRestic.byte_table_allowed("abc", AppRestic.safe_component_table()) to be yes
+    expect AppRestic.byte_table_allowed("a/b", AppRestic.safe_component_table()) to be no
+end
+
+test "path and fd helper uncovered edge cases"
+    import AppRestic
+    expect AppRestic.path_is_canonical_absolute_text("/tmp/a") to be yes
+    expect AppRestic.path_is_canonical_absolute_text("/tmp//a") to be no
+    expect AppRestic.path_is_canonical_absolute_text("../a") to be no
+    expect AppRestic.path_is_canonical_absolute_text("") to be no
+
+    expect AppRestic.fdinfo_path_for_fd("/proc/self/fd/3") to be "/proc/self/fdinfo/3"
+    expect AppRestic.fdinfo_path_for_fd("nope") to be ""
+    set t_pin to AppRestic.fd_pin_identity("/proc/self/fd/999999")
+    expect t_pin.ok to be no
+
+    expect AppRestic.safe_text_byte_length_capped("hello", 10) to be 5
+    set t_over to AppRestic.safe_text_byte_length_capped("hello", 2)
+    expect t_over < 0 to be yes
+end
+
+test "crypto and unicode helper uncovered edge cases"
+    import AppRestic
+    expect AppRestic.xor_bytes32_unchecked("00", "ff") is not "" to be yes
+    expect AppRestic.derive_key_rounds_min("pw", "00112233445566778899aabbccddeeff", 1, 1) to be ""
+    expect AppRestic.identity_text_has_control_char("ok") to be no
+    expect AppRestic.identity_text_has_control_char("a\nb") to be yes
+    expect AppRestic.hex_digit_nibble("a") to be 10
+    expect AppRestic.hex_digit_nibble("Z") < 0 to be yes
+    set t_ipv6 to AppRestic.ipv6_side_groups("::1", 0)
+    expect is_list(t_ipv6) to be yes
+    expect AppRestic.unicode_ccc_table(65) >= 0 to be yes
+    expect AppRestic.unicode_has_compat_decomposition_table(65) is no to be yes
+    set t_fold to AppRestic.unicode_fold_lookup(65)
+    expect t_fold is nothing or is_record(t_fold) or is_list(t_fold) to be yes
+    set t_fold2 to AppRestic.unicode_fold_lookup_table(65)
+    expect t_fold2 is nothing or is_record(t_fold2) or is_list(t_fold2) to be yes
+end
+
+test "empty and blank passwords are rejected by production and fixture init"
+    import AppRestic
+    import AppResticTestFixture
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_salt to "00112233445566778899aabbccddeeff"
+    set t_store to AppRestic.store_open("tests/restic_resume_pw").store
+    AppRestic.remove_repo(t_store)
+    set t_prod_empty to AppRestic.init_repo(t_store, "", {salt: t_salt, iterations: 600000, master_key: t_master, created: 1000, unsafe_unaudited_crypto: yes})
+    expect t_prod_empty.ok to be no
+    expect t_prod_empty.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+    set t_fix_empty to AppResticTestFixture.init_repo(t_store, "", {salt: t_salt, iterations: 2, master_key: t_master, created: 1000})
+    expect t_fix_empty.ok to be no
+    expect t_fix_empty.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+    set t_fix_ws to AppResticTestFixture.init_repo(t_store, "   ", {salt: t_salt, iterations: 2, master_key: t_master, created: 1000})
+    expect t_fix_ws.ok to be no
+    expect t_fix_ws.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+    AppRestic.remove_repo(t_store)
+end
+
+test "store/commit helper uncovered edge cases fail closed"
+    import AppRestic
+    set t_close to AppRestic.close_quiet(nothing)
+    expect t_close is nothing to be yes
+
+    expect AppRestic.store_get_cap_for_key("config") > 0 to be yes
+    expect AppRestic.store_get_cap_for_key("index") > 0 to be yes
+    expect AppRestic.store_get_cap_for_key("snapshots") > 0 to be yes
+    expect AppRestic.store_get_cap_for_key("lock") > 0 to be yes
+    expect AppRestic.store_get_cap_for_key("pack-abc") > 0 to be yes
+    expect AppRestic.store_get_cap_for_key("upload-part-x-0") > 0 to be yes
+
+    expect AppRestic.expected_repo_base(nothing, "index", "") is "" to be yes
+    set t_repo to {base: {index: "a", snapshots: "b"}}
+    set t_upd to AppRestic.update_repo_base(t_repo, "index", "z")
+    expect t_upd.base.index to be "z"
+
+    expect AppRestic.commit_remote_degraded([], no) to be no
+    expect AppRestic.commit_index_retire_unlocked(nothing, []).ok to be no
+    expect AppRestic.commit_index_exact_unlocked(nothing).ok to be no
+    expect AppRestic.commit_snapshots_exact_unlocked(nothing).ok to be no
+    expect AppRestic.commit_snapshots_unlocked(nothing).ok to be no
+
+    set t_begin to AppRestic.commit_lock_begin(nothing)
+    expect t_begin.entry is nothing to be yes
+    set t_finish to AppRestic.commit_lock_finish({ok: yes, message: ""}, nothing, nothing)
+    expect t_finish.ok to be yes
+
+    set t_load to AppRestic.load_snapshot_budget(10)
+    expect t_load.ok to be yes
+    set t_chk to AppRestic.check_config_with_floor(nothing, 100000)
+    expect t_chk.ok to be no
+    set t_chk2 to AppRestic.check_config_for_repo(nothing)
+    expect t_chk2.ok to be no
+
+    set t_cf to AppRestic.command_finish_store({ok: yes, message: "", code: ""}, {kind: "local", base: "tests/fixtures/restore", prefix: "", remote: "", root_real: "", mirror: nothing})
+    expect t_cf.ok to be yes
+end

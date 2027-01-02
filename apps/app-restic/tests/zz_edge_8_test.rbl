@@ -1,0 +1,37 @@
+// Edge-case and failure-path coverage for public helpers, storage,
+// repository metadata, packs, resumable uploads, locks, restore safety,
+// integrity checks, pruning, and CLI option parsing.
+test "restore rejects duplicate flat basenames and backslash paths before writing"
+    import AppRestic
+    import AppResticTestFixture
+    set t_store to AppRestic.store_open("tests/restic_edge_restore").store
+    AppRestic.remove_repo(t_store)
+    set t_options to {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000}
+    set t_repo to AppResticTestFixture.init_repo(t_store, "master", t_options).repo
+    files.write("tests/restic_edge_restore_src.txt", "restore edge payload\n")
+    set t_backup to AppRestic.backup(t_repo, ["tests/restic_edge_restore_src.txt"], {time: 50000, host: "edge"})
+    expect t_backup.ok to be yes
+    set t_file to t_backup.snapshot.files[0]
+    set t_dup_snap to {version: 1, id: "", parent: nothing, time: 50001, host: "edge", tags: [], paths: ["x"], summary: {files: 2, bytes: t_file.size + t_file.size, chunks: 2, new_chunks: 0, packs: 0}, files: [t_file, t_file]}
+    set t_dup_id to AppRestic.snapshot_digest(t_dup_snap)
+    set t_dup_snap.id to t_dup_id
+    set t_dup_sealed to AppRestic.seal_object_with_nonce(t_repo.master_key, json.stringify(t_dup_snap), AppRestic.snapshot_nonce(t_dup_id), "snapshot:" + t_dup_id)
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_dup_id), t_dup_sealed).ok to be yes
+    set t_dup_restore to AppRestic.restore_snapshot(t_repo, t_dup_id, "tests/fixtures/restore", {flat: yes})
+    expect t_dup_restore.ok to be no
+    expect contains(t_dup_restore.message, "Duplicate restore path") to be yes
+    expect files.exists("tests/fixtures/restore/restic_edge_restore_src.txt") to be no
+    set t_bs_file to {path: "..\\restic_edge_escape.txt", size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+    set t_bs_snap to {version: 1, id: "", parent: nothing, time: 50002, host: "edge", tags: [], paths: ["x"], summary: {files: 1, bytes: t_file.size, chunks: 1, new_chunks: 0, packs: 0}, files: [t_bs_file]}
+    set t_bs_id to AppRestic.snapshot_digest(t_bs_snap)
+    set t_bs_snap.id to t_bs_id
+    set t_bs_sealed to AppRestic.seal_object_with_nonce(t_repo.master_key, json.stringify(t_bs_snap), AppRestic.snapshot_nonce(t_bs_id), "snapshot:" + t_bs_id)
+    expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_bs_id), t_bs_sealed).ok to be yes
+    set t_bs_restore to AppRestic.restore_snapshot(t_repo, t_bs_id, "tests/fixtures/restore", {})
+    expect t_bs_restore.ok to be no
+    expect contains(t_bs_restore.message, "unsafe restore path") to be yes
+    expect files.exists("tests/restic_edge_escape.txt") to be no
+    files.delete("tests/restic_edge_restore_src.txt")
+    AppRestic.remove_repo(t_store)
+end
+

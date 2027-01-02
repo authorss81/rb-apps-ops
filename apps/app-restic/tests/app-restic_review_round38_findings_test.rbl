@@ -1,0 +1,33 @@
+// Round-38 findings: rollback-capture caps must allow overwriting previously
+// accepted oversized fixture objects, and blank passwords must fail closed
+// both directly and through the CLI password-file path.
+test "round38 oversized repository overwrite and blank password fail closed"
+    import AppRestic
+    import AppResticTestFixture
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_salt to "00112233445566778899aabbccddeeff"
+    set t_store to AppRestic.store_open("tests/restic_r38_store").store
+    AppRestic.remove_repo(t_store)
+
+    set t_blank to AppRestic.init_repo(t_store, "   ", {salt: t_salt, iterations: 600000, master_key: t_master, created: 1000, unsafe_unaudited_crypto: yes})
+    expect t_blank.ok to be no
+    expect t_blank.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+
+    set t_repo to AppResticTestFixture.init_repo(t_store, "secret", {salt: t_salt, iterations: 2, master_key: t_master, created: 1000}).repo
+    set t_oversized to text.pad("", 1000000, "x") + text.pad("", 48577, "x")
+    expect AppRestic.store_put(t_store, "index", t_oversized).ok to be yes
+    set t_load_big to AppRestic.load_index(t_repo)
+    expect t_load_big.ok to be no
+    expect t_load_big.code to be "index_corrupt"
+    set t_small to AppRestic.empty_index()
+    expect AppRestic.store_put(t_store, "index", json.stringify(AppRestic.index_with_mac(t_small, t_master))).ok to be yes
+    set t_load_small to AppRestic.load_index(t_repo)
+    expect t_load_small.ok to be yes
+
+    files.write("tests/restic_r38_blank_pw.txt", "  \n")
+    set t_cli to AppRestic.run_command(["--unsafe-unaudited-crypto", "--repo", "tests/restic_r38_store", "--password-file", "tests/restic_r38_blank_pw.txt", "stats"])
+    expect t_cli.ok to be no
+    files.delete("tests/restic_r38_blank_pw.txt")
+    AppRestic.remove_repo(t_store)
+end

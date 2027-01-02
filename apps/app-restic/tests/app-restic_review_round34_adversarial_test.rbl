@@ -1,0 +1,240 @@
+// Review round 34 adversarial hardening: canonical containment and traversal
+// lookalikes, malformed option record keys, procfs-unavailable fallback and
+// lock fail-closed behavior, symlink swap rejection, and crypto-gate bypass.
+
+test "round34 path containment rejects canonical, encoded, and Unicode bypass attempts"
+    import AppRestic
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore") to be yes
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/file.txt") to be yes
+    expect AppRestic.path_is_under("/", "/") to be yes
+    expect AppRestic.path_is_under("/", "/etc/passwd") to be yes
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/../etc/passwd") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/./file.txt") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore//etc/passwd") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/%2e%2e/etc/passwd") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/%2E%2E/etc/passwd") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/%2fetc/passwd") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/%5cetc/passwd") to be no
+    expect AppRestic.path_is_under("/safe/restore", "safe/restore/file.txt") to be no
+    expect AppRestic.path_is_under("safe/restore", "/safe/restore/file.txt") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\u2215b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\u2044b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\uff0fb") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\uff3cb") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\u3002b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/a\\b") to be no
+    expect AppRestic.path_is_under("/safe/restore", "/safe/restore/bad\u0000name") to be no
+    expect AppRestic.path_is_under("", "/safe/restore/file.txt") to be no
+    expect AppRestic.path_is_under("/safe/restore", 42) to be no
+
+    expect AppRestic.platform_unsafe_path_segment("%2e%2e") to be yes
+    expect AppRestic.platform_unsafe_path_segment("a%2fb") to be yes
+    expect AppRestic.platform_unsafe_path_segment("a\u2215b") to be yes
+    expect AppRestic.platform_unsafe_path_segment("a\u2044b") to be yes
+    expect AppRestic.platform_unsafe_path_segment("a\uff0fb") to be yes
+    expect AppRestic.valid_snapshot_path_text("dir/../escape") to be no
+    expect AppRestic.valid_snapshot_path_text("dir/%2e%2e/escape") to be no
+    expect AppRestic.valid_snapshot_path_text("dir/\u2215escape") to be no
+    expect AppRestic.valid_snapshot_path_text("dir/\uff0fescape") to be no
+    expect AppRestic.valid_snapshot_path_text("dir/ok.txt") to be yes
+    expect AppRestic.unsafe_restore_path("../escape") to be yes
+    expect AppRestic.unsafe_restore_path("dir/%2e%2e/escape") to be yes
+    expect AppRestic.unsafe_restore_path("dir/\u2044escape") to be yes
+    expect AppRestic.unsafe_restore_path("dir/ok.txt") to be no
+end
+
+test "round34 symlink swap targets stay untouched"
+    import AppRestic
+    set t_base to "tests/fixtures/symlink_restore_target"
+    set t_base_real to AppRestic.path_real_text(t_base)
+    set t_victim to "tests/restic_symlink_victim.txt"
+    if files.exists(t_victim) then
+        files.delete(t_victim)
+    end
+    files.write(t_victim, "round34 safe victim\n")
+    expect AppRestic.restore_path_has_symlink(t_base, "escape.txt") to be yes
+    expect AppRestic.restore_path_has_symlink(t_base, "linkdir/child.txt") to be yes
+    expect AppRestic.restore_path_has_symlink("tests/fixtures/backup_tree", "a.txt") to be no
+    set t_blocked to AppRestic.restore_write_staged(t_base, t_base_real, "escape.txt", "overwritten")
+    expect t_blocked.ok to be no
+    expect t_blocked.rollback_failed to be no
+    expect length(t_blocked.dirty_paths) to be 0
+    expect files.read(t_victim) to be "round34 safe victim\n"
+    files.delete(t_victim)
+end
+
+test "round34 malformed option record keys fail closed"
+    import AppRestic
+    set t_empty_key to json.parse("{\"\": \"x\"}")
+    expect AppRestic.option_record_validate(t_empty_key, ["host"], "round34").ok to be no
+    expect AppRestic.option_get(t_empty_key, "host", "default") is nothing to be yes
+    expect AppRestic.option_bool(t_empty_key, "dry_run", no).ok to be no
+    set t_control_key to json.parse("{\"ho\\u0000st\": \"x\"}")
+    expect AppRestic.option_record_validate(t_control_key, ["host"], "round34").ok to be no
+    expect AppRestic.option_get(t_control_key, "host", "default") is nothing to be yes
+    expect AppRestic.option_get({host: "h", typo: yes}, "host", "default") is nothing to be yes
+    expect AppRestic.option_get({host: "h"}, "host", "default") to be "h"
+    expect AppRestic.option_get(nothing, "host", "default") to be "default"
+    expect AppRestic.option_bool({dry_run: "yes"}, "dry_run", no).ok to be no
+    set t_store_path to "tests/restic_r34_bad_options"
+    set t_store to AppRestic.store_open(t_store_path).store
+    AppRestic.remove_repo(t_store)
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_salt to "00112233445566778899aabbccddeeff"
+    set t_bad_init to AppRestic.init_repo(t_store, "pass", t_control_key)
+    expect t_bad_init.ok to be no
+    expect t_bad_init.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+    set t_unknown_init to AppRestic.init_repo(t_store, "pass", {salt: t_salt, iterations: 600000, master_key: t_master, created: 1000, unsafe_unaudited_crypto: yes, typo: yes})
+    expect t_unknown_init.ok to be no
+    expect t_unknown_init.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+    AppRestic.remove_repo(t_store)
+end
+
+test "round34 procfs unavailable fallback identity is deterministic and never lock-ownable"
+    import AppRestic
+    set t_missing to "tests/restic_r34_missing_proc"
+    set t_fallback to AppRestic.fallback_process_pid()
+    expect is_number(t_fallback) to be yes
+    expect floor(t_fallback) to be t_fallback
+    expect t_fallback > 4194304 to be yes
+    expect t_fallback is not 2147483647 to be yes
+    expect t_fallback to be 4294967294
+    // Missing procfs reports the deterministic non-lock-ownable fallback PID.
+    expect AppRestic.current_pid_from_proc(t_missing) to be t_fallback
+    expect AppRestic.current_pid_from_proc(t_missing) to be AppRestic.current_pid_from_proc(t_missing)
+    expect AppRestic.current_process_start_time_from_root(t_missing) to be ""
+    set t_host to AppRestic.current_host_from_proc(t_missing)
+    expect t_host to be AppRestic.fallback_host_identity()
+    expect starts_with(t_host, "unknown-host-") to be yes
+    expect length(t_host) to be 45
+    expect t_host is not "localhost" to be yes
+    // Deterministic self fallback is conservative on an untrusted root, while
+    // trusted procfs never accepts the synthetic sentinel as live.
+    expect AppRestic.proc_liveness_state_in(t_fallback, nothing, t_missing) to be "alive"
+    expect AppRestic.proc_liveness_state_in(t_fallback, "1", t_missing) to be "alive"
+    expect AppRestic.proc_liveness_state_in(t_fallback, "1", "/proc") to be "unknown"
+    // Conservative process_alive_in remains yes when procfs is untrusted (never
+    // wrongly dead), but that can never establish lock ownership or staleness.
+    expect AppRestic.process_alive_in(t_fallback, t_missing) to be yes
+
+    set t_store_path to "tests/restic_r34_fallback_lock"
+    set t_store to AppRestic.store_open(t_store_path).store
+    AppRestic.remove_repo(t_store)
+    set t_fallback_owner to "pid:" + to_text(t_fallback)
+    set t_fallback_token to "00112233445566778899aabbccddeeff"
+    set t_fallback_lock to {version: 1, owner: t_fallback_owner, pid: t_fallback, host: AppRestic.current_host(), time: 1, token: t_fallback_token, note: "", start_time: "1"}
+    expect AppRestic.valid_lock_record(t_fallback_lock) to be no
+    expect AppRestic.lock_is_mine(t_fallback_lock, t_fallback_owner) to be no
+    set t_foreign_fallback to {version: 1, owner: t_fallback_owner, pid: t_fallback, host: "foreign-host", time: 1, token: t_fallback_token, note: ""}
+    expect AppRestic.lock_is_stale_with_proc(t_foreign_fallback, 86400, t_missing) to be no
+    expect AppRestic.store_put(t_store, "lock", json.stringify(t_fallback_lock)).ok to be yes
+    expect AppRestic.lock_load(t_store).malformed to be yes
+    set t_guard to AppRestic.lock_guard(t_store, {owner: "round34"})
+    expect t_guard.ok to be no
+    expect t_guard.code to be "lock_contention"
+    set t_acquire to AppRestic.lock_acquire_with_token(t_store, {owner: "round34"}, t_fallback_token)
+    expect t_acquire.ok to be no
+    expect t_acquire.code to be "lock_contention"
+    expect AppRestic.lock_load(t_store).lock.pid to be t_fallback
+    AppRestic.remove_repo(t_store)
+end
+
+test "round34 production crypto and secret boundary resists bypass attempts"
+    import AppRestic
+    import AppResticTestFixture
+    expect AppRestic.crypto_production_use_allowed() to be no
+    expect AppRestic.crypto_unsafe_opt_in_enabled({unsafe_unaudited_crypto: yes}) to be yes
+    expect AppRestic.crypto_unsafe_opt_in_enabled({unsafe_unaudited_crypto: "yes"}) to be no
+    expect AppRestic.crypto_unsafe_opt_in_enabled({unsafe_unaudited_crypto: 1}) to be no
+    expect AppRestic.crypto_unsafe_opt_in_enabled({unsafe_unaudited_crypto: yes, typo: yes}) to be no
+    set t_cb to AppRestic.crypto_boundary_status()
+    expect t_cb.audited to be no
+    expect t_cb.production_ready to be no
+    expect t_cb.production_use_blocked to be yes
+    expect t_cb.cli_opt_in_safe_for_production to be no
+    expect AppRestic.crypto_require_audited_primitive().code to be "crypto_unaudited"
+    set t_sec to AppRestic.secret_lifecycle_status()
+    expect t_sec.erasure_verified to be no
+    expect t_sec.production_secret_lifecycle_safe to be no
+    expect t_sec.residual_memory_exposure to be yes
+    expect t_sec.blocked_by_core to be "RESTIC-013"
+    expect AppRestic.constant_time_status().native_primitive to be no
+
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_salt to "00112233445566778899aabbccddeeff"
+    set t_store_path to "tests/restic_r34_crypto_gate"
+    set t_store to AppRestic.store_open(t_store_path).store
+    AppRestic.remove_repo(t_store)
+    set t_no_opt to AppRestic.init_repo(t_store, "pass", {salt: t_salt, iterations: 600000, master_key: t_master, created: 1000})
+    expect t_no_opt.ok to be no
+    expect t_no_opt.code to be "crypto_unaudited"
+    expect AppRestic.store_has(t_store, "config") to be no
+    set t_str_opt to AppRestic.init_repo(t_store, "pass", {salt: t_salt, iterations: 600000, master_key: t_master, created: 1000, unsafe_unaudited_crypto: "yes"})
+    expect t_str_opt.ok to be no
+    expect t_str_opt.code to be "crypto_unaudited"
+    set t_num_opt to AppRestic.init_repo(t_store, "pass", {salt: t_salt, iterations: 600000, master_key: t_master, created: 1000, unsafe_unaudited_crypto: 1})
+    expect t_num_opt.ok to be no
+    expect t_num_opt.code to be "crypto_unaudited"
+    expect AppRestic.store_has(t_store, "config") to be no
+    // Explicit test-only opt-in still cannot bypass the creation KDF floor.
+    set t_floor_by_opt to AppRestic.init_repo(t_store, "pass", {salt: t_salt, iterations: 599999, master_key: t_master, created: 1000, unsafe_unaudited_crypto: yes})
+    expect t_floor_by_opt.ok to be no
+    expect t_floor_by_opt.code to be "invalid_argument"
+    expect AppRestic.store_has(t_store, "config") to be no
+
+    // Default open fails closed on a legacy-valid config before KDF work.
+    set t_fixture to AppResticTestFixture.init_repo(t_store, "master", {salt: t_salt, iterations: 2, master_key: t_master, created: 1000})
+    expect t_fixture.ok to be yes
+    set t_cfg to json.parse(AppRestic.store_get(t_store, "config").text)
+    set t_cfg.iterations to 100000
+    set t_cfg.mac to AppRestic.config_mac(t_cfg, t_master)
+    expect AppRestic.store_put(t_store, "config", json.stringify(t_cfg)).ok to be yes
+    set t_open_default to AppRestic.open_repo(t_store, "master")
+    expect t_open_default.ok to be no
+    expect t_open_default.code to be "crypto_unaudited"
+    set t_open_string to AppRestic.open_repo_with_options(t_store, "master", {unsafe_unaudited_crypto: "yes"})
+    expect t_open_string.ok to be no
+    expect t_open_string.code to be "crypto_unaudited"
+    AppRestic.remove_repo(t_store)
+end
+
+test "round34 crafted encoded and Unicode traversal snapshots fail closed end to end"
+    import AppRestic
+    import AppResticTestFixture
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_salt to "00112233445566778899aabbccddeeff"
+    set t_store_path to "tests/restic_r34_traversal"
+    set t_store to AppRestic.store_open(t_store_path).store
+    AppRestic.remove_repo(t_store)
+    set t_repo to AppResticTestFixture.init_repo(t_store, "master", {salt: t_salt, iterations: 2, master_key: t_master, created: 1000}).repo
+    set t_src to "tests/restic_r34_traversal_src.txt"
+    files.write(t_src, "round34 traversal payload\n")
+    set t_backup to AppRestic.backup(t_repo, [t_src], {time: 340000, host: "r34", part_size: 0})
+    expect t_backup.ok to be yes
+    set t_file to t_backup.snapshot.files[0]
+    set t_summary to {files: 1, bytes: t_file.size, chunks: length(t_file.chunks), new_chunks: 0, packs: 0}
+    set t_paths to ["%2e%2e/escape.txt", "%2E%2E/escape.txt", "..\u2215escape.txt", "..\uff0fescape.txt", "..\u3002escape.txt"]
+    set t_time to 340001
+    for each t_path in t_paths
+        set t_bad_file to {path: t_path, size: t_file.size, metadata: t_file.metadata, chunks: t_file.chunks}
+        set t_bad_snap to {version: 1, id: "", parent: nothing, time: t_time, host: "r34", tags: [], paths: [t_path], summary: t_summary, files: [t_bad_file]}
+        set t_bad_id to AppRestic.snapshot_digest(t_bad_snap)
+        set t_bad_snap.id to t_bad_id
+        set t_sealed to AppRestic.seal_object_with_nonce(t_master, json.stringify(t_bad_snap), AppRestic.snapshot_nonce(t_bad_id), "snapshot:" + t_bad_id)
+        expect AppRestic.store_put(t_store, AppRestic.snapshot_key(t_bad_id), t_sealed).ok to be yes
+        expect AppRestic.load_snapshot(t_repo, t_bad_id).ok to be no
+        set t_restore_dest to "tests/fixtures/restore/r34_escape.txt"
+        if files.exists(t_restore_dest) then
+            files.delete(t_restore_dest)
+        end
+        set t_restore to AppRestic.restore_snapshot(t_repo, t_bad_id, "tests/fixtures/restore", {})
+        expect t_restore.ok to be no
+        expect files.exists(t_restore_dest) to be no
+        set t_time to t_time + 1
+    end
+    files.delete(t_src)
+    AppRestic.remove_repo(t_store)
+end

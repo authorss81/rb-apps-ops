@@ -1,0 +1,150 @@
+// Round-43 hardening: seal/open size symmetry, prune option plumbing with
+// non-destructive dry-run, and public restore preflight/symlink behavior.
+
+test "round43 seal and open enforce symmetric size ceilings"
+    import AppRestic
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_nonce to "00112233445566778899aabbccddeeff"
+    // Oversized plaintext is rejected before encryption, matching the token cap
+    // enforced by open_bytes/open_object_bytes (base64 raw cap minus 48 bytes).
+    set t_million to text.pad("", 1000000, "a")
+    set t_big to t_million + t_million + t_million + t_million + text.pad("", 194305, "a")
+    expect AppRestic.seal_with_nonce(t_master, t_big, t_nonce) to be ""
+    expect AppRestic.seal_object_with_nonce(t_master, t_big, t_nonce, "objects:v1") to be ""
+    // Oversized token text is rejected without attempting base64 decode.
+    set t_big_token to t_million + t_million + t_million + t_million + t_million + text.pad("", 592473, "A")
+    set t_open_big to AppRestic.open_bytes(t_master, t_big_token)
+    expect t_open_big.ok to be no
+    expect contains(t_open_big.error, "maximum supported size") to be yes
+    set t_open_obj_big to AppRestic.open_object_bytes(t_master, t_big_token, "objects:v1")
+    expect t_open_obj_big.ok to be no
+    expect contains(t_open_obj_big.error, "maximum supported size") to be yes
+    // Malformed token/identity types fail closed.
+    expect AppRestic.open_bytes(t_master, nothing).ok to be no
+    expect AppRestic.open_bytes(t_master, 42).ok to be no
+    expect AppRestic.open_object_bytes(t_master, "not-base64", 42).ok to be no
+    expect AppRestic.open_object_bytes(t_master, "not-base64", "").ok to be no
+    // Normal payload still round-trips after cap enforcement.
+    set t_token to AppRestic.seal_with_nonce(t_master, "round43 bounded text", t_nonce)
+    expect t_token is not "" to be yes
+    set t_opened to AppRestic.open_bytes(t_master, t_token)
+    expect t_opened.ok to be yes
+    expect t_opened.value to be bytes.from_text("round43 bounded text")
+end
+
+test "round43 prune dry-run applies options without deleting objects"
+    import AppRestic
+    import AppResticTestFixture
+    set t_store_path to "tests/restic_r43_prune_dry_store"
+    set t_store to AppRestic.store_open(t_store_path).store
+    AppRestic.remove_repo(t_store)
+    set t_init to AppResticTestFixture.init_repo(t_store, "prune-secret", {salt: "00112233445566778899aabbccddeeff", iterations: 100000, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000})
+    expect t_init.ok to be yes
+    files.write("tests/restic_r43_prune_src.txt", "round43 prune payload aaaaaaaaaaaa\n")
+    set t_backup to AppRestic.backup(t_init.repo, ["tests/restic_r43_prune_src.txt"], {time: 2000, host: "test"})
+    expect t_backup.ok to be yes
+    set t_orphan_key to "chunk-" + text.pad("", 64, "a")
+    expect AppRestic.store_put(t_store, t_orphan_key, "orphan").ok to be yes
+    set t_before to AppRestic.store_list(t_store, "")
+    set t_dry to AppRestic.prune_repo_with(t_init.repo, {dry_run: yes})
+    expect t_dry.ok to be yes
+    expect t_dry.dry_run to be yes
+    expect t_dry.removed to be 1
+    expect AppRestic.store_list(t_store, "") to be t_before
+    expect AppRestic.store_has(t_store, t_orphan_key) to be yes
+    expect AppRestic.store_has(t_store, "lock") to be no
+    // Malformed dry_run option is rejected before any mutation.
+    set t_bad_dry to AppRestic.prune_repo_with(t_init.repo, {dry_run: "yes"})
+    expect t_bad_dry.ok to be no
+    expect AppRestic.store_list(t_store, "") to be t_before
+    // Real prune still deletes the unreferenced object.
+    set t_real to AppRestic.prune_repo(t_init.repo)
+    expect t_real.ok to be yes
+    expect t_real.removed to be 1
+    expect AppRestic.store_has(t_store, t_orphan_key) to be no
+    // CLI prune continues to reject destructive/unknown flags before locking.
+    files.write("tests/restic_r43_prune_pw.txt", "prune-secret\n")
+    set t_cli_bad to AppRestic.run_command(["--unsafe-unaudited-crypto", "--repo", t_store_path, "--password-file", "tests/restic_r43_prune_pw.txt", "prune", "--dry-run"])
+    expect t_cli_bad.ok to be no
+    expect AppRestic.store_has(t_store, "lock") to be no
+    files.delete("tests/restic_r43_prune_src.txt")
+    files.delete("tests/restic_r43_prune_pw.txt")
+    AppRestic.remove_repo(t_store)
+end
+
+test "round43 restore public workflow succeeds and rejects symlink destinations"
+    import AppRestic
+    import AppResticTestFixture
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_store to AppRestic.store_open("tests/restic_r43_restore_store").store
+    AppRestic.remove_repo(t_store)
+    set t_repo to AppResticTestFixture.init_repo(t_store, "master", {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: t_master, created: 1000}).repo
+    files.write("tests/restic_r43_restore_src.txt", "round43 restore payload\n")
+    set t_backup to AppRestic.backup(t_repo, ["tests/restic_r43_restore_src.txt"], {time: 120000, host: "r43", part_size: 0})
+    expect t_backup.ok to be yes
+    set t_dest to "tests/fixtures/restore/restic_r43_restore_src.txt"
+    if files.exists(t_dest) then
+        files.delete(t_dest)
+    end
+    set t_restored to AppRestic.restore_snapshot(t_backup.repo, t_backup.snapshot.id, "tests/fixtures/restore", {flat: yes})
+    expect t_restored.ok to be yes
+    expect files.read(t_dest) to be "round43 restore payload\n"
+    // Restoring a file named escape.txt into a target where that destination
+    // is a symlink fails closed in preflight and never writes through it.
+    files.write("tests/fixtures/restore/escape.txt", "round43 escape payload\n")
+    set t_escape_backup to AppRestic.backup(t_backup.repo, ["tests/fixtures/restore/escape.txt"], {time: 120001, host: "r43", part_size: 0})
+    expect t_escape_backup.ok to be yes
+    set t_sym_target to "tests/fixtures/symlink_restore_target"
+    set t_victim_before to nothing
+    if files.exists("tests/restic_symlink_victim.txt") then
+        set t_victim_before to files.read("tests/restic_symlink_victim.txt")
+    end
+    set t_sym_restore to AppRestic.restore_snapshot(t_escape_backup.repo, t_escape_backup.snapshot.id, t_sym_target, {flat: yes})
+    expect t_sym_restore.ok to be no
+    expect t_sym_restore.code to be "unsafe_restore_path"
+    if t_victim_before is nothing then
+        expect files.exists("tests/restic_symlink_victim.txt") to be no
+    else
+        expect files.read("tests/restic_symlink_victim.txt") to be t_victim_before
+    end
+    files.delete("tests/fixtures/restore/escape.txt")
+    files.delete(t_dest)
+    files.delete("tests/restic_r43_restore_src.txt")
+    AppRestic.remove_repo(t_store)
+end
+
+test "round43 restore preflight failure leaves existing destinations untouched"
+    import AppRestic
+    import AppResticTestFixture
+    set t_master to "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    set t_store to AppRestic.store_open("tests/restic_r43_restore_fail_store").store
+    AppRestic.remove_repo(t_store)
+    set t_repo to AppResticTestFixture.init_repo(t_store, "master", {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: t_master, created: 1000}).repo
+    files.write("tests/restic_r43_a.txt", "first file\n")
+    files.write("tests/restic_r43_b.txt", "second file\n")
+    set t_backup to AppRestic.backup(t_repo, ["tests/restic_r43_a.txt", "tests/restic_r43_b.txt"], {time: 120001, host: "r43", part_size: 0})
+    expect t_backup.ok to be yes
+    set t_second to nothing
+    for each t_file in t_backup.snapshot.files
+        if contains(t_file.path, "restic_r43_b.txt") then
+            set t_second to t_file
+        end
+    end
+    expect t_second is not nothing to be yes
+    set t_chunk_id to t_second.chunks[0].id
+    expect AppRestic.store_delete(t_store, AppRestic.chunk_key(t_chunk_id)).ok to be yes
+    set t_dest_a to "tests/fixtures/restore/restic_r43_a.txt"
+    set t_dest_b to "tests/fixtures/restore/restic_r43_b.txt"
+    files.write(t_dest_a, "prior a\n")
+    files.write(t_dest_b, "prior b\n")
+    set t_restored to AppRestic.restore_snapshot(t_backup.repo, t_backup.snapshot.id, "tests/fixtures/restore", {flat: yes})
+    expect t_restored.ok to be no
+    expect t_restored.code to be "restore_failed"
+    expect files.read(t_dest_a) to be "prior a\n"
+    expect files.read(t_dest_b) to be "prior b\n"
+    files.delete(t_dest_a)
+    files.delete(t_dest_b)
+    files.delete("tests/restic_r43_a.txt")
+    files.delete("tests/restic_r43_b.txt")
+    AppRestic.remove_repo(t_store)
+end

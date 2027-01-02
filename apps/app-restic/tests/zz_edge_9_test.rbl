@@ -1,0 +1,79 @@
+// Edge-case and failure-path coverage for public helpers, storage,
+// repository metadata, packs, resumable uploads, locks, restore safety,
+// integrity checks, pruning, and CLI option parsing.
+test "check config validation orphans and prune preflight detect tampering"
+    import AppRestic
+    import AppResticTestFixture
+    set t_store to AppRestic.store_open("tests/restic_edge_check").store
+    AppRestic.remove_repo(t_store)
+    set t_options to {salt: "00112233445566778899aabbccddeeff", iterations: 2, allow_weak_kdf: yes, master_key: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", created: 1000}
+    set t_repo to AppResticTestFixture.init_repo(t_store, "master", t_options).repo
+    files.write("tests/restic_edge_check_src.txt", "check edge payload aaaaaaaaaaaaaaaaaaaa\n")
+    set t_backup to AppRestic.backup(t_repo, ["tests/restic_edge_check_src.txt"], {time: 51000, host: "edge", pack_size: 256, part_size: 0})
+    expect t_backup.ok to be yes
+    set t_original_config to AppRestic.store_get(t_store, "config").text
+    set t_bad_config to json.parse(t_original_config)
+    set t_bad_config.salt to "zz"
+    set t_bad_config.mac to AppRestic.config_mac(t_bad_config, t_repo.master_key)
+    expect AppRestic.store_put(t_store, "config", json.stringify(t_bad_config)).ok to be yes
+    set t_config_checked to AppRestic.check_config(t_repo)
+    expect t_config_checked.ok to be no
+    expect contains(join(t_config_checked.errors, " "), "salt") to be yes
+    expect AppRestic.check_repo(t_repo).code to be "config_tampered"
+    expect AppRestic.store_put(t_store, "config", t_original_config).ok to be yes
+    expect AppRestic.check_config(t_repo).ok to be no
+    set t_bad_config to json.parse(t_original_config)
+    set t_bad_config.iterations to 10000001
+    set t_bad_config.mac to AppRestic.config_mac(t_bad_config, t_repo.master_key)
+    expect AppRestic.store_put(t_store, "config", json.stringify(t_bad_config)).ok to be yes
+    expect contains(join(AppRestic.check_config(t_repo).errors, " "), "iterations") to be yes
+    expect AppRestic.store_put(t_store, "config", t_original_config).ok to be yes
+    set t_bad_config to json.parse(t_original_config)
+    set t_bad_config.version to 9
+    set t_bad_config.mac to AppRestic.config_mac(t_bad_config, t_repo.master_key)
+    expect AppRestic.store_put(t_store, "config", json.stringify(t_bad_config)).ok to be yes
+    expect contains(join(AppRestic.check_config(t_repo).errors, " "), "version") to be yes
+    expect AppRestic.store_put(t_store, "config", t_original_config).ok to be yes
+    set t_orphan_id to hash.sha256("orphan edge chunk")
+    expect AppRestic.store_put(t_store, AppRestic.chunk_key(t_orphan_id), "junk orphan").ok to be yes
+    set t_orphans to AppRestic.check_orphans(t_backup.repo, yes, yes)
+    expect length(t_orphans.errors) to be 1
+    expect contains(t_orphans.errors[0], "Orphan chunk object") to be yes
+    set t_checked to AppRestic.check_repo(t_repo)
+    expect t_checked.ok to be yes
+    expect length(t_checked.orphans) to be 1
+    expect AppRestic.prune_repo(t_repo).ok to be yes
+    expect AppRestic.check_repo(t_repo).ok to be yes
+    set t_fake to {store: t_store, config: t_repo.config, master_key: t_repo.master_key, index: t_repo.index, snapshots: {ids: [hash.sha256("missing snapshot")]}}
+    expect AppRestic.referenced_chunks(t_fake).ok to be no
+    expect AppRestic.pack_has_reference(nothing, []) to be no
+    expect AppRestic.pack_has_reference({chunks: [t_orphan_id]}, [t_orphan_id]) to be yes
+    expect AppRestic.pack_has_reference({chunks: [t_orphan_id]}, [hash.sha256("other")]) to be no
+    set t_chunk to t_backup.snapshot.files[0].chunks[0]
+    set t_chunk_key to AppRestic.chunk_key(t_chunk.id)
+    set t_original_chunk to AppRestic.store_get(t_store, t_chunk_key).text
+    expect AppRestic.store_put(t_store, t_chunk_key, "AAAA").ok to be yes
+    set t_pruned to AppRestic.prune_repo(t_repo)
+    expect t_pruned.ok to be no
+    expect t_pruned.code to be "tampered_chunk"
+    expect AppRestic.store_put(t_store, t_chunk_key, t_original_chunk).ok to be yes
+    expect AppRestic.forget_snapshot(t_repo, t_backup.snapshot.id, {keep_file: yes}).ok to be yes
+    expect AppRestic.store_has(t_store, AppRestic.snapshot_key(t_backup.snapshot.id)) to be yes
+    set t_after_forget to AppRestic.check_repo(t_repo)
+    expect t_after_forget.ok to be yes
+    expect length(t_after_forget.orphans) > 0 to be yes
+    set t_pruned to AppRestic.prune_repo(t_repo)
+    expect t_pruned.ok to be yes
+    expect t_pruned.removed_snapshots to be 1
+    expect AppRestic.store_has(t_store, AppRestic.snapshot_key(t_backup.snapshot.id)) to be no
+    set t_lock to AppRestic.lock_acquire(t_store, {owner: "edge-holder"})
+    expect t_lock.ok to be yes
+    set t_blocked to AppRestic.prune_repo_with(t_repo, {owner: "edge-other"})
+    expect t_blocked.ok to be no
+    expect t_blocked.code to be "lock_contention"
+    expect AppRestic.prune_repo_with(t_repo, {owner: "edge-other", force: yes}).ok to be yes
+    expect AppRestic.lock_inspect(t_store, {}).locked to be no
+    files.delete("tests/restic_edge_check_src.txt")
+    AppRestic.remove_repo(t_store)
+end
+

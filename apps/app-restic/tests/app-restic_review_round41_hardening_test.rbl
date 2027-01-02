@@ -1,0 +1,55 @@
+// Round-41 hardening: public restore write/delete entrypoints enforce the full
+// restore path policy, exact raw fallback never exposes a plaintext temporary
+// path, and pinned-descriptor growth is rejected fail-closed.
+test "round41 restore write and delete reject unsafe path policy inputs"
+    import AppRestic
+    set t_base to "tests/fixtures/restore"
+    set t_base_real to AppRestic.path_real_text(t_base)
+    expect t_base_real is not "" to be yes
+
+    set t_bad_names to ["bad\\name", "CON", "trail.", "line\nbreak"]
+    for each t_bad in t_bad_names
+        set t_write to AppRestic.restore_write_staged(t_base, t_base_real, t_bad, "blocked\n")
+        expect t_write.ok to be no
+        expect t_write.code to be "unsafe_path"
+        set t_delete to AppRestic.restore_delete_committed(t_base, t_base_real, t_bad, "blocked\n")
+        expect t_delete.ok to be no
+        expect contains(t_delete.message, "unsafe") to be yes
+    end
+
+    set t_victim to t_base + "/restic_r41_policy_victim.txt"
+    files.write(t_victim, "keep me\n")
+    set t_bad_delete to AppRestic.restore_delete_committed(t_base, t_base_real, "../restore/" + "restic_r41_policy_victim.txt", "keep me\n")
+    expect t_bad_delete.ok to be no
+    expect files.read(t_victim) to be "keep me\n"
+    files.delete(t_victim)
+end
+
+test "round41 exact raw fallback rejects pinned descriptor growth without temp path"
+    import AppRestic
+    set t_path to "tests/restic_r41_growth.txt"
+    files.write(t_path, "abc")
+    set t_before to AppRestic.live_fd_names()
+    set t_handle to files.open_lines(t_path)
+    set t_after to AppRestic.live_fd_names()
+    set t_fd_path to AppRestic.pinned_new_fd_path(t_before, t_after, AppRestic.path_real_text(t_path))
+    expect t_fd_path is not "" to be yes
+    // Grow the pinned inode after acquisition; expected/max still describe the
+    // original snapshot-size contract and must fail closed.
+    files.write(t_path, "abcdef")
+    set t_read to AppRestic.exact_bounded_private_copy_read(t_fd_path, 3, 3, AppRestic.validation_budget_new())
+    expect t_read.ok to be no
+    expect contains(["changed", "cap", "read"], t_read.reason) to be yes
+    set t_temp_leftover to no
+    try
+        for each t_name in path.list("/tmp")
+            if starts_with(to_text(t_name), "app-restic-bounded-" + to_text(AppRestic.current_pid()) + "-") then
+                set t_temp_leftover to yes
+            end
+        end
+    catch t_list_error
+    end
+    expect t_temp_leftover to be no
+    files.close(t_handle)
+    files.delete(t_path)
+end

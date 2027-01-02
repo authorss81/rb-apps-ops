@@ -1,0 +1,61 @@
+ROUND=3
+[0m→ [0mRead apps/app-restic/README.md 
+[0m✱ [0mGlob "apps/app-restic/{src,tests}/**/*" [90m100 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-restic/src/modules/AppRestic.rb [90m[limit=200][0m
+[0m✱ [0mGrep "def |set .* to |while |repeat |substr|utf8|split|parse|path_segment|validate|sanitize|bound|cap|MAX_|limit|traversal|symlink|error_kind|reDoS|pattern" [90min apps/app-restic/src/modules/AppRestic.rb · 300 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m✱ [0mGrep "^    to " [90min apps/app-restic/src/modules/AppRestic.rb · 430 matches[0m
+[0m✱ [0mGrep "path_segment|validate_snapshot|parse_snapshot|load_snapshot|restore_|backup\(|find_files|diff_snapshots|prune_repo|lock_|upload_|remote|url|exclude|split\(|text\.index_of|while " [90min apps/app-restic/src/modules/AppRestic.rb · 500 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-restic/src/modules/AppRestic.rb [90m[offset=3831, limit=400][0m
+[0m→ [0mRead apps/app-restic/src/modules/AppRestic.rb [90m[offset=10340, limit=330][0m
+[0m→ [0mRead apps/app-restic/src/modules/AppRestic.rb [90m[offset=11819, limit=340][0m
+[0m→ [0mRead apps/app-restic/src/modules/AppRestic.rb [90m[offset=13100, limit=750][0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-restic/src/modules/AppRestic.rb [90m[offset=10791, limit=430][0m
+> reviewer · deepseek-v4.1-flash-free
+[BLOCKER] Production cryptography is intentionally non-production: `crypto_production_use_allowed()` is hardcoded `no` and production entry points fail closed behind `unsafe_unaudited_crypto` (`apps/app-restic/src/modules/AppRestic.rb:130-138`). The construction remains pure-Redblue custom PBKDF2/HMAC/XOR keystream with deterministic data-derived nonces, no native AEAD, and no secure zeroization (`README.md:61-88`, `README.md:384-396`, `README.md:471`). `/tmp`-style test opt-ins must not mask release readiness.
+- Fix: migrate to vetted native AEAD/KDF/constant-time/zeroization primitives or explicitly ship as non-production until core provides them.
+
+[MAJOR] Backup writes snapshots without enforcing the loader's own snapshot path-list invariants: `backup_impl` stores raw `paths: bk_sources` (`apps/app-restic/src/modules/AppRestic.rb:11112`) and only checks serialized snapshot size (`11116-11124`), while `load_snapshot_budget` later rejects snapshots with more than `MAX_SNAPSHOT_PATHS` entries (`10510-10512`) or paths exceeding byte/control limits (`10517-10526`). A backup with many excluded/duplicate sources or an oversized/control-character source path can persist a snapshot that the repository itself cannot load, poisoning `snapshots`, `restore`, and `check`.
+- Fix: validate `bk_sources` against the exact loader path rules before commit at `apps/app-restic/src/modules/AppRestic.rb:11112`, and add a regression test that backup rejects/never writes such snapshots.
+
+[MAJOR] Restore preflight's rollback snapshot is discarded, so preflight validation and commit-time prior data are not pinned together: preflight reads existing destination bytes into `rs_existing_read.text` (`apps/app-restic/src/modules/AppRestic.rb:12017-12020`), but then stores `{present: yes, text: ""}` (`12030`) and discards the verified bytes; commit later performs a fresh prior read inside `restore_write_staged_budget` (`12051`, `12079-12084`). A concurrent replacement/growth/symlink swap between preflight and commit invalidates the preflight UTF-8/size/symlink checks and makes rollback restore bytes that were never validated during preflight.
+- Fix: retain/pin the verified prior file through commit (or re-run all prior validation atomically under the pinned descriptor), and remove the dead `rs_prior`/`rs_item.prior` path or make it authoritative at `apps/app-restic/src/modules/AppRestic.rb:11994-12036`.
+
+[MINOR] CLI help still opens/reads `--password-file` before dispatching `help`/`--help` (`apps/app-restic/src/modules/AppRestic.rb:13470-13489`), causing unnecessary secret-file access and help failures on unreadable password paths.
+[MINOR] `parse_init_options` treats missing values for `--iterations`/`--created` as "Unknown init option" rather than a missing-argument error (`apps/app-restic/src/modules/AppRestic.rb:13176`, `13225`, `13236`).
+[MINOR] Remote repositories are accepted by `store_open` (`apps/app-restic/src/modules/AppRestic.rb:4770-4773`) but live reads always fail closed (`5940-5941`); documented `http://`/`s3+http://` URI forms in `README.md:209-213` conflict with source validation allowing only HTTPS (`4657`).
+
+NEEDS_MORE_SLICES: Replace/isolate the unaudited crypto boundary with audited primitives or explicitly non-production scoping, enforce snapshot creation/loading path-list invariants symmetrically, and pin verified restore prior state atomically through commit.
+
+VERDICT: NOT CLEAN
+timestamp=2026-12-28T00:40:52.331Z level=INFO run=365bce86 message="Sent HTTP response" http.span=120210 role=server http.method=GET http.url=/api/event http.status=200
+timestamp=2026-12-28T00:40:52.341Z level=INFO run=365bce86 message="shutdown started" signal=SIGTERM role=cli
+timestamp=2026-12-28T00:40:52.341Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/.git/HEAD type=file http.span=120420 role=server
+timestamp=2026-12-28T00:40:52.345Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/.config/opencode/skill type=file role=server
+timestamp=2026-12-28T00:40:52.346Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/.config/opencode/skills type=file role=server
+timestamp=2026-12-28T00:40:52.346Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/.opencode/skill type=file role=server
+timestamp=2026-12-28T00:40:52.346Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/.opencode/skills type=file role=server
+timestamp=2026-12-28T00:40:52.349Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/CLAUDE.md type=file role=server
+timestamp=2026-12-28T00:40:52.349Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/AGENTS.md type=file role=server
+timestamp=2026-12-28T00:40:52.349Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/CLAUDE.md type=file role=server
+timestamp=2026-12-28T00:40:52.349Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/AGENTS.md type=file role=server
+timestamp=2026-12-28T00:40:52.349Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-28T00:40:52.350Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-28T00:40:52.350Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2026-12-28T00:40:52.350Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2026-12-28T00:40:52.350Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/CLAUDE.md type=file role=server
+timestamp=2026-12-28T00:40:52.351Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/AGENTS.md type=file role=server
+timestamp=2026-12-28T00:40:52.351Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/.config/opencode/AGENTS.md type=file role=server
+timestamp=2026-12-28T00:40:52.365Z level=INFO run=365bce86 message="watcher stopped" path=/etc type=entries http.span=120444 role=server
+timestamp=2026-12-28T00:40:52.365Z level=INFO run=365bce86 message="watcher stopped" path=/ type=entries http.span=120444 role=server
+timestamp=2026-12-28T00:40:52.365Z level=INFO run=365bce86 message="watcher stopped" path=/home type=entries http.span=120444 role=server
+timestamp=2026-12-28T00:40:52.365Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner type=entries http.span=120444 role=server
+timestamp=2026-12-28T00:40:52.365Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work type=entries http.span=120444 role=server
+timestamp=2026-12-28T00:40:52.365Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/rb-apps-ops type=entries http.span=120444 role=server
+timestamp=2026-12-28T00:40:52.365Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops type=entries http.span=120444 role=server
+timestamp=2026-12-28T00:40:52.365Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo type=entries http.span=120444 role=server
+timestamp=2026-12-28T00:40:52.365Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/.config/opencode type=directory http.span=120444 role=server
+timestamp=2026-12-28T00:40:52.366Z level=INFO run=365bce86 message="watcher stopped" path=/home/runner/.opencode type=directory http.span=120445 role=server
