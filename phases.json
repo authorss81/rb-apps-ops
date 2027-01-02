@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -1635,13 +1635,11 @@
         "Unknown extensions fall back to plain diff styling and still preserve correct line numbers.",
         "A multi-megabyte diff streams with bounded memory and no dropped hunks."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 56,
       "attempts": 2,
-      "deferred_attempts": 29,
-      "reopened_count": 0,
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-02T08:21:59Z"
+      "deferred_attempts": 30,
+      "reopened_count": 0
     },
     {
       "id": "app-107",
