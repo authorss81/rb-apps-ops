@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 202,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -5409,11 +5409,13 @@
         "Binary diffs and mode-only changes are included in output with explicit markers instead of being miscounted as line edits.",
         "Malformed hunk headers produce a non-zero exit with a line-numbered parse error, while `-- tolerant` mode skips bad sections and continues."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 48,
       "attempts": 0,
       "deferred_attempts": 15,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T07:16:30Z"
     },
     {
       "id": "app-315",
