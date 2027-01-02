@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -1879,11 +1879,13 @@
         "Headless `--snapshot json` emits a stable schema and exits 0 when no sockets are visible",
         "Missing /proc access prints a clear diagnostic and non-zero exit instead of panicking"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 50,
       "attempts": 2,
       "deferred_attempts": 28,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-02T08:16:20Z"
     },
     {
       "id": "app-120",
