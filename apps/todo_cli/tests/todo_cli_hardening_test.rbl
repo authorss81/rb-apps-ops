@@ -1,0 +1,746 @@
+// Hardening regression tests for review findings: UTF-8 chunk boundaries,
+// sanitizer coverage, bounded locks/reads, atomic lock ownership, read-only
+// non-quarantine, mixed -- arguments, restore source validation, and strict
+// store versions.
+
+test "hardening: multibyte UTF-8 survives 256-byte sanitize and JSON boundaries"
+    import TodoCli
+    set prefix to "a"
+    set i to 0
+    while i < 254
+        set prefix to prefix + "a"
+        set i to i + 1
+    end
+    set long_text to prefix + "中éĀ中éĀ"
+    set j to 0
+    while j < 400
+        set long_text to long_text + "中éĀ"
+        set j to j + 1
+    end
+    expect TodoCli.sanitize_display(long_text) to be long_text
+    set esc to bytes.text([27])
+    set hostile to long_text + esc + "中éĀ" + long_text
+    set clean to TodoCli.sanitize_display(hostile)
+    expect contains(clean, "中éĀ") to be yes
+    expect contains(clean, esc) to be no
+    set encoded to TodoCli.safe_json({title: hostile, tags: [long_text]})
+    set decoded to json.parse(encoded)
+    expect decoded.title to be hostile
+    expect decoded.tags[0] to be long_text
+    expect contains(encoded, esc) to be no
+end
+test "hardening: sanitizer and JSON escaper cover raw C1, bidi isolates, and hidden Unicode separators"
+    import TodoCli
+    set bs to bytes.text([92])
+    set u2028 to bytes.text([226, 128, 168])
+    set u2029 to bytes.text([226, 128, 169])
+    set u2066 to bytes.text([226, 129, 166])
+    set u2067 to bytes.text([226, 129, 167])
+    set u2068 to bytes.text([226, 129, 168])
+    set u2069 to bytes.text([226, 129, 169])
+    set tag_char to bytes.text([243, 160, 128, 128])
+    set c1 to bytes.text([194, 128])
+    set raw to "a" + u2028 + "b" + u2029 + "c" + u2066 + u2067 + u2068 + u2069 + "d" + tag_char + "e" + c1 + "f"
+    expect TodoCli.sanitize_display(raw) to be "abcdef"
+    expect TodoCli.is_bidi_control(u2066) to be yes
+    expect TodoCli.is_bidi_control(u2067) to be yes
+    expect TodoCli.is_bidi_control(u2068) to be yes
+    expect TodoCli.is_bidi_control(u2069) to be yes
+    set encoded to TodoCli.safe_json({value: raw})
+    expect contains(encoded, u2028) to be no
+    expect contains(encoded, u2029) to be no
+    expect contains(encoded, u2066) to be no
+    expect contains(encoded, u2067) to be no
+    expect contains(encoded, u2068) to be no
+    expect contains(encoded, u2069) to be no
+    expect contains(encoded, tag_char) to be no
+    expect contains(encoded, bs + "u2028") to be yes
+    expect contains(encoded, bs + "u2029") to be yes
+    expect contains(encoded, bs + "u2066") to be yes
+    expect contains(encoded, bs + "u2067") to be yes
+    expect contains(encoded, bs + "u2068") to be yes
+    expect contains(encoded, bs + "u2069") to be yes
+    expect contains(encoded, bs + "udb40" + bs + "udc00") to be yes
+    expect contains(encoded, bs + "u0080") to be yes
+    set decoded to json.parse(encoded)
+    expect decoded.value to be raw
+end
+test "hardening: live locks are not stolen after expiry or clock rollback"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_live_lock.lock"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    set pid to TodoCli.current_pid()
+    expect pid > 0 to be yes
+    files.write(path, json.stringify({pid: pid, session: "ancient", epoch: time.now().seconds - 1000, app: "todo_cli", version: "0.2.0"}))
+    set refused to TodoCli.acquire_lock(path, pid, "fresh", "/proc")
+    expect refused.ok to be no
+    expect refused.acquired to be no
+    expect contains(refused.message, "already using") to be yes
+    expect TodoCli.read_lock(path).owner.session to be "ancient"
+    files.write(path, json.stringify({pid: pid, session: "future", epoch: time.now().seconds + 1000, app: "todo_cli", version: "0.2.0"}))
+    set future_refused to TodoCli.acquire_lock(path, pid, "fresh", "/proc")
+    expect future_refused.ok to be no
+    expect contains(future_refused.message, "already using") to be yes
+    expect TodoCli.read_lock(path).owner.session to be "future"
+    set wrong_session to TodoCli.release_lock_session(path, pid, "not-mine")
+    expect wrong_session.ok to be no
+    expect files.exists(path) to be yes
+    files.write(path, json.stringify({pid: pid, session: "reused", epoch: time.now().seconds, app: "todo_cli", version: "0.2.0", start_time: "1"}))
+    set reused to TodoCli.acquire_lock(path, pid, "fresh", "/proc")
+    expect reused.ok to be yes
+    expect reused.acquired to be yes
+    expect reused.stale to be yes
+    expect TodoCli.release_lock_session(path, pid, "fresh").ok to be yes
+    files.write(path, json.stringify({pid: 999999999, session: "dead", epoch: time.now().seconds - 1000, app: "todo_cli", version: "0.2.0"}))
+    set reclaimed to TodoCli.acquire_lock(path, pid, "fresh", "/proc")
+    expect reclaimed.ok to be yes
+    expect reclaimed.acquired to be yes
+    expect reclaimed.stale to be yes
+    expect TodoCli.read_lock(path).owner.session to be "fresh"
+    expect TodoCli.release_lock_session(path, pid, "fresh").ok to be yes
+    expect files.exists(path) to be no
+    set recent to TodoCli.acquire_lock(path, pid, "current", "/proc")
+    expect recent.acquired to be yes
+    set blocked to TodoCli.acquire_lock(path, pid + 1, "other", "/proc")
+    expect blocked.ok to be no
+    expect contains(blocked.message, "already using") to be yes
+    expect TodoCli.release_lock_session(path, pid, "current").ok to be yes
+end
+test "hardening: oversized lock payloads fail closed and are not reclaimed"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_big_lock.lock"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    set chunk to "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    set parts to []
+    set i to 0
+    while i < 1200
+        set parts to push(parts, chunk)
+        set i to i + 1
+    end
+    set oversized_text to join(parts, "")
+    files.write(path, oversized_text)
+    set read_result to TodoCli.read_lock(path)
+    expect read_result.ok to be no
+    expect contains(read_result.message, "too large") to be yes
+    set pid to TodoCli.current_pid()
+    set acquired to TodoCli.acquire_lock(path, pid, "recover", "/proc")
+    expect acquired.ok to be no
+    expect acquired.acquired to be no
+    expect contains(acquired.message, "cannot verify existing lock") to be yes
+    expect files.exists(path) to be yes
+    expect files.read(path) is oversized_text to be yes
+    files.delete(path)
+end
+test "hardening: symlink and special paths are rejected by all file guards"
+    import TodoCli
+    expect TodoCli.path_is_special_device("/dev/null") to be yes
+    expect TodoCli.path_is_special_device("/dev/zero") to be yes
+    expect TodoCli.path_is_special_device("modules/TodoCli.rbl") to be yes
+    expect TodoCli.path_is_special_device("src/todo_cli.rb") to be no
+    set loaded to TodoCli.load_store("modules/TodoCli.rbl")
+    expect loaded.ok to be no
+    expect contains(loaded.message, "not a regular file") to be yes
+    set saved to TodoCli.save_store("modules/TodoCli.rbl", TodoCli.empty_store())
+    expect saved.ok to be no
+    expect contains(saved.message, "not a regular file") to be yes
+    set restored to TodoCli.run_command("tests/.todo_cli_hardening_special.json", ["restore", "modules/TodoCli.rbl"], 1800000000)
+    expect restored.ok to be no
+    expect contains(restored.message, "not a regular file") to be yes
+    if files.exists("tests/.todo_cli_hardening_special.json.lock") then
+        files.delete("tests/.todo_cli_hardening_special.json.lock")
+    end
+end
+test "hardening: read-only commands report corrupt stores without quarantining them"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_readonly.json"
+    files.write(path, "{not valid json")
+    set listed to TodoCli.run_command(path, ["list"], 1800000000)
+    expect listed.ok to be no
+    expect contains(listed.message, "Cannot read task store") to be yes
+    expect files.exists(path) to be yes
+    expect files.read(path) to be "{not valid json"
+    set exported to TodoCli.run_command(path, ["export"], 1800000000)
+    expect exported.ok to be no
+    expect files.exists(path) to be yes
+    set previewed to TodoCli.run_command(path, ["--dry-run", "add", "Ghost"], 1800000000)
+    expect previewed.ok to be no
+    expect files.exists(path) to be yes
+    set names to path.list("tests")
+    set quarantined to 0
+    for each name in names
+        if starts_with(name, ".todo_cli_hardening_readonly.json.corrupt.") then
+            set quarantined to quarantined + 1
+        end
+    end
+    expect quarantined to be 0
+    files.delete(path)
+    if files.exists(path + ".lock") then
+        files.delete(path + ".lock")
+    end
+end
+test "hardening: mixed pre and post double-dash literal arguments are preserved"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_mixed.json"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    set now to 1800000000
+    TodoCli.run_command(path, ["add", "Task"], now)
+    set edited to TodoCli.run_command(path, ["edit", "1", "New", "--", "Title"], now)
+    expect edited.ok to be yes
+    expect edited.output to be "Renamed #1: New Title"
+    set tagged to TodoCli.run_command(path, ["tag", "1", "home", "--", "urgent"], now)
+    expect tagged.ok to be yes
+    expect contains(tagged.output, "home") to be yes
+    expect contains(tagged.output, "urgent") to be yes
+    set untagged to TodoCli.run_command(path, ["untag", "1", "home", "--"], now)
+    expect untagged.ok to be yes
+    expect contains(untagged.output, "Removed tag 'home'") to be yes
+    set found to TodoCli.run_command(path, ["search", "New", "--", "Title"], now)
+    expect found.ok to be yes
+    expect contains(found.output, "New Title") to be yes
+    files.delete(path)
+    if files.exists(path + ".bak") then
+        files.delete(path + ".bak")
+    end
+    if files.exists(path + ".lock") then
+        files.delete(path + ".lock")
+    end
+end
+test "hardening: import rejects trailing arguments after the double-dash marker"
+    import TodoCli
+    expect TodoCli.parse_import_args(["--", "a.json", "b.json"]).ok to be no
+    expect TodoCli.parse_import_args(["a.json", "--", "b.json"]).ok to be no
+    expect TodoCli.parse_import_args(["--", "a.json"]).ok to be yes
+    expect TodoCli.parse_import_args(["a.json", "--"]).ok to be yes
+    expect TodoCli.parse_import_args(["--", "a.json"]).file to be "a.json"
+    set path to "tests/.todo_cli_hardening_import.json"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    set result to TodoCli.run_command(path, ["import", "--", "a.json", "b.json"], 1800000000)
+    expect result.ok to be no
+    expect contains(result.message, "at most one") to be yes
+    if files.exists(path) then
+        files.delete(path)
+    end
+    if files.exists(path + ".lock") then
+        files.delete(path + ".lock")
+    end
+end
+test "hardening: restore rejects lock aliases and non-store JSON objects"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_restore.json"
+    for each item in [path, path + ".bak", path + ".lock", "tests/.todo_cli_hardening_empty_object.json"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+    TodoCli.run_command(path, ["add", "Keep"], 1800000000)
+    files.write(path + ".lock", json.stringify({version: 1, tasks: []}))
+    set from_lock to TodoCli.run_command(path, ["restore", path + ".lock"], 1800000000)
+    expect from_lock.ok to be no
+    expect contains(from_lock.message, "lock path") to be yes
+    expect length(TodoCli.load_store(path).store.tasks) to be 1
+    files.write("tests/.todo_cli_hardening_empty_object.json", "{}")
+    set from_object to TodoCli.run_command(path, ["restore", "tests/.todo_cli_hardening_empty_object.json"], 1800000000)
+    expect from_object.ok to be no
+    expect contains(from_object.message, "version or tasks") to be yes
+    expect length(TodoCli.load_store(path).store.tasks) to be 1
+    set from_self to TodoCli.run_command(path, ["restore", path], 1800000000)
+    expect from_self.ok to be no
+    expect contains(from_self.message, "store path") to be yes
+    for each item in [path, path + ".bak", path + ".lock", "tests/.todo_cli_hardening_empty_object.json"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+end
+test "hardening: store version validation rejects numeric strings and booleans"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_versions.json"
+    files.write(path, json.stringify({version: "2", tasks: []}))
+    set string_version to TodoCli.load_store(path)
+    expect string_version.ok to be no
+    expect string_version.kind to be "version"
+    expect contains(string_version.message, "must be a number") to be yes
+    files.write(path, json.stringify({version: "1", tasks: []}))
+    set string_one to TodoCli.load_store(path)
+    expect string_one.ok to be no
+    expect string_one.kind to be "version"
+    files.write(path, json.stringify({version: yes, tasks: []}))
+    set bool_version to TodoCli.load_store(path)
+    expect bool_version.ok to be no
+    expect bool_version.kind to be "version"
+    files.write(path, json.stringify({version: 0, tasks: []}))
+    expect TodoCli.load_store(path).ok to be no
+    files.write(path, json.stringify({version: 1, tasks: []}))
+    expect TodoCli.load_store(path).ok to be yes
+    files.delete(path)
+end
+test "hardening: oversized deeply nested and over-count stores are rejected"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_bounds.json"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    set open_parts to []
+    set close_parts to []
+    set i to 0
+    while i < 70
+        set open_parts to push(open_parts, "[")
+        set close_parts to push(close_parts, "]")
+        set i to i + 1
+    end
+    files.write(path, join(open_parts, "") + join(close_parts, ""))
+    set nested to TodoCli.load_store(path)
+    expect nested.ok to be no
+    expect contains(nested.message, "too deeply nested") to be yes
+    set task_json to json.stringify({id: 1, title: "x"})
+    set task_parts to []
+    set j to 0
+    while j < 10001
+        set task_parts to push(task_parts, task_json)
+        set j to j + 1
+    end
+    files.write(path, "{\"version\":1,\"tasks\":[" + join(task_parts, ",") + "]}")
+    set too_many to TodoCli.load_store(path)
+    expect too_many.ok to be no
+    expect contains(too_many.message, "too many tasks") to be yes
+    set long_title to ""
+    set k to 0
+    while k < 70000
+        set long_title to long_title + "x"
+        set k to k + 1
+    end
+    files.write(path, json.stringify({version: 1, tasks: [{id: 1, title: long_title}]}))
+    set too_long to TodoCli.load_store(path)
+    expect too_long.ok to be no
+    expect contains(too_long.message, "title is too long") to be yes
+    set chunk to "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    set size_parts to []
+    set m to 0
+    while m < 70000
+        set size_parts to push(size_parts, chunk)
+        set m to m + 1
+    end
+    files.write(path, join(size_parts, ""))
+    set too_big to TodoCli.load_store(path)
+    expect too_big.ok to be no
+    expect contains(too_big.message, "too large") to be yes
+    files.delete(path)
+end
+test "hardening: main_result returns nonzero status and emits check JSON failure output"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_main.json"
+    files.write(path, "{broken")
+    set checked to TodoCli.main_result(["--file", path, "--json", "check"])
+    expect checked.ok to be no
+    expect checked.exit_code to be 1
+    expect checked.output is not "" to be yes
+    set payload to json.parse(checked.output)
+    expect payload.ok to be no
+    expect files.exists(path) to be yes
+    set parse_fail to TodoCli.main_result(["--file"])
+    expect parse_fail.ok to be no
+    expect parse_fail.exit_code to be 2
+    expect contains(parse_fail.message, "--file needs a path") to be yes
+    files.delete(path)
+    set ok_result to TodoCli.main_result(["--file", path, "--quiet", "version"])
+    expect ok_result.ok to be yes
+    expect ok_result.exit_code to be 0
+end
+test "hardening: corrupt and oversized reclaim guards do not permanently deny lock recovery"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_guard.lock"
+    set guard to path + ".reclaim"
+    for each item in [path, guard, path + ".pending"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+    set pid to TodoCli.current_pid()
+    files.write(path, json.stringify({pid: 999999999, session: "dead", epoch: 1, app: "todo_cli", version: "0.2.0"}))
+    files.write(guard, "{corrupt")
+    set acquired to TodoCli.acquire_lock(path, pid, "recover-corrupt", "/proc")
+    expect acquired.ok to be yes
+    expect acquired.acquired to be yes
+    expect acquired.stale to be yes
+    expect files.exists(guard) to be no
+    expect TodoCli.release_lock_session(path, pid, "recover-corrupt").ok to be yes
+    files.write(path, json.stringify({pid: 999999999, session: "dead", epoch: 1, app: "todo_cli", version: "0.2.0"}))
+    set chunk to "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    set parts to []
+    set i to 0
+    while i < 1200
+        set parts to push(parts, chunk)
+        set i to i + 1
+    end
+    files.write(guard, join(parts, ""))
+    set oversized to TodoCli.acquire_lock(path, pid, "recover-big", "/proc")
+    expect oversized.ok to be yes
+    expect oversized.acquired to be yes
+    expect oversized.stale to be yes
+    expect files.exists(guard) to be no
+    expect TodoCli.release_lock_session(path, pid, "recover-big").ok to be yes
+    for each item in [path, guard, path + ".pending"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+end
+test "hardening: partial lock payloads are not stolen immediately and recover after grace"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_partial.lock"
+    set pending to path + ".pending"
+    for each item in [path, pending]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+    set pid to TodoCli.current_pid()
+    files.write(path, "{\"pid\":")
+    set blocked to TodoCli.acquire_lock(path, pid, "second", "/proc")
+    expect blocked.ok to be no
+    expect blocked.acquired to be no
+    expect contains(blocked.message, "being published") to be yes
+    expect files.read(path) to be "{\"pid\":"
+    expect files.exists(pending) to be yes
+    files.write(pending, json.stringify({epoch: time.now().seconds - 10}))
+    set recovered to TodoCli.acquire_lock(path, pid, "second", "/proc")
+    expect recovered.ok to be yes
+    expect recovered.acquired to be yes
+    expect recovered.stale to be yes
+    expect files.exists(pending) to be no
+    expect TodoCli.release_lock_session(path, pid, "second").ok to be yes
+    files.write(path, "")
+    set empty_blocked to TodoCli.acquire_lock(path, pid, "third", "/proc")
+    expect empty_blocked.ok to be no
+    expect contains(empty_blocked.message, "being published") to be yes
+    for each item in [path, pending]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+end
+test "hardening: release refuses unreadable locks and exclusive temp writes reject symlinks"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_release.lock"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    set pid to TodoCli.current_pid()
+    files.write(path, "{partial")
+    set release_partial to TodoCli.release_lock_session(path, pid, "s")
+    expect release_partial.ok to be no
+    expect files.exists(path) to be yes
+    files.delete(path)
+    set before to files.read("modules/TodoCli.rbl")
+    set created to TodoCli.create_exclusive_checked("modules/TodoCli.rbl", "should not overwrite")
+    expect created to be no
+    expect files.read("modules/TodoCli.rbl") to be before
+end
+test "hardening: export rejects store, lock, and backup aliases in text and JSON modes"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_export_alias.json"
+    for each item in [path, path + ".bak", path + ".lock", path + ".pending"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+    TodoCli.run_command(path, ["add", "Keep"], 1800000000)
+    set before_store to files.read(path)
+    set text_store to TodoCli.run_command(path, ["export", path], 1800000000)
+    expect text_store.ok to be no
+    expect contains(text_store.message, "store path") to be yes
+    set text_lock to TodoCli.run_command(path, ["export", path + ".lock"], 1800000000)
+    expect text_lock.ok to be no
+    expect contains(text_lock.message, "store lock path") to be yes
+    set text_backup to TodoCli.run_command(path, ["export", path + ".bak"], 1800000000)
+    expect text_backup.ok to be no
+    expect contains(text_backup.message, "store backup path") to be yes
+    set json_store to TodoCli.run_command(path, ["--json", "export", path], 1800000000)
+    expect json_store.ok to be no
+    expect contains(json_store.message, "store path") to be yes
+    set json_lock to TodoCli.run_command(path, ["--json", "export", path + ".lock"], 1800000000)
+    expect json_lock.ok to be no
+    expect contains(json_lock.message, "store lock path") to be yes
+    set json_backup to TodoCli.run_command(path, ["--json", "export", path + ".bak"], 1800000000)
+    expect json_backup.ok to be no
+    expect contains(json_backup.message, "store backup path") to be yes
+    expect files.read(path) to be before_store
+    expect files.exists(path + ".lock") to be no
+    expect files.exists(path + ".bak") to be no
+    for each item in [path, path + ".bak", path + ".lock", path + ".pending"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+end
+test "hardening: normalize_store repairs large duplicate and missing id sets without collisions"
+    import TodoCli
+    set tasks to []
+    set i to 1
+    while i <= 500
+        set tasks to push(tasks, {id: i, title: "a" + to_text(i), done: no, tags: [], created: 1, deadline: nothing, completed: nothing})
+        set tasks to push(tasks, {id: i, title: "b" + to_text(i), done: no, tags: [], created: 1, deadline: nothing, completed: nothing})
+        set i to i + 1
+    end
+    set j to 1
+    while j <= 200
+        set tasks to push(tasks, {id: 0, title: "m" + to_text(j), done: no, tags: [], created: 1, deadline: nothing, completed: nothing})
+        set j to j + 1
+    end
+    set normalized to TodoCli.normalize_store({version: 1, next_id: 1, tasks: tasks})
+    expect length(normalized.tasks) to be 1200
+    set seen to []
+    for each task in normalized.tasks
+        expect task.id >= 1 to be yes
+        expect task.id is in seen to be no
+        set seen to push(seen, task.id)
+    end
+    expect normalized.next_id to be 1201
+end
+
+test "hardening: direct search and query normalize uppercase stored tags"
+    import TodoCli
+    set store to {version: 1, next_id: 2, tasks: [{id: 1, title: "Upper", done: no, tags: ["HOME", "Work"], created: 1, deadline: nothing, completed: nothing}]}
+    expect length(TodoCli.search_tasks(store.tasks, "home")) to be 1
+    expect length(TodoCli.search_tasks(store.tasks, "HOME")) to be 1
+    expect length(TodoCli.search_tasks(store.tasks, "work")) to be 1
+    expect TodoCli.matches_tag(store.tasks[0], "home") to be yes
+    expect TodoCli.matches_tag(store.tasks[0], "HOME") to be yes
+    set filtered to TodoCli.query_tasks(store, "pending", "HOME", no, nothing, 1800000000)
+    expect length(filtered) to be 1
+    set parsed to TodoCli.parse_list_args(["--tag", "HOME", "--search", "WORK"])
+    set selected to TodoCli.select_tasks(store, parsed, 1800000000)
+    expect length(selected) to be 1
+    set added to TodoCli.add_task(TodoCli.empty_store(), "Tagged", ["HOME"], nothing, 1)
+    expect added.tasks[0].tags to be ["home"]
+end
+test "hardening: public mutators enforce bounds timestamps and tag limits"
+    import TodoCli
+    set empty to TodoCli.empty_store()
+    set chunk to ""
+    set c to 0
+    while c < 1024
+        set chunk to chunk + "x"
+        set c to c + 1
+    end
+    set title_parts to []
+    set t to 0
+    while t < 65
+        set title_parts to push(title_parts, chunk)
+        set t to t + 1
+    end
+    set long_title to join(title_parts, "")
+    expect TodoCli.text_byte_len(long_title) > 65536 to be yes
+    expect length(TodoCli.add_task(empty, long_title, [], nothing, 1).tasks) to be 0
+    expect length(TodoCli.add_task(empty, "Ok", [long_title], nothing, 1).tasks) to be 0
+    set many_tags to []
+    set m to 0
+    while m < 257
+        set many_tags to push(many_tags, "t" + to_text(m))
+        set m to m + 1
+    end
+    expect length(TodoCli.add_task(empty, "Ok", many_tags, nothing, 1).tasks) to be 0
+    expect length(TodoCli.add_task(empty, "Ok", [], nothing, -999999999999).tasks) to be 0
+    expect length(TodoCli.add_task(empty, "Ok", [], -999999999999, 1).tasks) to be 0
+    expect length(TodoCli.add_task(empty, "Ok", [], nothing, 1.5).tasks) to be 0
+    set store to TodoCli.add_task(empty, "One", ["home"], nothing, 1)
+    expect TodoCli.rename_task(store, 1, long_title).tasks[0].title to be "One"
+    expect TodoCli.rename_task(store, 1, "").tasks[0].title to be "One"
+    expect TodoCli.complete_task(store, 1, -999999999999).tasks[0].done to be no
+    expect TodoCli.set_task_deadline(store, 1, -999999999999).tasks[0].deadline to be nothing
+    expect length(TodoCli.add_task_tags(store, 1, many_tags).tasks[0].tags) to be 1
+    expect length(TodoCli.add_task_tags(store, 1, [long_title]).tasks[0].tags) to be 1
+    expect TodoCli.rename_tag(store, "home", long_title).tasks[0].tags to be ["home"]
+    expect length(TodoCli.duplicate_task(store, 1, -999999999999).tasks) to be 1
+    set full_tasks to []
+    set f to 0
+    while f < 10000
+        set full_tasks to push(full_tasks, {id: f + 1, title: "T", done: no, tags: [], created: 1, deadline: nothing, completed: nothing})
+        set f to f + 1
+    end
+    set full to {version: 1, next_id: 10001, tasks: full_tasks}
+    expect length(TodoCli.add_task(full, "Overflow", [], nothing, 1).tasks) to be 10000
+    set dot_i to bytes.text([196, 176])
+    set u_parts to []
+    set u to 0
+    while u < 32768
+        set u_parts to push(u_parts, dot_i)
+        set u to u + 1
+    end
+    set expanding_tag to join(u_parts, "")
+    set checked to TodoCli.normalize_tags_checked([expanding_tag])
+    expect checked.ok to be no
+    expect contains(checked.message, "Tag is too long") to be yes
+    set path to "tests/.todo_cli_hardening_expand.json"
+    files.write(path, json.stringify({version: 1, tasks: [{id: 1, title: "One", tags: [expanding_tag]}]}))
+    set loaded to TodoCli.load_store(path)
+    expect loaded.ok to be no
+    expect contains(loaded.message, "after normalization") to be yes
+    files.delete(path)
+end
+test "hardening: long filenames use bounded lock backup and temp siblings"
+    import TodoCli
+    set leaf to ""
+    set l to 0
+    while l < 250
+        set leaf to leaf + "a"
+        set l to l + 1
+    end
+    set leaf to leaf + ".json"
+    expect length(bytes.from_text(leaf)) to be 255
+    set path to "tests/" + leaf
+    set lock_path to TodoCli.default_lock_path(path)
+    set backup_path to TodoCli.default_backup_path(path)
+    for each item in [path, path + ".lock", path + ".bak", lock_path, backup_path]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+    expect lock_path is not path + ".lock" to be yes
+    expect contains(lock_path, ".todo_cli_lock_") to be yes
+    expect backup_path is not path + ".bak" to be yes
+    expect contains(backup_path, ".todo_cli_bak_") to be yes
+    set now to 1800000000
+    set first to TodoCli.run_command(path, ["add", "First"], now)
+    expect first.ok to be yes
+    expect files.exists(lock_path) to be no
+    set second to TodoCli.run_command(path, ["add", "Second"], now)
+    expect second.ok to be yes
+    expect files.exists(backup_path) to be yes
+    expect length(TodoCli.load_store(path).store.tasks) to be 2
+    expect length(TodoCli.load_store(backup_path).store.tasks) to be 1
+    for each item in [path, path + ".lock", path + ".bak", lock_path, backup_path]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+end
+test "hardening: zero-byte and BOM-only main stores preserve existing backup"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_empty_main.json"
+    for each item in [path, path + ".bak", path + ".lock", path + ".pending"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+    set now to 1800000000
+    expect TodoCli.run_command(path, ["add", "One"], now).ok to be yes
+    expect TodoCli.run_command(path, ["add", "Two"], now).ok to be yes
+    expect files.exists(path + ".bak") to be yes
+    set backup_before to files.read(path + ".bak")
+    expect length(TodoCli.load_store(path + ".bak").store.tasks) to be 1
+    files.write(path, "")
+    set after_empty to TodoCli.run_command(path, ["add", "Three"], now)
+    expect after_empty.ok to be yes
+    expect files.read(path + ".bak") to be backup_before
+    expect length(TodoCli.load_store(path).store.tasks) to be 1
+    expect TodoCli.load_store(path).store.tasks[0].title to be "Three"
+    set bom to bytes.text([239, 187, 191])
+    files.write(path, bom + "   \n")
+    set after_bom to TodoCli.run_command(path, ["add", "Four"], now)
+    expect after_bom.ok to be yes
+    expect files.read(path + ".bak") to be backup_before
+    expect length(TodoCli.load_store(path).store.tasks) to be 1
+    for each item in [path, path + ".bak", path + ".lock", path + ".pending"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+end
+test "hardening: export backup and restore reject lock protocol aliases"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_protocol.json"
+    for each item in [path, path + ".bak", path + ".lock", path + ".lock.pending", path + ".lock.reclaim", path + ".tmp.x", path + ".corrupt.x"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+    set now to 1800000000
+    TodoCli.run_command(path, ["add", "Keep"], now)
+    for each target in [path + ".lock.pending", path + ".lock.reclaim"]
+        set exp to TodoCli.run_command(path, ["export", target], now)
+        expect exp.ok to be no
+        expect contains(exp.message, "lock protocol file") to be yes
+        set bak to TodoCli.run_command(path, ["backup", target], now)
+        expect bak.ok to be no
+        expect contains(bak.message, "lock protocol file") to be yes
+        set rst to TodoCli.run_command(path, ["restore", target], now)
+        expect rst.ok to be no
+        expect contains(rst.message, "lock protocol file") to be yes
+    end
+    for each target in [path + ".tmp.x", path + ".corrupt.x"]
+        set exp2 to TodoCli.run_command(path, ["export", target], now)
+        expect exp2.ok to be no
+        expect contains(exp2.message, "temporary or quarantine") to be yes
+        set bak2 to TodoCli.run_command(path, ["backup", target], now)
+        expect bak2.ok to be no
+        expect contains(bak2.message, "temporary or quarantine") to be yes
+        set rst2 to TodoCli.run_command(path, ["restore", target], now)
+        expect rst2.ok to be no
+        expect contains(rst2.message, "temporary or quarantine") to be yes
+    end
+    set bak_tmp to TodoCli.run_command(path, ["backup", path + ".bak.tmp.1"], now)
+    expect bak_tmp.ok to be no
+    expect contains(bak_tmp.message, "backup temporary") to be yes
+    set rst_bak_tmp to TodoCli.run_command(path, ["restore", path + ".bak.tmp.1"], now)
+    expect rst_bak_tmp.ok to be no
+    expect contains(rst_bak_tmp.message, "backup temporary") to be yes
+    for each item in [path, path + ".bak", path + ".lock", path + ".lock.pending", path + ".lock.reclaim", path + ".tmp.x", path + ".corrupt.x"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+end
+test "hardening: deadlines and due windows use fixed UTC days across DST transitions"
+    import TodoCli
+    set spring to TodoCli.parse_deadline("2027-03-14")
+    expect spring.ok to be yes
+    expect spring.value to be 1804982400
+    set spring_stamp to TodoCli.parse_deadline("2027-03-14 23:59:59")
+    expect spring_stamp.value to be 1805068799
+    set fall to TodoCli.parse_deadline("2027-11-07")
+    expect fall.ok to be yes
+    expect fall.value to be 1825545600
+    expect TodoCli.parse_deadline("2027-11-07 23:59:59Z").value to be 1825631999
+    expect TodoCli.format_timestamp(1804982400, "%Y-%m-%d") to be "2027-03-14"
+    expect TodoCli.format_timestamp(1825545600, "%Y-%m-%d %H:%M:%S") to be "2027-11-07 00:00:00"
+    expect TodoCli.is_overdue({done: no, deadline: 1804982400}, 1805068799) to be no
+    expect TodoCli.is_due_soon({done: no, deadline: 1804982400}, 1805068799) to be yes
+    expect TodoCli.is_overdue({done: no, deadline: 1804982400}, 1805068800) to be yes
+    expect TodoCli.is_due_soon({done: no, deadline: 1825545600}, 1825631999) to be yes
+    expect TodoCli.is_overdue({done: no, deadline: 1825545600}, 1825632000) to be yes
+end
+test "hardening: lock wait is wall-clock bounded and rejects non-live anchors explicitly"
+    import TodoCli
+    set path to "tests/.todo_cli_hardening_wait.lock"
+    for each item in [path, path + ".pending", path + ".reclaim"]
+        if files.exists(item) then
+            files.delete(item)
+        end
+    end
+    set pid to TodoCli.current_pid()
+    expect TodoCli.acquire_lock(path, pid, "owner", "/proc").acquired to be yes
+    set started to TodoCli.time_now_float()
+    set waited to TodoCli.acquire_lock_wait(path, pid + 1, "waiter", "/proc", 0.08, 0.01)
+    set elapsed to TodoCli.time_now_float() - started
+    expect waited.ok to be no
+    expect waited.acquired to be no
+    expect contains(waited.message, "already using") to be yes
+    expect elapsed >= 0.07 to be yes
+    expect elapsed < 2 to be yes
+    expect TodoCli.release_lock(path, pid).ok to be yes
+    set anchor_bad to TodoCli.descriptor_anchor_open("/nonexistent")
+    expect anchor_bad.ok to be no
+    expect anchor_bad.message is not "" to be yes
+    set anchor_relative to TodoCli.descriptor_anchor_open("tests")
+    expect anchor_relative.ok to be no
+    expect contains(anchor_relative.message, "canonical") to be yes
+end
