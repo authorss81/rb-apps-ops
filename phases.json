@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -3315,13 +3315,11 @@
         "ops-core/verify.sh markdown_ide exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 79,
       "attempts": 2,
-      "deferred_attempts": 15,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-02T07:48:58Z"
+      "deferred_attempts": 16,
+      "reopened_count": 0
     },
     {
       "id": "app-fix-203",
