@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -4290,13 +4290,11 @@
         "Reverse DNS resolution is asynchronous and failures fall back to raw IPs without blocking probes",
         "Ctrl-C stops probing cleanly and preserves the final hop table for inspection"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 51,
       "attempts": 0,
-      "deferred_attempts": 16,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-02T07:21:04Z"
+      "deferred_attempts": 17,
+      "reopened_count": 0
     },
     {
       "id": "app-257",
