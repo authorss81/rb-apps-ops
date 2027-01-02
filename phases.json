@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4695,11 +4695,13 @@
         "Ignored globs and deleted/recreated roots are handled without stale watches or crashes.",
         "CLI watch, query, trigger, and shutdown commands work with deterministic exit codes."
       ],
-      "status": "pending",
-      "timeout_min": 57,
+      "status": "in_progress",
+      "timeout_min": 46,
       "attempts": 0,
       "deferred_attempts": 16,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-02T07:26:03Z"
     },
     {
       "id": "app-278",
