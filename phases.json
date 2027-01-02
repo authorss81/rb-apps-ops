@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -3906,13 +3906,11 @@
         "Preview pane refreshes for the highlighted row and respects configurable preview command timeouts.",
         "Non-TTY mode prints selected lines only and returns distinct exit codes for no match, cancel, and error."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 46,
       "attempts": 0,
-      "deferred_attempts": 20,
-      "reopened_count": 0,
-      "claimed_by": "worker-4",
-      "claimed_at": "2027-01-02T11:36:39Z"
+      "deferred_attempts": 21,
+      "reopened_count": 0
     },
     {
       "id": "app-236",
