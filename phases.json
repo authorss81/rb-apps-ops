@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -3958,13 +3958,11 @@
         "Supports --length, --skip, --width, and --base hexadecimal/decimal with validated bounds.",
         "Empty files, stdin, binary NUL bytes, and missing files produce correct output or exit codes."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 45,
       "attempts": 0,
-      "deferred_attempts": 21,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-02T11:41:38Z"
+      "deferred_attempts": 22,
+      "reopened_count": 0
     },
     {
       "id": "app-239",
