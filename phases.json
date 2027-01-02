@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -3476,13 +3476,11 @@
         "Branch list supports checkout/create/delete with conflict and dirty-tree errors surfaced.",
         "Works in non-git directories by showing a clear error and exiting non-zero."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 59,
       "attempts": 0,
-      "deferred_attempts": 16,
-      "reopened_count": 0,
-      "claimed_by": "worker-4",
-      "claimed_at": "2027-01-02T06:39:14Z"
+      "deferred_attempts": 17,
+      "reopened_count": 0
     },
     {
       "id": "app-212",
