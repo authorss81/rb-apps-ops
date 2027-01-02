@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -6804,13 +6804,11 @@
         "Rename and delete operations validate names and write atomically with backup-safe failure handling",
         "Missing, malformed, or empty kubeconfig inputs return clear nonzero errors without modifying files"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 42,
       "attempts": 0,
-      "deferred_attempts": 18,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-02T12:14:18Z"
+      "deferred_attempts": 19,
+      "reopened_count": 0
     },
     {
       "id": "app-385",
