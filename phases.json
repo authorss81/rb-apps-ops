@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -1537,12 +1537,14 @@
         "Binary files are skipped by default, reported with `--binary`, and searched with `--text`.",
         "Parallel runs with different thread counts produce byte-identical ordered output when `--sort path` is used."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 44,
       "attempts": 0,
       "deferred_attempts": 32,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-02T11:01:37Z"
     },
     {
       "id": "app-102",
