@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -5685,11 +5685,13 @@
         "Can compare two files, directories recursively, or stdin against a file, returning 0 for identical, 1 for differences, and 2 for usage or I/O errors.",
         "Tests cover moved blocks, nested delimiters, binary files, unicode text, missing files, and directory filtering."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 46,
       "attempts": 0,
       "deferred_attempts": 19,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-02T12:06:38Z"
     },
     {
       "id": "app-329",
