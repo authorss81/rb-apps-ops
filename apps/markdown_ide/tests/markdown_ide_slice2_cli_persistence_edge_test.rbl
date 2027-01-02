@@ -1,0 +1,92 @@
+test "slice2 cli persistence: direct wrappers reject hostile paths before I/O"
+    import MarkdownIde
+    set hostile to "tests/.slice2_hostile" + bytes.text([0]) + ".md"
+    set bad_path to MarkdownIde.hash_file(hostile)
+    expect bad_path.ok to be no
+    expect MarkdownIde.verify_file(hostile).ok to be no
+    expect MarkdownIde.stats_file(hostile).ok to be no
+    expect MarkdownIde.backup_file(hostile).ok to be no
+    expect MarkdownIde.recover_file(hostile).ok to be no
+    expect MarkdownIde.restore_file(hostile).ok to be no
+    expect MarkdownIde.clean_file(hostile).ok to be no
+    expect MarkdownIde.session_load_file(hostile).ok to be no
+    expect MarkdownIde.session_clear_file(hostile).ok to be no
+    expect MarkdownIde.session_restore_file(hostile).ok to be no
+    expect MarkdownIde.lock_status_file(hostile).ok to be no
+    expect MarkdownIde.lock_acquire_file(hostile, "s1").ok to be no
+    expect MarkdownIde.lock_refresh_file(hostile, "s1").ok to be no
+    expect MarkdownIde.lock_release_file(hostile, "s1").ok to be no
+    expect MarkdownIde.lock_remove_stale_file(hostile).ok to be no
+    expect MarkdownIde.hash_file(nothing).ok to be no
+    expect MarkdownIde.stats_file(42).ok to be no
+    expect MarkdownIde.clean_file("").ok to be no
+    expect contains(MarkdownIde.usage(), "--session-restore") to be yes
+end
+
+test "slice2 cli persistence: verify, hash, stats, backup and recover round trip"
+    import MarkdownIde
+    set path to "tests/.markdown_ide_s2cli_persist.md"
+    set backup to path + ".bak"
+    set session to "tests/.markdown_ide_s2cli_persist.session.json"
+    for each candidate in [path, backup, session, path + ".lock", session + ".bak", session + ".corrupt"]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+    set init to MarkdownIde.run(["--init", path, "Slice Two"])
+    expect init.ok to be yes
+    expect MarkdownIde.verify_file(path).ok to be yes
+    set digest to MarkdownIde.hash_file(path)
+    expect digest.ok to be yes
+    expect starts_with(digest.output, "sha256:") to be yes
+    expect length(digest.output) to be 71
+    set stats to MarkdownIde.stats_file(path)
+    expect stats.ok to be yes
+    expect contains(stats.output, "headings") to be yes
+    expect MarkdownIde.recover_file(path).ok to be yes
+    expect MarkdownIde.restore_file(path).ok to be no
+    expect MarkdownIde.backup_file(path).ok to be yes
+    expect files.exists(backup) to be yes
+    expect MarkdownIde.run(["--append", path, "Café body"]).ok to be yes
+    expect MarkdownIde.hash_file(path).output is not digest.output to be yes
+    expect MarkdownIde.run(["--restore", path]).ok to be yes
+    expect contains(MarkdownIde.hash_file(path).output, digest.output) to be yes
+    expect MarkdownIde.session_save_file(path, session).ok to be yes
+    expect MarkdownIde.session_load_file(session).ok to be yes
+    expect MarkdownIde.session_clear_file(session).ok to be yes
+    expect MarkdownIde.session_restore_file(session).ok to be no
+    expect MarkdownIde.lock_status_file(path).ok to be yes
+    expect contains(MarkdownIde.lock_status_file(path).output, "no lock file") to be yes
+    expect MarkdownIde.clean_file(path).ok to be yes
+    for each candidate in [path, backup, session, path + ".lock"]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+end
+
+test "slice2 cli persistence: lock acquire, refresh, release and stale removal guards"
+    import MarkdownIde
+    set path to "tests/.markdown_ide_s2cli_lock.md"
+    for each candidate in [path, path + ".lock"]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+    expect MarkdownIde.run(["--init", path, "Lock Test"]).ok to be yes
+    set acquired to MarkdownIde.lock_acquire_file(path, "s2-cli-session")
+    expect acquired.ok to be yes
+    expect MarkdownIde.lock_status_file(path).ok to be yes
+    expect MarkdownIde.lock_refresh_file(path, "wrong-session").ok to be no
+    expect MarkdownIde.lock_refresh_file(path, "s2-cli-session").ok to be yes
+    expect MarkdownIde.lock_release_file(path, "wrong-session").ok to be no
+    expect contains(MarkdownIde.lock_remove_stale_file(path).output, "No stale lock") to be yes
+    expect MarkdownIde.lock_release_file(path, "s2-cli-session").ok to be yes
+    expect MarkdownIde.lock_refresh_file(path, "s2-cli-session").ok to be no
+    expect MarkdownIde.clean_file(path).ok to be yes
+    for each candidate in [path, path + ".lock"]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+end

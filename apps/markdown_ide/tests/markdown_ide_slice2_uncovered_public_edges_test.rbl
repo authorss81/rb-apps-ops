@@ -1,0 +1,224 @@
+test "slice2 public edges: html failure markers respect frame nesting and fail closed"
+    import MarkdownHtml
+    MarkdownHtml.html_mark_truncated()
+    expect MarkdownHtml.html_truncated() to be no
+    expect MarkdownHtml.html_error_code() to be ""
+    MarkdownHtml.html_mark_failed_with("ignored", yes)
+    expect MarkdownHtml.html_error_code() to be ""
+    expect MarkdownHtml.html_failed() to be no
+
+    MarkdownHtml.html_begin(100000, 100)
+    MarkdownHtml.html_mark_failed_with("", no)
+    expect MarkdownHtml.html_failed() to be yes
+    expect MarkdownHtml.html_error_code() to be "render_failed"
+    expect MarkdownHtml.html_truncated() to be no
+    MarkdownHtml.html_mark_failed_with("custom_code", yes)
+    expect MarkdownHtml.html_error_code() to be "custom_code"
+    expect MarkdownHtml.html_truncated() to be yes
+    MarkdownHtml.html_begin(100000, 100)
+    MarkdownHtml.html_end()
+    expect MarkdownHtml.html_active() to be yes
+    expect MarkdownHtml.html_error_code() to be "custom_code"
+    expect MarkdownHtml.html_truncated() to be yes
+    expect MarkdownHtml.html_charge(1) to be no
+    MarkdownHtml.html_end()
+    expect MarkdownHtml.html_active() to be no
+    expect MarkdownHtml.html_failed() to be no
+    expect MarkdownHtml.html_error_code() to be ""
+    expect MarkdownHtml.html_truncated() to be no
+    expect MarkdownHtml.html_charge(1) to be no
+
+    MarkdownHtml.html_begin(100000, 100)
+    expect MarkdownHtml.html_charge("NaN") to be yes
+    expect MarkdownHtml.html_charge(9007199254740992) to be no
+    expect MarkdownHtml.html_truncated() to be yes
+    MarkdownHtml.html_end()
+end
+
+test "slice2 public edges: escape_bounded_text strips controls and fails closed"
+    import MarkdownHtml
+    expect MarkdownHtml.escape_bounded_text(nothing) to be ""
+    expect MarkdownHtml.escape_bounded_text(42) to be ""
+    expect MarkdownHtml.escape_bounded_text("a&<>\"' é" + bytes.text([7]) + "z") to be "a&amp;&lt;&gt;&quot;&#39; éz"
+    expect MarkdownHtml.escape_bounded_text("line" + bytes.text([10]) + "two") to be "line" + bytes.text([10]) + "two"
+    expect MarkdownHtml.escaped_field_html({text: "x"}) to be "{text: x}"
+    expect MarkdownHtml.escape_bounded_text("caf\u00e9") to be "caf\u00e9"
+end
+
+test "slice2 public edges: render_fragment_core_active rejects malformed documents"
+    import MarkdownHtml
+    MarkdownHtml.html_begin(100000, 100)
+    expect MarkdownHtml.render_fragment_core_active(nothing) to be ""
+    expect MarkdownHtml.html_error_code() to be "invalid_input"
+    MarkdownHtml.html_end()
+
+    MarkdownHtml.html_begin(100000, 100)
+    expect MarkdownHtml.render_fragment_core_active({ok: no, code: "too_many_lines", blocks: []}) to be ""
+    expect MarkdownHtml.html_error_code() to be "too_many_lines"
+    MarkdownHtml.html_end()
+
+    MarkdownHtml.html_begin(100000, 100)
+    expect MarkdownHtml.render_fragment_core_active({ok: yes, blocks: "not a list"}) to be ""
+    expect MarkdownHtml.html_error_code() to be "invalid_input"
+    MarkdownHtml.html_end()
+
+    MarkdownHtml.html_begin(100000, 100)
+    expect MarkdownHtml.render_fragment_core_active({ok: yes, blocks: [42]}) to be ""
+    expect MarkdownHtml.html_error_code() to be "invalid_block"
+    MarkdownHtml.html_end()
+
+    MarkdownHtml.html_begin(100000, 100)
+    expect MarkdownHtml.render_fragment_core_active({ok: yes, blocks: [{type: "unknown_kind"}]}) to be ""
+    expect MarkdownHtml.html_error_code() to be "unknown_block"
+    MarkdownHtml.html_end()
+
+    MarkdownHtml.html_begin(100000, 100)
+    expect contains(MarkdownHtml.render_fragment_core_active("# Heading"), "<h1") to be yes
+    expect MarkdownHtml.html_failed() to be no
+    MarkdownHtml.html_end()
+    expect MarkdownHtml.render_block_checked_inner(nothing) to be ""
+    expect contains(MarkdownHtml.fallback_document_with_title("My Title", nothing), "<title>My Title</title>") to be yes
+    expect contains(MarkdownHtml.fallback_document_with_title(bytes.text([27]), nothing), "<title>Markdown</title>") to be yes
+end
+
+test "slice2 public edges: inline result wrappers reject hostile inputs uniformly"
+    import MarkdownInline
+    for each candidate in [nothing, 12, 3.5, "bad" + bytes.text([0]) + "text"]
+        set full to MarkdownInline.parse_result(candidate)
+        expect full.ok to be no
+        expect full.nodes to be []
+        expect full.error_code is not "" to be yes
+        set simple to MarkdownInline.parse_simple_result(candidate)
+        expect simple.ok to be no
+        expect simple.nodes to be []
+        set public_simple to MarkdownInline.parse_simple_result_public(candidate)
+        expect public_simple.ok to be no
+        expect public_simple.nodes to be []
+    end
+    set good to MarkdownInline.parse_result("**bold** and `code`")
+    expect good.ok to be yes
+    expect length(good.nodes) > 0 to be yes
+    expect MarkdownInline.parse_simple_result_public("*em*").ok to be yes
+end
+
+test "slice2 public edges: inline text/escape helpers handle aliases and bad numbers"
+    import MarkdownInline
+    set original to ["a"]
+    set appended to MarkdownInline.add_text(original, "b")
+    expect appended to be ["a", {type: "text", text: "b"}]
+    expect original to be ["a"]
+    expect MarkdownInline.add_text("not a list", "b") to be [{type: "text", text: "b"}]
+    expect MarkdownInline.add_text([], nothing) to be []
+    expect MarkdownInline.add_text([], "") to be []
+    expect MarkdownInline.escaped_byte_upper_bound("<>&\"'") to be 24
+    expect MarkdownInline.escaped_byte_upper_bound(nothing) > 16777216 to be yes
+    expect MarkdownInline.escaped_byte_upper_bound(9007199254740992) > 16777216 to be yes
+    expect MarkdownInline.search_text_code("plain text") to be ""
+    expect MarkdownInline.search_text_code(nothing) to be "invalid_text"
+    expect MarkdownInline.search_text_code("a" + bytes.text([0]) + "b") to be "nul"
+    set big_chunk to text.pad("", 1000000, "a")
+    set too_big to ""
+    set bi to 0
+    while bi < 17
+        set too_big to too_big + big_chunk
+        set bi to bi + 1
+    end
+    expect MarkdownInline.search_text_code(too_big) to be "too_large"
+    MarkdownInline.inline_validation_enter()
+    MarkdownInline.inline_validation_leave()
+    MarkdownInline.render_mark_failed()
+end
+
+test "slice2 public edges: editor html/document/outline helpers tolerate bad states"
+    import MarkdownEditor
+    expect MarkdownEditor.editor_document(nothing).ok to be yes
+    expect MarkdownEditor.editor_outline("not a state") to be []
+    set bad_html to MarkdownEditor.editor_html_result(nothing, nothing)
+    expect bad_html.ok to be yes
+    expect contains(bad_html.html, "<html") to be yes
+    set state to MarkdownEditor.new_editor("# Café\n\nBody text\n", "tests/.slice2_edge_doc.md")
+    expect state.ok to be yes
+    expect length(MarkdownEditor.editor_outline(state)) to be 1
+    expect MarkdownEditor.editor_outline(state)[0].text to be "Café"
+    expect contains(MarkdownEditor.editor_html_result(state, "Notes").html, "Café") to be yes
+    set hostile to {lines: ["# a" + bytes.text([27]) + "b"], cursor_line: "NaN", cursor_col: -4, ok: yes}
+    expect contains(MarkdownEditor.editor_html_result(hostile, "Title").html, "ab") to be yes
+end
+
+test "slice2 public edges: editor cursor moves and line trims survive bad coordinates"
+    import MarkdownEditor
+    set state to MarkdownEditor.new_editor("ab\ncd \t\né", "doc.md")
+    expect state.ok to be yes
+    set moved to MarkdownEditor.move_right(state)
+    expect moved.cursor_col to be 1
+    set bottom to MarkdownEditor.move_down(state)
+    expect bottom.cursor_line to be 1
+    expect MarkdownEditor.move_down(bottom).cursor_line to be 2
+    expect MarkdownEditor.move_up(state).cursor_line to be 0
+    expect MarkdownEditor.move_line_start(moved).cursor_col to be 0
+    expect MarkdownEditor.trim_line_end("a  \t ") to be "a"
+    expect MarkdownEditor.trim_line_end("é \t") to be "é"
+    expect MarkdownEditor.trim_line_end(42) to be ""
+    expect MarkdownEditor.trim_line_end(nothing) to be ""
+    set trimmed to MarkdownEditor.trim_trailing_whitespace(state)
+    expect trimmed.lines to be ["ab", "cd", "é"]
+    expect trimmed.ok to be yes
+    expect MarkdownEditor.trim_trailing_whitespace(nothing).ok to be no
+    expect MarkdownEditor.safe_text(nothing) to be ""
+    expect MarkdownEditor.safe_text(42) to be "42"
+end
+
+test "slice2 public edges: editor newline, adjacent line and replace-all budget guards"
+    import MarkdownEditor
+    set state to MarkdownEditor.new_editor("hello world", "doc.md")
+    expect state.ok to be yes
+    set broken to MarkdownEditor.insert_newline("not a state")
+    expect broken.ok to be no
+    expect MarkdownEditor.insert_adjacent_line(nothing, 100, "x", yes, "Inserted").ok to be no
+    set with_bad_value to MarkdownEditor.insert_adjacent_line(state, 100, "a" + bytes.text([0]) + "b", yes, "Inserted")
+    expect with_bad_value.ok to be no
+    set inserted to MarkdownEditor.insert_adjacent_line(state, 100, "second", yes, "Inserted")
+    expect inserted.ok to be yes
+    expect inserted.lines to be ["hello world", "second"]
+    set no_matches to MarkdownEditor.replace_all_text_result(state, "absent", "x")
+    expect no_matches.ok to be yes
+    expect no_matches.state.lines to be ["hello world"]
+    set empty_needle to MarkdownEditor.replace_all_text_result(state, "", "x")
+    expect empty_needle.ok to be yes
+    expect empty_needle.state.error_code to be "nothing_to_replace"
+    expect MarkdownEditor.replace_all_text_result(nothing, "a", "b").ok to be no
+end
+
+test "slice2 public edges: store scalar helpers reject non-finite and traversal inputs"
+    import MarkdownStore
+    expect MarkdownStore.blank(nothing) to be yes
+    expect MarkdownStore.blank("   \t ") to be yes
+    expect MarkdownStore.blank("a") to be no
+    expect MarkdownStore.blank(42) to be yes
+    expect MarkdownStore.paths_same_target(nothing, "a.md") to be no
+    expect MarkdownStore.paths_same_target("a.md", 42) to be no
+    expect MarkdownStore.paths_same_target("../a.md", "../a.md") to be yes
+    expect MarkdownStore.paths_same_target("a.md", "b.md") to be no
+    expect MarkdownStore.paths_same_target("a" + bytes.text([0]) + "b", "a" + bytes.text([0]) + "b") to be no
+    expect MarkdownStore.paths_same_target(text.pad("", 4097, "a"), text.pad("", 4097, "a")) to be no
+    expect MarkdownStore.parent_chain_unsafe(nothing) to be yes
+    expect MarkdownStore.parent_chain_unsafe("simple.md") to be no
+    expect MarkdownStore.parent_chain_unsafe("tests/fixtures/real-dir/placeholder.md") to be no
+    expect MarkdownStore.parent_chain_unsafe("tests/../escape.md") to be no
+    expect MarkdownStore.path_text_invalid("tests/" + bytes.text([0]) + "a.md") to be yes
+    expect MarkdownStore.path_text_invalid(text.pad("", 4097, "a")) to be yes
+    expect MarkdownStore.session_path_unsafe("../escape.md") to be yes
+    expect MarkdownStore.close_handles_quiet(nothing, nothing) is nothing to be yes
+    expect is_text(MarkdownStore.session_integrity_key()) to be yes
+    expect MarkdownStore.proc_identity_pids_low().ok to be yes
+end
+
+test "slice2 public edges: store mount diagnostics handle proc mount tables"
+    import MarkdownStore
+    expect MarkdownStore.proc_mounts_text_restricted(nothing) to be yes
+    expect MarkdownStore.proc_mounts_text_restricted("") to be yes
+    expect MarkdownStore.proc_mounts_text_restricted("tmpfs /tmp tmpfs rw 0 0") to be yes
+    expect MarkdownStore.proc_mounts_text_restricted("proc /proc proc rw,nosuid 0 0") to be no
+    expect MarkdownStore.proc_mounts_text_restricted("proc /proc proc rw,hidepid=2 0 0") to be yes
+    expect MarkdownStore.proc_mounts_text_restricted("proc /proc proc rw,hidepid=bad 0 0") to be yes
+end

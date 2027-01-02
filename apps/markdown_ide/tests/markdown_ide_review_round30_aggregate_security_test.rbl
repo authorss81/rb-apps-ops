@@ -1,0 +1,107 @@
+test "review round30: forged escaped and unbalanced link cache bounds are rejected"
+    import MarkdownInline
+    set source to "[a\\]b](x)"
+    set key to MarkdownInline.inline_source_key(source)
+    set forged_label to {source_key: key, no_label: no, label_from: 1, label_at: 3, paren_from: 5, paren_at: 8, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 0, work_exhausted: no}
+    set parsed_label to MarkdownInline.parse_link_cached_known(source, 0, no, forged_label, key)
+    expect parsed_label.ok to be yes
+    expect parsed_label.cache.label_at to be 5
+    expect parsed_label.cache.paren_at to be 8
+    expect parsed_label.node.href to be "x"
+
+    set nested to "[a](b(c)d)"
+    set nested_key to MarkdownInline.inline_source_key(nested)
+    set forged_paren to {source_key: nested_key, no_label: no, label_from: 1, label_at: 2, paren_from: 4, paren_at: 7, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 0, work_exhausted: no}
+    set parsed_paren to MarkdownInline.parse_link_cached_known(nested, 0, no, forged_paren, nested_key)
+    expect parsed_paren.ok to be yes
+    expect parsed_paren.cache.paren_at to be 9
+    expect parsed_paren.node.href to be "b(c)d"
+    expect parsed_paren.next to be 10
+
+    // A forged earlier close before a balanced nested pair must not truncate.
+    set early to "[a](x(y)z)"
+    set early_key to MarkdownInline.inline_source_key(early)
+    set forged_early to {source_key: early_key, no_label: no, label_from: 1, label_at: 2, paren_from: 4, paren_at: 5, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 0, work_exhausted: no}
+    set parsed_early to MarkdownInline.parse_link_cached_known(early, 0, no, forged_early, early_key)
+    expect parsed_early.ok to be yes
+    expect parsed_early.cache.paren_at to be 9
+    expect parsed_early.node.href to be "x(y)z"
+end
+
+test "review round30: forged unescaped cache entries are revalidated before reuse"
+    import MarkdownInline
+    set source to "a\\*b*c"
+    set key to MarkdownInline.inline_source_key(source)
+    set escaped_cache to collections.put(collections.defaultdict(nothing), "*", {source_key: key, started_at: 0, at: 2})
+    set fixed to MarkdownInline.find_unescaped_cached_known(source, "*", 0, escaped_cache, key)
+    expect fixed.at to be 4
+
+    set wrong_char_cache to collections.put(collections.defaultdict(nothing), "*", {source_key: key, started_at: 0, at: 0})
+    set fixed_char to MarkdownInline.find_unescaped_cached_known(source, "*", 0, wrong_char_cache, key)
+    expect fixed_char.at to be 4
+
+    set plain to "a*b"
+    set plain_key to MarkdownInline.inline_source_key(plain)
+    set negative_cache to collections.put(collections.defaultdict(nothing), "*", {source_key: plain_key, started_at: 0, at: nothing})
+    set fixed_negative to MarkdownInline.find_unescaped_cached_known(plain, "*", 0, negative_cache, plain_key)
+    expect fixed_negative.at to be 1
+
+    // A cached hit outside the probe range must still respect start bounds.
+    set late_cache to collections.put(collections.defaultdict(nothing), "*", {source_key: plain_key, started_at: 0, at: 1})
+    set bounded to MarkdownInline.find_unescaped_cached_known(plain, "*", 2, late_cache, plain_key)
+    expect bounded.at is nothing to be yes
+end
+
+test "review round30: standalone autolink charges bounded source validation work"
+    import MarkdownInline
+    set many to text.pad("", 30000, "<")
+    set parsed to MarkdownInline.parse_result("<https://e.test> " + many)
+    expect parsed.ok to be yes
+    expect MarkdownInline.work_active() to be no
+    expect MarkdownInline.work_failed() to be no
+
+    set large to "<https://e.test>" + text.pad("", 900, "a")
+    MarkdownInline.work_begin(32)
+    set starved to MarkdownInline.autolink_at(large, 0)
+    expect starved.ok to be no
+    expect MarkdownInline.work_failed() to be yes
+    MarkdownInline.work_end()
+    expect MarkdownInline.work_active() to be no
+
+    MarkdownInline.work_begin(100000)
+    MarkdownInline.inline_validation_enter()
+    set held to MarkdownInline.autolink_at("<https://e.test>" + text.pad("", 900, "a"), 0)
+    MarkdownInline.inline_validation_leave()
+    MarkdownInline.work_end()
+    expect held.ok to be yes
+end
+
+test "review round30: preview cell budget is global across multiple tables and lists"
+    import MarkdownIde
+    import MarkdownInline
+    set cell to [{type: "text", text: "a"}]
+    set first_table to {type: "table", header: [cell, cell, cell], aligns: [], rows: []}
+    set second_table to {type: "table", header: [cell, cell, cell], aligns: [], rows: []}
+    MarkdownInline.work_begin(1000000)
+    set preview to MarkdownIde.render_preview_inner_limit({blocks: [first_table, second_table]}, 5)
+    set preview_ok to MarkdownIde.render_preview_inner_limit({blocks: [first_table, second_table]}, 6)
+    set list_block to {type: "list", ordered: no, items: [{text: "one"}, {text: "two"}, {text: "three"}]}
+    set tiny_table to {type: "table", header: [cell], aligns: [], rows: []}
+    set mixed to MarkdownIde.render_preview_inner_limit({blocks: [list_block, tiny_table]}, 3)
+    set invalid_limit to MarkdownIde.render_preview_inner_limit({blocks: [first_table]}, "NaN")
+    set small_limit to MarkdownIde.render_preview_inner_limit({blocks: [first_table]}, 0)
+    MarkdownInline.work_end()
+
+    expect contains(preview, "PREVIEW") to be yes
+    expect contains(preview, "table truncated") to be yes
+    expect text.count(preview, "| a | a | a |") to be 1
+    expect contains(preview_ok, "table truncated") to be no
+    expect text.count(preview_ok, "| a | a | a |") to be 2
+    expect contains(mixed, "table truncated") to be yes
+    expect contains(mixed, "- three") to be yes
+    expect contains(mixed, "| a |") to be no
+    expect contains(invalid_limit, "| a | a | a |") to be yes
+    expect contains(invalid_limit, "table truncated") to be no
+    expect contains(small_limit, "table truncated") to be yes
+    expect contains(small_limit, "| a |") to be no
+end

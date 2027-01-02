@@ -1,0 +1,132 @@
+test "review round29: backtick close index is source-bound and syntax-validated"
+    import MarkdownInline
+    set source to "a`x`b"
+    set key to MarkdownInline.inline_source_key(source)
+    set index to MarkdownInline.backtick_close_index(source)
+    expect index.source_key to be key
+    expect MarkdownInline.find_code_close_indexed(source, 2, 1, index) to be 3
+
+    // Forged index for another source fails closed.
+    expect MarkdownInline.find_code_close_indexed("a`y`b", 2, 1, index) is nothing to be yes
+
+    // Same deterministic key but out-of-range / non-backtick / wrong-run offsets fail closed.
+    set closes to collections.put(collections.defaultdict(nothing), "1", 2)
+    set bad_char to {closes: closes, complete: yes, source_key: key}
+    expect MarkdownInline.find_code_close_indexed(source, 2, 1, bad_char) is nothing to be yes
+
+    set closes to collections.put(collections.defaultdict(nothing), "1", 4)
+    set out_of_range to {closes: closes, complete: yes, source_key: key}
+    expect MarkdownInline.find_code_close_indexed(source, 2, 1, out_of_range) is nothing to be yes
+
+    set closes to collections.put(collections.defaultdict(nothing), "1", 1.5)
+    set fractional to {closes: closes, complete: yes, source_key: key}
+    expect MarkdownInline.find_code_close_indexed(source, 2, 1, fractional) is nothing to be yes
+
+    set wrong_source to "a``b`c"
+    set wrong_key to MarkdownInline.inline_source_key(wrong_source)
+    set closes to collections.put(collections.defaultdict(nothing), "1", 4)
+    set wrong_run to {closes: closes, complete: yes, source_key: wrong_key}
+    expect MarkdownInline.find_code_close_indexed(wrong_source, 3, 2, wrong_run) is nothing to be yes
+
+    set mid_source to "``a```"
+    set mid_key to MarkdownInline.inline_source_key(mid_source)
+    set closes to collections.put(collections.defaultdict(nothing), "0", 4)
+    set mid_run to {closes: closes, complete: yes, source_key: mid_key}
+    expect MarkdownInline.find_code_close_indexed(mid_source, 2, 2, mid_run) is nothing to be yes
+
+    // Missing index still falls back to the bounded scanner.
+    expect MarkdownInline.find_code_close_indexed(source, 2, 1, {}) to be 3
+end
+
+test "review round29: link cache syntax validation rejects forged positions"
+    import MarkdownInline
+    set source to "[ab](x)"
+    set key to MarkdownInline.inline_source_key(source)
+    set forged_caches to [
+        {source_key: key, no_label: no, label_from: 1, label_at: 2, paren_from: 5, paren_at: 6, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 0, work_exhausted: no},
+        {source_key: key, no_label: no, label_from: 1, label_at: 3, paren_from: 4, paren_at: 6, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 0, work_exhausted: no},
+        {source_key: key, no_label: no, label_from: 1, label_at: 3, paren_from: 5, paren_at: 1, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 0, work_exhausted: no},
+        {source_key: key, no_label: yes, label_from: 1, label_at: nothing, paren_from: -1, paren_at: nothing, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 0, work_exhausted: no},
+        {source_key: key, no_label: no, label_from: 1, label_at: 3, paren_from: 5, paren_at: 6, paren_failed: no, paren_check: yes, no_close_paren: yes, work_budget: 4096, work_spent: 0, work_exhausted: no},
+        {source_key: key, no_label: no, label_from: 1, label_at: 3, paren_from: 5, paren_at: 6, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 0, work_exhausted: yes}
+    ]
+    for each forged in forged_caches
+        set parsed to MarkdownInline.parse_link_cached_known(source, 0, no, forged, key)
+        expect parsed.ok to be yes
+        expect parsed.node.type to be "link"
+        expect parsed.node.href to be "x"
+        expect parsed.next to be 7
+        expect parsed.cache.label_from to be 1
+        expect parsed.cache.label_at to be 3
+        expect parsed.cache.paren_from to be 5
+        expect parsed.cache.paren_at to be 6
+        expect parsed.cache.no_label to be no
+        expect parsed.cache.no_close_paren to be no
+        expect parsed.cache.work_exhausted to be no
+    end
+    expect MarkdownInline.parse_link(source, 0, no).ok to be yes
+end
+
+test "review round29: explicit titles enforce the 4096-byte bound"
+    import MarkdownHtml
+    set exact to text.pad("", 4096, "a")
+    expect MarkdownHtml.explicit_title_text(exact) to be exact
+    set over to text.pad("", 4097, "a")
+    expect MarkdownHtml.explicit_title_text(over) to be ""
+    set multibyte_over to text.pad("", 2049, "é")
+    expect length(multibyte_over) to be 2049
+    expect MarkdownHtml.explicit_title_text(multibyte_over) to be ""
+
+    set amps to text.pad("", 8192, "&")
+    set rendered to MarkdownHtml.render_document_result({ok: yes, blocks: [], outline: []}, amps)
+    expect rendered.ok to be no
+    expect rendered.error_code to be "too_large"
+    expect rendered.truncated to be yes
+    expect MarkdownHtml.text_byte_size(rendered.html) <= 16777216 to be yes
+    expect MarkdownHtml.fallback_document_with_title(amps, nothing) to be MarkdownHtml.fallback_document_html()
+
+    set okay_title to text.pad("", 4096, "&")
+    set okay_result to MarkdownHtml.render_document_result({ok: yes, blocks: [], outline: []}, okay_title)
+    expect okay_result.ok to be yes
+    expect MarkdownHtml.text_byte_size(okay_result.html) <= 16777216 to be yes
+end
+
+test "review round29: near-limit valid tables are not double-counted"
+    import MarkdownHtml
+    set chunk to text.pad("", 85000, "a")
+    set cell_nodes to [{type: "text", text: chunk}]
+    set row to []
+    set c to 0
+    while c < 10
+        append("row", cell_nodes)
+        set c to c + 1
+    end
+    set rows to []
+    set r to 0
+    while r < 10
+        append("rows", row)
+        set r to r + 1
+    end
+    set table to {type: "table", header: [cell_nodes], aligns: [], rows: rows}
+    set rendered to MarkdownHtml.render_block(table)
+    expect rendered is not "" to be yes
+    expect starts_with(rendered, "<table>") to be yes
+    expect MarkdownHtml.text_byte_size(rendered) <= 16777216 to be yes
+    expect MarkdownHtml.html_failed() to be no
+end
+
+test "review round29: runtime error classification ignores spoofed path delimiters"
+    import MarkdownStore
+    set tricky to "doc': invalid utf-8"
+    set message to "Failed to read '" + tricky + "': unexpected failure"
+    expect MarkdownStore.runtime_error_code({message: message}) to be "io"
+    expect MarkdownStore.runtime_error_code({path: tricky, message: message}) to be "io"
+
+    set real_utf8 to "Failed to read '" + tricky + "': invalid utf-8"
+    expect MarkdownStore.runtime_error_code({message: real_utf8}) to be "invalid_utf8"
+    expect MarkdownStore.runtime_error_code({path: tricky, message: real_utf8}) to be "invalid_utf8"
+
+    set real_nul to "Failed to open '/tmp/x': nul byte detected"
+    expect MarkdownStore.runtime_error_code({message: real_nul}) to be "nul"
+    expect MarkdownStore.runtime_error_code({message: "Failed to read 'a': b': c': unknown"}) to be "io"
+end

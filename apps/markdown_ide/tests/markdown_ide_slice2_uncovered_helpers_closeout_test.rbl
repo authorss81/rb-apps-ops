@@ -1,0 +1,136 @@
+test "slice2 closeout: token_prefix_valid rejects traversal, controls, and bad shapes"
+    import MarkdownStore
+    expect MarkdownStore.token_prefix_valid("abc-123_X") to be yes
+    expect MarkdownStore.token_prefix_valid("a") to be yes
+    expect MarkdownStore.token_prefix_valid(text.pad("", 128, "a")) to be yes
+    expect MarkdownStore.token_prefix_valid(text.pad("", 129, "a")) to be no
+    expect MarkdownStore.token_prefix_valid("") to be no
+    expect MarkdownStore.token_prefix_valid(nothing) to be no
+    expect MarkdownStore.token_prefix_valid(42) to be no
+    expect MarkdownStore.token_prefix_valid("../etc") to be no
+    expect MarkdownStore.token_prefix_valid("dir/child") to be no
+    expect MarkdownStore.token_prefix_valid("a.b") to be no
+    expect MarkdownStore.token_prefix_valid("a b") to be no
+    expect MarkdownStore.token_prefix_valid("a" + bytes.text([0]) + "b") to be no
+    expect MarkdownStore.token_prefix_valid("a" + bytes.text([27]) + "b") to be no
+    expect MarkdownStore.token_prefix_valid("caf\u00e9") to be no
+end
+
+test "slice2 closeout: copy_line_list copies and rejects malformed inputs"
+    import MarkdownEditor
+    expect MarkdownEditor.copy_line_list(nothing) to be []
+    expect MarkdownEditor.copy_line_list("not a list") to be []
+    expect MarkdownEditor.copy_line_list({lines: ["a"]}) to be []
+    set source to ["one", "two"]
+    set copied to MarkdownEditor.copy_line_list(source)
+    expect copied to be ["one", "two"]
+    append("copied", "three")
+    expect source to be ["one", "two"]
+    expect length(copied) to be 3
+end
+
+test "slice2 closeout: state_copy_for_status defaults and detaches mutable lines"
+    import MarkdownEditor
+    set empty_copy to MarkdownEditor.state_copy_for_status(nothing)
+    expect empty_copy.lines to be [""]
+    expect empty_copy.cursor_line to be 0
+    expect empty_copy.cursor_col to be 0
+    expect empty_copy.ok to be no
+    expect empty_copy.error_code to be "invalid_text"
+    expect empty_copy.dirty to be no
+    expect empty_copy.ends_with_newline to be no
+    set source_lines to ["alpha", "beta"]
+    set malformed to {lines: source_lines, cursor_line: "NaN", cursor_col: -3, ok: 42}
+    set copy to MarkdownEditor.state_copy_for_status(malformed)
+    expect copy.lines to be ["alpha", "beta"]
+    expect copy.cursor_line to be 0
+    expect copy.cursor_col to be -3
+    expect copy.ok to be 42
+    set copy_lines to copy.lines
+    append("copy_lines", "gamma")
+    set copy.lines to copy_lines
+    expect copy.lines to be ["alpha", "beta", "gamma"]
+    expect source_lines to be ["alpha", "beta"]
+    set bad_lines to MarkdownEditor.state_copy_for_status({lines: "bad", cursor_line: 5, cursor_col: 2})
+    expect bad_lines.lines to be [""]
+    expect bad_lines.cursor_line to be 5
+    expect bad_lines.cursor_col to be 2
+end
+
+test "slice2 closeout: safe_state_cursor rejects non-finite and converts safely"
+    import MarkdownEditor
+    expect MarkdownEditor.safe_state_cursor(nothing) to be 0
+    expect MarkdownEditor.safe_state_cursor("NaN") to be 0
+    expect MarkdownEditor.safe_state_cursor("not a number") to be 0
+    expect MarkdownEditor.safe_state_cursor(-2.9) to be -3
+    expect MarkdownEditor.safe_state_cursor(2.9) to be 2
+    expect MarkdownEditor.safe_state_cursor(0) to be 0
+end
+
+test "slice2 closeout: edit_working_state materializes virtual trailing line safely"
+    import MarkdownEditor
+    set base to {lines: ["a", "b"], cursor_line: 2, cursor_col: 0, ends_with_newline: yes, ok: yes, message: "", error_code: "", path: nothing, dirty: no, baseline_kind: "none", baseline_hash: ""}
+    set edited to MarkdownEditor.edit_working_state(base)
+    expect edited.lines to be ["a", "b", ""]
+    expect edited.cursor_line to be 2
+    expect edited.cursor_col to be 0
+    expect edited.ends_with_newline to be no
+    expect base.lines to be ["a", "b"]
+    set middle to {lines: ["a", "b"], cursor_line: 1, cursor_col: 0, ends_with_newline: yes, ok: yes, message: "", error_code: "", path: nothing, dirty: no, baseline_kind: "none", baseline_hash: ""}
+    set unchanged to MarkdownEditor.edit_working_state(middle)
+    expect unchanged.lines to be ["a", "b"]
+    expect unchanged.ends_with_newline to be yes
+    expect unchanged.cursor_line to be 1
+    set no_newline to {lines: ["a", "b"], cursor_line: 2, cursor_col: 0, ends_with_newline: no, ok: yes, message: "", error_code: "", path: nothing, dirty: no, baseline_kind: "none", baseline_hash: ""}
+    expect MarkdownEditor.edit_working_state(no_newline).lines to be ["a", "b"]
+    expect MarkdownEditor.edit_working_state(nothing) is nothing to be yes
+    set bad_lines to {lines: "bad", cursor_line: 0, cursor_col: 0, ends_with_newline: yes}
+    expect MarkdownEditor.edit_working_state(bad_lines).lines to be "bad"
+end
+
+test "slice2 closeout: normalize_newline_state clamps cursors and canonicalizes tails"
+    import MarkdownEditor
+    set empty_norm to MarkdownEditor.normalize_newline_state([], no, 0, 0)
+    expect empty_norm.lines to be [""]
+    expect empty_norm.ends_with_newline to be no
+    expect empty_norm.cursor_line to be 0
+    expect empty_norm.cursor_col to be 0
+    set bad_norm to MarkdownEditor.normalize_newline_state(nothing, yes, "NaN", "NaN")
+    expect bad_norm.lines to be [""]
+    expect bad_norm.ends_with_newline to be yes
+    expect bad_norm.cursor_line to be 0
+    expect bad_norm.cursor_col to be 0
+    set trimmed to MarkdownEditor.normalize_newline_state(["a", "b", ""], no, 2, 0)
+    expect trimmed.lines to be ["a", "b"]
+    expect trimmed.ends_with_newline to be yes
+    expect trimmed.cursor_line to be 2
+    expect trimmed.cursor_col to be 0
+    set clamped to MarkdownEditor.normalize_newline_state(["abc", "de"], no, 99, 99)
+    expect clamped.cursor_line to be 1
+    expect clamped.cursor_col to be 2
+    expect clamped.ends_with_newline to be no
+    set negative to MarkdownEditor.normalize_newline_state(["abc", "de"], no, -5, -4)
+    expect negative.cursor_line to be 0
+    expect negative.cursor_col to be 3
+    set col_clamped to MarkdownEditor.normalize_newline_state(["abc"], no, 0, 99)
+    expect col_clamped.cursor_line to be 0
+    expect col_clamped.cursor_col to be 3
+    set source to ["x", "y"]
+    set norm_source to MarkdownEditor.normalize_newline_state(source, no, 0, 0)
+    set norm_lines to norm_source.lines
+    append("norm_lines", "z")
+    set norm_source.lines to norm_lines
+    expect norm_source.lines to be ["x", "y", "z"]
+    expect source to be ["x", "y"]
+end
+
+test "slice2 closeout: explicit_title_text filters controls and coerces scalars"
+    import MarkdownHtml
+    expect MarkdownHtml.explicit_title_text(nothing) to be ""
+    expect MarkdownHtml.explicit_title_text("") to be ""
+    expect MarkdownHtml.explicit_title_text("My Document") to be "My Document"
+    expect MarkdownHtml.explicit_title_text(42) to be "42"
+    expect MarkdownHtml.explicit_title_text("bad" + bytes.text([27]) + "title") to be ""
+    expect MarkdownHtml.explicit_title_text("line" + bytes.text([10]) + "break") to be ""
+    expect MarkdownHtml.explicit_title_text("nul" + bytes.text([0]) + "byte") to be ""
+end

@@ -1,0 +1,115 @@
+test "review round31: forged cache keys cannot bind forged positions to a source"
+    import MarkdownInline
+    set source to "[a\\]b](x)"
+    set forged_key to "forged-key"
+    set forged to {source_key: forged_key, no_label: no, label_from: 1, label_at: 3, paren_from: 5, paren_at: 8, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 0, work_exhausted: no}
+    set parsed to MarkdownInline.parse_link_cached_known(source, 0, no, forged, forged_key)
+    expect parsed.ok to be yes
+    expect parsed.node.href to be "x"
+    expect parsed.cache.label_at to be 5
+    expect parsed.cache.paren_at to be 8
+    expect parsed.cache.source_key is MarkdownInline.inline_source_key(source) to be yes
+
+    set nested to "[a](b(c)d)"
+    set nested_forged to {source_key: forged_key, no_label: no, label_from: 1, label_at: 2, paren_from: 4, paren_at: 7, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 0, work_exhausted: no}
+    set nested_parsed to MarkdownInline.parse_link_cached_known(nested, 0, no, nested_forged, forged_key)
+    expect nested_parsed.ok to be yes
+    expect nested_parsed.node.href to be "b(c)d"
+    expect nested_parsed.cache.paren_at to be 9
+    expect nested_parsed.next to be 10
+
+    set escaped to "a\\*b*c"
+    set escaped_cache to collections.put(collections.defaultdict(nothing), "*", {source_key: forged_key, started_at: 0, at: 2})
+    set found to MarkdownInline.find_unescaped_cached_known(escaped, "*", 0, escaped_cache, forged_key)
+    expect found.at to be 4
+    set escaped_entry to collections.get(found.cache, "*").value
+    expect escaped_entry.source_key is MarkdownInline.inline_source_key(escaped) to be yes
+
+    set index to MarkdownInline.backtick_close_index("a`x`b")
+    expect MarkdownInline.find_code_close_indexed_known("a`x`b", 2, 1, index, forged_key) is nothing to be yes
+    expect MarkdownInline.find_code_close_indexed("a`x`b", 2, 1, index) to be 3
+end
+
+test "review round31: cached link boundaries reject escaping and enforce budget"
+    import MarkdownInline
+    expect MarkdownInline.cache_label_close_valid("\\[a](b)", 2, 3) to be no
+    expect MarkdownInline.cache_paren_close_valid("\\(a)", 2, 3) to be no
+    expect MarkdownInline.cache_paren_close_valid("(a(b)c)", 1, 6) to be yes
+
+    set tight to "[a](b)"
+    set tight_key to MarkdownInline.inline_source_key(tight)
+    set spent_cache to {source_key: tight_key, no_label: no, label_from: 1, label_at: 2, paren_from: 4, paren_at: 5, paren_failed: no, paren_check: yes, no_close_paren: no, work_budget: 4096, work_spent: 4100, work_exhausted: no}
+    set tight_result to MarkdownInline.parse_link_cached_known(tight, 0, no, spent_cache, tight_key)
+    expect tight_result.ok to be no
+    expect tight_result.reason to be "unclosed_paren"
+
+    MarkdownInline.work_begin(4)
+    set starved_key to MarkdownInline.parse_link_cached_known("0123456789[a](b)", 10, no, {}, "forged-key")
+    expect starved_key.ok to be no
+    expect MarkdownInline.work_failed() to be yes
+    MarkdownInline.work_end()
+end
+
+test "review round31: max-size repeated autolink input fails closed without quadratic validation"
+    import MarkdownInline
+    set chunk to text.pad("", 1000000, "<")
+    set huge to ""
+    set c to 0
+    while c < 16
+        set huge to huge + chunk
+        set c to c + 1
+    end
+    set huge to huge + text.pad("", 777216, "<")
+    MarkdownInline.work_begin(64)
+    set starved to MarkdownInline.autolink_at(huge, 0)
+    expect starved.ok to be no
+    expect MarkdownInline.work_failed() to be yes
+    MarkdownInline.work_end()
+    expect MarkdownInline.work_active() to be no
+
+    MarkdownInline.work_begin(32)
+    MarkdownInline.inline_validation_enter()
+    set held to MarkdownInline.autolink_at(huge, 0)
+    MarkdownInline.inline_validation_leave()
+    MarkdownInline.work_end()
+    expect held.ok to be no
+    expect MarkdownInline.work_active() to be no
+end
+
+test "review round31: preview table aggregate budget is global and work charged"
+    import MarkdownIde
+    import MarkdownInline
+    set cell to [{type: "text", text: "Z"}]
+    set big_header to []
+    set i to 0
+    while i < 1000
+        append("big_header", cell)
+        set i to i + 1
+    end
+    set blocks to []
+    set t to 0
+    while t < 40
+        append("blocks", {type: "table", header: big_header, aligns: [], rows: []})
+        set t to t + 1
+    end
+    MarkdownInline.work_begin(100000)
+    set preview to MarkdownIde.render_preview_inner_limit({blocks: blocks}, 37)
+    MarkdownInline.work_end()
+    expect contains(preview, "table truncated") to be yes
+    expect text.count(preview, "Z") <= 37 to be yes
+    expect length(preview) < 100000 to be yes
+
+    set small to [{type: "table", header: [cell, cell], aligns: [], rows: [[cell, cell]]}]
+    set many_small to []
+    set s to 0
+    while s < 30
+        append("many_small", small[0])
+        set s to s + 1
+    end
+    MarkdownInline.work_begin(40)
+    set starved to MarkdownIde.render_preview_inner_limit({blocks: many_small}, 100)
+    set work_failed_flag to MarkdownInline.work_failed()
+    MarkdownInline.work_end()
+    expect contains(starved, "table truncated") to be yes
+    expect work_failed_flag to be yes
+end

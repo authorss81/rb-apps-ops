@@ -1,0 +1,120 @@
+test "review round28: slugify charges work before validation and fails closed"
+    import MarkdownParser
+    import MarkdownInline
+    set big to text.pad("", 2000, "A")
+    MarkdownInline.work_begin(32)
+    set slug to MarkdownParser.slugify(big)
+    expect slug to be "section"
+    expect MarkdownInline.work_failed() to be yes
+    MarkdownInline.work_end()
+    expect MarkdownInline.work_active() to be no
+
+    MarkdownInline.work_begin(32)
+    set counted to MarkdownParser.unique_slug_counted(big, {}, {})
+    expect counted.slug is nothing to be yes
+    expect counted.truncated to be yes
+    expect MarkdownInline.work_failed() to be yes
+    MarkdownInline.work_end()
+
+    MarkdownInline.work_begin(32)
+    set mapped to MarkdownParser.unique_slug_map(big, {})
+    expect mapped is nothing to be yes
+    expect MarkdownInline.work_failed() to be yes
+    MarkdownInline.work_end()
+
+    set oversized to text.pad("", 2000, "A")
+    MarkdownInline.work_begin(64)
+    set outline to MarkdownParser.assign_outline([{type: "heading", level: 1, line: 1, text: oversized, inlines: []}])
+    expect MarkdownInline.work_failed() to be yes
+    expect length(outline.outline) to be 1
+    MarkdownInline.work_end()
+    expect MarkdownInline.work_active() to be no
+end
+
+test "review round28: link cache budget is capped locally and cached spent validated"
+    import MarkdownInline
+    set source to "[a](b)"
+    set key to MarkdownInline.inline_source_key(source)
+    set poisoned to {source_key: key, no_label: no, label_from: -1, label_at: nothing, paren_from: -1, paren_at: nothing, paren_failed: no, paren_check: no, no_close_paren: no, work_budget: 9007199254740991, work_spent: 9007199254740990, work_exhausted: no}
+    set healed to MarkdownInline.parse_link_cached_known(source, 0, no, poisoned, key)
+    expect healed.ok to be yes
+    expect healed.cache.work_budget <= length(source) + 4096 to be yes
+    expect healed.cache.work_spent <= healed.cache.work_budget to be yes
+    expect poisoned.work_budget to be 9007199254740991
+
+    set valid_spent to {source_key: key, no_label: no, label_from: -1, label_at: nothing, paren_from: -1, paren_at: nothing, paren_failed: no, paren_check: no, no_close_paren: no, work_budget: 9007199254740991, work_spent: 2, work_exhausted: no}
+    set spent_ok to MarkdownInline.parse_link_cached_known(source, 0, no, valid_spent, key)
+    expect spent_ok.ok to be yes
+    expect spent_ok.cache.work_budget <= length(source) + 4096 to be yes
+    expect spent_ok.cache.work_spent >= 2 to be yes
+    expect spent_ok.cache.work_spent <= spent_ok.cache.work_budget to be yes
+end
+
+test "review round28: unescaped cache rejects invalid needles and caps entries"
+    import MarkdownInline
+    set key to MarkdownInline.inline_source_key("a*b*c")
+    set cache to {}
+    set nul_needle to "a" + bytes.text([0])
+    set bad to MarkdownInline.find_unescaped_cached_known("a*b*c", nul_needle, 0, cache, key)
+    expect bad.at is nothing to be yes
+    expect length(keys(bad.cache)) to be 0
+    set huge_needle to text.pad("", 5000, "x")
+    set huge to MarkdownInline.find_unescaped_cached_known("a*b*c", huge_needle, 0, cache, key)
+    expect huge.at is nothing to be yes
+    expect length(keys(huge.cache)) to be 0
+
+    set bounded to cache
+    set i to 0
+    while i < 300
+        set needle to "n" + to_text(i)
+        set result to MarkdownInline.find_unescaped_cached_known("a*b*c", needle, 0, bounded, key)
+        expect result.at is nothing to be yes
+        set bounded to result.cache
+        set i to i + 1
+    end
+    expect length(keys(bounded)) <= 256 to be yes
+    expect length(keys(bounded)) > 0 to be yes
+end
+
+test "review round28: editor state rejects forged baseline metadata and cursor bounds"
+    import MarkdownEditor
+    import MarkdownStore
+    set base to MarkdownEditor.new_editor("safe", "doc.md")
+    expect MarkdownEditor.editor_state_problem(base) to be ""
+
+    set forged_kind to MarkdownEditor.state_copy_for_status(base)
+    set forged_kind.baseline_kind to "none"
+    set forged_kind.baseline_hash to MarkdownStore.document_hash("other")
+    expect MarkdownEditor.editor_state_problem(forged_kind) to be "editor baseline hash is inconsistent"
+
+    set unknown_kind to MarkdownEditor.state_copy_for_status(base)
+    set unknown_kind.baseline_kind to "trusted"
+    set unknown_kind.baseline_hash to ""
+    expect MarkdownEditor.editor_state_problem(unknown_kind) to be "editor baseline kind is invalid"
+
+    set bad_file_hash to MarkdownEditor.state_copy_for_status(base)
+    set bad_file_hash.baseline_kind to "file"
+    set bad_file_hash.baseline_hash to "sha256:" + text.pad("", 64, "A")
+    expect MarkdownEditor.editor_state_problem(bad_file_hash) to be "editor baseline hash is invalid"
+
+    set good_file to MarkdownEditor.state_copy_for_status(base)
+    set good_file.baseline_kind to "file"
+    set good_file.baseline_hash to MarkdownStore.document_hash("safe")
+    expect MarkdownEditor.editor_state_problem(good_file) to be ""
+
+    set bad_cursor_line to MarkdownEditor.state_copy_for_status(base)
+    set bad_cursor_line.cursor_line to 9
+    expect MarkdownEditor.editor_state_problem(bad_cursor_line) is not "" to be yes
+
+    set bad_cursor_col to MarkdownEditor.state_copy_for_status(base)
+    set bad_cursor_col.cursor_col to -1
+    expect MarkdownEditor.editor_state_problem(bad_cursor_col) is not "" to be yes
+
+    set fractional to MarkdownEditor.state_copy_for_status(base)
+    set fractional.cursor_col to 1.5
+    expect MarkdownEditor.editor_state_problem(fractional) is not "" to be yes
+
+    set nan_cursor to MarkdownEditor.state_copy_for_status(base)
+    set nan_cursor.cursor_line to "NaN"
+    expect MarkdownEditor.editor_state_problem(nan_cursor) is not "" to be yes
+end
