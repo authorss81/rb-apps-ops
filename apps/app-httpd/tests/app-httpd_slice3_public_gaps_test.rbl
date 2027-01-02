@@ -1,0 +1,227 @@
+// app-httpd Slice 3 public gap edge/failure tests.
+//
+// Adds deterministic edge-case and malformed-input coverage for public helpers
+// that were not exercised directly by the existing suites.
+
+test "slice3 gaps guard_number_between rejects boundaries and bad bounds"
+    import AppHttpd
+    expect AppHttpd.guard_number_between(100, 100, 599) to be yes
+    expect AppHttpd.guard_number_between(599, 100, 599) to be yes
+    expect AppHttpd.guard_number_between(99, 100, 599) to be no
+    expect AppHttpd.guard_number_between(600, 100, 599) to be no
+    expect AppHttpd.guard_number_between("200", 100, 599) to be no
+    expect AppHttpd.guard_number_between(nothing, 0, 1) to be no
+    expect AppHttpd.guard_number_between(1, "x", 2) to be no
+    expect AppHttpd.guard_number_between(1, 0, "x") to be no
+    expect AppHttpd.guard_number_between(1, 2, 0) to be no
+end
+
+test "slice3 gaps clamp_number floors and normalizes invalid bounds"
+    import AppHttpd
+    expect AppHttpd.clamp_number(2.9, 0, 10) to be 2
+    expect AppHttpd.clamp_number(-3, 0, 10) to be 0
+    expect AppHttpd.clamp_number(99, 0, 10) to be 10
+    expect AppHttpd.clamp_number(nothing, 3, 7) to be 3
+    expect AppHttpd.clamp_number("5", 3, 7) to be 3
+    expect AppHttpd.clamp_number(5, 10, 2) to be 5
+    expect AppHttpd.clamp_number(5, "x", 2) to be 2
+    expect AppHttpd.clamp_number(5, 0, nothing) to be 0
+end
+
+test "slice3 gaps has_unsafe_text_char rejects controls tabs and invalid types"
+    import AppHttpd
+    expect AppHttpd.has_unsafe_text_char("safe text") to be no
+    expect AppHttpd.has_unsafe_text_char("café") to be no
+    expect AppHttpd.has_unsafe_text_char("a\tb") to be yes
+    expect AppHttpd.has_unsafe_text_char("a\nb") to be yes
+    expect AppHttpd.has_unsafe_text_char("a\rb") to be yes
+    expect AppHttpd.has_unsafe_text_char(bytes_text([65, 0, 66])) to be yes
+    expect AppHttpd.has_unsafe_text_char(bytes_text([65, 127])) to be yes
+    expect AppHttpd.has_unsafe_text_char(nothing) to be yes
+    expect AppHttpd.has_unsafe_text_char(42) to be yes
+end
+
+test "slice3 gaps percent_decode_checked reports malformed escapes and utf8"
+    import AppHttpd
+    expect AppHttpd.percent_decode_checked(42, no).ok to be no
+    expect AppHttpd.percent_decode_checked("%", no).ok to be no
+    expect AppHttpd.percent_decode_checked("%2", no).ok to be no
+    expect AppHttpd.percent_decode_checked("%ZZ", no).ok to be no
+    expect AppHttpd.percent_decode_checked("%FF", no).ok to be no
+    expect AppHttpd.percent_decode_checked("a%00b", no).ok to be no
+    expect AppHttpd.percent_decode_checked("a%2Fb", no).text to be "a/b"
+    expect AppHttpd.percent_decode_checked("a+b%2Bc", yes).text to be "a b+c"
+    expect AppHttpd.percent_decode_checked("a+b%2Bc", no).text to be "a+b+c"
+    expect AppHttpd.percent_decode_checked("%E2%82%AC", no).text to be "€"
+    set pdc_fail to AppHttpd.percent_decode_checked("%ZZ", no)
+    expect pdc_fail.message to be "invalid percent escape in request target"
+end
+
+test "slice3 gaps absolute_target_authority parses scheme and rejects empties"
+    import AppHttpd
+    expect AppHttpd.absolute_target_authority("http://example.com:8080/path?x=1") to be "example.com:8080"
+    expect AppHttpd.absolute_target_authority("HTTPS://Host.Example/a") to be "Host.Example"
+    expect AppHttpd.absolute_target_authority("http://example.test?x=1") to be "example.test"
+    expect AppHttpd.absolute_target_authority("http://example.test#frag") to be "example.test"
+    expect AppHttpd.absolute_target_authority("http://") to be nothing
+    expect AppHttpd.absolute_target_authority("http:///path") to be nothing
+    expect AppHttpd.absolute_target_authority("http://?x=1") to be nothing
+    expect AppHttpd.absolute_target_authority("ftp://example.test") to be nothing
+    expect AppHttpd.absolute_target_authority(nothing) to be nothing
+end
+
+test "slice3 gaps query_decode_valid validates percent escapes and controls"
+    import AppHttpd
+    expect AppHttpd.query_decode_valid("").ok to be yes
+    expect AppHttpd.query_decode_valid(42).ok to be yes
+    expect AppHttpd.query_decode_valid("a=b+c&x=%2F").ok to be yes
+    set qdv_bad to AppHttpd.query_decode_valid("a=%ZZ")
+    expect qdv_bad.ok to be no
+    expect qdv_bad.message to be "invalid percent escape in request target"
+    expect AppHttpd.query_decode_valid("a=%00").ok to be no
+    expect AppHttpd.query_decode_valid("a=%FF").ok to be no
+    expect AppHttpd.query_decode_valid("ok=1&bad=%").ok to be no
+end
+
+test "slice3 gaps chunk_ext_part_valid accepts tokens and rejects broken quotes"
+    import AppHttpd
+    expect AppHttpd.chunk_ext_part_valid("ext") to be yes
+    expect AppHttpd.chunk_ext_part_valid("ext=token") to be yes
+    expect AppHttpd.chunk_ext_part_valid("ext=\"quoted value\"") to be yes
+    expect AppHttpd.chunk_ext_part_valid("ext=\"a;b=c\"") to be yes
+    expect AppHttpd.chunk_ext_part_valid("") to be no
+    expect AppHttpd.chunk_ext_part_valid(nothing) to be no
+    expect AppHttpd.chunk_ext_part_valid("bad name") to be no
+    expect AppHttpd.chunk_ext_part_valid("bad name=x") to be no
+    expect AppHttpd.chunk_ext_part_valid("ext=") to be no
+    expect AppHttpd.chunk_ext_part_valid("ext=\"unterminated") to be no
+    expect AppHttpd.chunk_ext_part_valid("ext=\"a\"b\"") to be no
+    expect AppHttpd.chunk_ext_part_valid("ext=\"a\tb\"") to be no
+    expect AppHttpd.chunk_ext_part_valid("ext=bad space") to be no
+    expect AppHttpd.chunk_ext_part_valid(42) to be no
+end
+
+test "slice3 gaps parse_chunk_size_line handles extensions and hex limits"
+    import AppHttpd
+    expect AppHttpd.parse_chunk_size_line("a").size to be 10
+    expect AppHttpd.parse_chunk_size_line("A;foo=bar;baz=\"q\"").size to be 10
+    expect AppHttpd.parse_chunk_size_line("000000000000001").size to be 1
+    expect AppHttpd.parse_chunk_size_line("1FFFFFFFFFFFFF").size to be 9007199254740991
+    expect AppHttpd.parse_chunk_size_line("20000000000000").ok to be no
+    expect AppHttpd.parse_chunk_size_line("1;").message to be "invalid chunk extension"
+    expect AppHttpd.parse_chunk_size_line("1;foo=\"unterminated").message to be "invalid chunk extension"
+    expect AppHttpd.parse_chunk_size_line("1 ;x").ok to be no
+    expect AppHttpd.parse_chunk_size_line("").ok to be no
+    expect AppHttpd.parse_chunk_size_line("-1").ok to be no
+    expect AppHttpd.parse_chunk_size_line("1\t2").ok to be no
+    expect AppHttpd.parse_chunk_size_line(nothing).ok to be no
+end
+
+test "slice3 gaps access_log_json_valid enforces schema and field ranges"
+    import AppHttpd
+    set ajv_entry to AppHttpd.access_log_record(AppHttpd.parse_request("GET /health HTTP/1.1\r\nHost: x\r\n\r\n").request, {status: 200, body: "ok"}, {clock: 7})
+    expect AppHttpd.access_log_json_valid(AppHttpd.access_log_line(ajv_entry, "json")) to be yes
+    expect AppHttpd.access_log_json_valid(nothing) to be no
+    expect AppHttpd.access_log_json_valid("") to be no
+    expect AppHttpd.access_log_json_valid("not json") to be no
+    expect AppHttpd.access_log_json_valid("[]") to be no
+    set ajv_base to {version: 1, ts: 0, method: "GET", target: "/", http_version: "HTTP/1.1", status: 200, bytes: 0}
+    expect AppHttpd.access_log_json_valid(json.stringify(ajv_base)) to be yes
+    set ajv_v2 to ajv_base
+    set ajv_v2.version to 2
+    expect AppHttpd.access_log_json_valid(json.stringify(ajv_v2)) to be no
+    set ajv_low to ajv_base
+    set ajv_low.status to 99
+    expect AppHttpd.access_log_json_valid(json.stringify(ajv_low)) to be no
+    set ajv_high to ajv_base
+    set ajv_high.status to 600
+    expect AppHttpd.access_log_json_valid(json.stringify(ajv_high)) to be no
+    set ajv_neg to ajv_base
+    set ajv_neg.bytes to -1
+    expect AppHttpd.access_log_json_valid(json.stringify(ajv_neg)) to be no
+    set ajv_blank to ajv_base
+    set ajv_blank.method to "   "
+    expect AppHttpd.access_log_json_valid(json.stringify(ajv_blank)) to be no
+    set ajv_badts to ajv_base
+    set ajv_badts.ts to "now"
+    expect AppHttpd.access_log_json_valid(json.stringify(ajv_badts)) to be no
+end
+
+test "slice3 gaps access_log_fail_rotate normalizes state and caps errors"
+    import AppHttpd
+    set afr_log to AppHttpd.access_log_fail_rotate({}, "boom")
+    expect afr_log.rotate_ok to be no
+    expect afr_log.rotate_message to be "boom"
+    expect afr_log.last_error to be "boom"
+    expect afr_log.errors to be ["boom"]
+    set afr_log2 to AppHttpd.access_log_fail_rotate({errors: "bad"}, 42)
+    expect afr_log2.rotate_message to be "42"
+    expect afr_log2.errors to be ["42"]
+    set afr_many to AppHttpd.new_access_log({})
+    set afr_i to 0
+    while afr_i < 40
+        set afr_many to AppHttpd.access_log_fail_rotate(afr_many, "e" + to_text(afr_i))
+        set afr_i to afr_i + 1
+    end
+    expect length(afr_many.errors) to be 32
+    expect afr_many.errors[31] to be "e39"
+end
+
+test "slice3 gaps access_log_repair_scan guards malformed text and logs"
+    import AppHttpd
+    set ars_empty to AppHttpd.access_log_repair_scan(42, {})
+    expect ars_empty.valid to be 0
+    expect ars_empty.dropped to be 0
+    expect ars_empty.lines to be []
+    set ars_good_entry to AppHttpd.access_log_record(AppHttpd.parse_request("GET / HTTP/1.1\r\nHost: x\r\n\r\n").request, {status: 200, body: ""}, {clock: 1})
+    set ars_good_line to AppHttpd.access_log_line(ars_good_entry, "json")
+    set ars_scan to AppHttpd.access_log_repair_scan(ars_good_line + "\nnot json\n\n", nothing)
+    expect ars_scan.valid to be 1
+    expect ars_scan.dropped to be 1
+    expect length(ars_scan.lines) to be 1
+    set ars_common to AppHttpd.access_log_repair_scan("garbage\n", {format: "common"})
+    expect ars_common.valid to be 0
+    expect ars_common.dropped to be 1
+    set ars_short to AppHttpd.access_log_repair_scan(ars_good_line + "\n", {max_line: 10})
+    expect ars_short.valid to be 0
+    expect ars_short.dropped to be 1
+end
+
+test "slice3 gaps scheduler_job_normalize rejects malformed jobs and clamps fields"
+    import AppHttpd
+    expect AppHttpd.scheduler_job_normalize(nothing) to be nothing
+    expect AppHttpd.scheduler_job_normalize(42) to be nothing
+    expect AppHttpd.scheduler_job_normalize({}) to be nothing
+    expect AppHttpd.scheduler_job_normalize({raw: "   ", method: "GET", id: 1}) to be nothing
+    expect AppHttpd.scheduler_job_normalize({raw: "GET / HTTP/1.1\r\nHost: x\r\n\r\n", method: 42, id: 1}) to be nothing
+    expect AppHttpd.scheduler_job_normalize({raw: "GET / HTTP/1.1\r\nHost: x\r\n\r\n", method: "GET", id: 0}) to be nothing
+    expect AppHttpd.scheduler_job_normalize({raw: "GET / HTTP/1.1\r\nHost: x\r\n\r\n", method: "GET", id: "1"}) to be nothing
+    set sjn_job to AppHttpd.scheduler_job_normalize({id: 3, raw: "GET / HTTP/1.1\r\nHost: x\r\n\r\n", method: "GET", status: "bogus", attempts: -5, created: 2.9, started: "bad", finished: 4, output: 42, error: 7, response: 42})
+    expect sjn_job.id to be 3
+    expect sjn_job.status to be "queued"
+    expect sjn_job.attempts to be 0
+    expect sjn_job.created to be 2
+    expect sjn_job.started to be 0
+    expect sjn_job.finished to be 4
+    expect sjn_job.output to be ""
+    expect sjn_job.error to be ""
+    set sjn_big to AppHttpd.scheduler_job_normalize({id: 9, raw: "GET / HTTP/1.1\r\nHost: x\r\n\r\n", method: "GET", attempts: 5000})
+    expect sjn_big.attempts to be 1000
+end
+
+test "slice3 gaps hardened_record_request guards malformed results"
+    import AppHttpd
+    set hrr_bad to AppHttpd.hardened_record_request(42, {}, 1, 1)
+    expect hrr_bad.ok to be no
+    expect hrr_bad.message to be "request result is not a record"
+    set hrr_req to AppHttpd.parse_request("GET /health HTTP/1.1\r\nHost: x\r\n\r\n").request
+    set hrr_result to {request: hrr_req, response: {status: 200, body: "ok"}}
+    set hrr_log to AppHttpd.hardened_record_request(hrr_result, {enabled: no}, 42, 3)
+    expect hrr_log.ok to be yes
+    expect hrr_log.log.lines to be 1
+    expect length(hrr_log.log.entries) to be 1
+    expect hrr_log.log.entries[0].request_id to be "3"
+    expect hrr_log.log.entries[0].ts to be 42
+    expect hrr_log.log.entries[0].bytes to be 2
+    expect hrr_log.log.entries[0].status to be 200
+end

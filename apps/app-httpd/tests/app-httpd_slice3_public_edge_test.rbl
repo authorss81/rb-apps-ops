@@ -1,0 +1,149 @@
+// app-httpd Slice 3 public-surface edge/failure tests.
+//
+// These deterministic tests focus on malformed values, overflow boundaries,
+// partial records, and defensive fallbacks added during Slice 3 hardening.
+// All files used are repositories fixtures; no temporary files are created.
+
+test "slice3 public edge finite numbers and segment matcher guards"
+    import AppHttpd
+    expect AppHttpd.is_finite_number(0) to be yes
+    expect AppHttpd.is_finite_number(1.5) to be yes
+    expect AppHttpd.is_finite_number(-3) to be yes
+    expect AppHttpd.is_finite_number(nothing) to be no
+    expect AppHttpd.is_finite_number("1") to be no
+    expect AppHttpd.is_finite_number([1]) to be no
+    set f1_match to AppHttpd.match_segments(["a", ":name", "*rest"], ["a", "Ada", "x", "y"], 0, 0, [])
+    expect f1_match.matched to be yes
+    set f1_names to []
+    for each f1_param in f1_match.params
+        set f1_names to push(f1_names, f1_param.name + "=" + f1_param.value)
+    end
+    expect f1_names to be ["name=Ada", "rest=x/y"]
+    expect AppHttpd.match_segments("x", [], 0, 0, []).matched to be no
+    expect AppHttpd.match_segments(["a"], "x", 0, 0, []).matched to be no
+    expect AppHttpd.match_segments(["a"], ["a"], "x", 0, []).matched to be no
+    expect AppHttpd.match_segments(["a"], ["a"], -1, 0, []).matched to be no
+    expect AppHttpd.match_segments(["a"], ["a"], 0, 0, 42).matched to be yes
+    expect AppHttpd.match_segments(["a"], ["b"], 0, 0, []).matched to be no
+    expect AppHttpd.match_segments([42], ["a"], 0, 0, []).matched to be no
+    set f1_many to []
+    set f1_i to 0
+    while f1_i < 257
+        set f1_many to push(f1_many, "a")
+        set f1_i to f1_i + 1
+    end
+    set f1_long to "/" + join(f1_many, "/")
+    expect AppHttpd.match_pattern(f1_long, "/").matched to be no
+    set f1_wilds to []
+    set f1_j to 0
+    while f1_j < 9
+        set f1_wilds to push(f1_wilds, "*w" + to_text(f1_j))
+        set f1_j to f1_j + 1
+    end
+    expect AppHttpd.match_pattern("/" + join(f1_wilds, "/"), "/x").matched to be no
+end
+
+test "slice3 public edge malformed headers ranges and chunks are contained"
+    import AppHttpd
+    expect AppHttpd.header_values([{name: "X", value: 42}, {name: "X", value: "ok"}], "x") to be ["ok"]
+    expect AppHttpd.combined_range_header([{name: "Range", value: 42}]) to be nothing
+    set f2_mp to AppHttpd.multipart_range_response(42, 42, 42, 42)
+    expect f2_mp.status to be 206
+    expect AppHttpd.header_get(f2_mp.headers, "Content-Type") to be "multipart/byteranges; boundary=app-httpd-range-boundary"
+    expect AppHttpd.header_get(f2_mp.headers, "ETag") to be ""
+    expect contains(f2_mp.body, "--app-httpd-range-boundary--") to be yes
+    set f2_mp2 to AppHttpd.multipart_range_response("abc", 42, [{start: "x", finish: 42}, 42, {start: 0, finish: 1}], 42)
+    expect f2_mp2.status to be 206
+    expect contains(f2_mp2.body, "Content-Type: text/plain; charset=utf-8") to be yes
+    expect contains(f2_mp2.body, "ab") to be yes
+    expect AppHttpd.range_response(42, "abc", "text/plain", "\"x\"") to be nothing
+    expect AppHttpd.range_response({headers: []}, 42, 42, 42) to be nothing
+    set f2_dc1 to AppHttpd.decode_chunked_limited(42, 10, 10, 4)
+    expect f2_dc1.ok to be no
+    expect f2_dc1.message to be "chunked body is not text"
+    set f2_dc2 to AppHttpd.decode_chunked_limited("1\r\na\r\n0\r\n\r\n", 10, 100, 3)
+    expect f2_dc2.ok to be no
+    expect f2_dc2.message to be "unsupported chunk framing"
+    set f2_dc3 to AppHttpd.decode_chunked(42, "x")
+    expect f2_dc3.ok to be no
+    set f2_ser to AppHttpd.serialize_response({status: 200, reason: "B\r\nad", headers: [{name: "X", value: 42}, 42], body: "ok"}, "GET")
+    expect contains(f2_ser, "HTTP/1.1 200 OK\r\n") to be yes
+    expect contains(f2_ser, "X:") to be no
+end
+
+test "slice3 public edge malformed static and request inputs are contained"
+    import AppHttpd
+    set f3_root to "tests/fixtures/public"
+    expect AppHttpd.resolve_static(42, "/").status to be 404
+    expect AppHttpd.resolve_static("  ", "/").status to be 404
+    expect AppHttpd.serve_static(42, f3_root).status to be 400
+    expect AppHttpd.serve_static({method: 42, path: "/"}, f3_root).status to be 405
+    expect AppHttpd.handle_request(AppHttpd.demo_router(0), 42, nothing).status to be 400
+    set f3_text to AppHttpd.serve_text(42, AppHttpd.demo_router(0), nothing)
+    expect f3_text.count to be 0
+    expect length(f3_text.errors) to be 1
+    expect f3_text.errors[0] to be "request stream is not text"
+    set f3_lines to AppHttpd.serve_line_stream(42, AppHttpd.demo_router(0), nothing)
+    expect f3_lines.count to be 0
+    expect f3_lines.output to be ""
+    set f3_close to AppHttpd.connection_close_response(429, 42)
+    expect f3_close.status to be 429
+    expect f3_close.body to be "42\n"
+    set f3_conn to AppHttpd.new_connection({max_requests: "x", idle_timeout: -1, request_timeout: "y", max_header_bytes: -1, max_body_bytes: 0, clock: "z"})
+    expect f3_conn.max_requests to be 100
+    expect f3_conn.idle_timeout to be 75
+    expect f3_conn.request_timeout to be 30
+    expect f3_conn.max_header_bytes to be 65536
+    expect f3_conn.max_body_bytes to be 1048576
+    expect f3_conn.clock to be 0
+end
+
+test "slice3 public edge connection helpers accept partial records and reject bad chunks"
+    import AppHttpd
+    set f4_adv to AppHttpd.connection_advance({}, "x")
+    expect f4_adv.connection.clock to be 0
+    expect f4_adv.output to be ""
+    expect f4_adv.closed to be no
+    expect f4_adv.timed_out to be no
+    set f4_feed to AppHttpd.connection_feed({}, 42, 42, 42)
+    expect f4_feed.output to be ""
+    expect length(f4_feed.responses) to be 0
+    expect f4_feed.connection.buffer to be ""
+    set f4_request to "GET /health HTTP/1.1\r\nHost: x\r\n\r\n"
+    set f4_sent to AppHttpd.connection_feed({}, f4_request, AppHttpd.demo_router(0), nothing)
+    expect length(f4_sent.responses) to be 1
+    expect f4_sent.responses[0].status to be 200
+    expect contains(f4_sent.output, "HTTP/1.1 200 OK") to be yes
+    expect AppHttpd.ah_list_concat(42, 42) to be []
+    expect AppHttpd.ah_list_concat([1], 42) to be [1]
+    expect AppHttpd.ah_tail_list(42, 2) to be []
+    expect AppHttpd.ah_tail_list([1, 2, 3], 2.9) to be [2, 3]
+end
+
+test "slice3 public edge journals CLI and handlers reject malformed values cleanly"
+    import AppHttpd
+    expect AppHttpd.access_log_common_valid(42, 42) to be no
+    expect AppHttpd.access_log_common_valid("garbage", 42) to be no
+    set f5_rot to AppHttpd.access_log_rotate(42)
+    expect f5_rot.path to be ""
+    expect f5_rot.rotations to be 0
+    set f5_hello to AppHttpd.handler_hello(42, 42)
+    expect f5_hello.status to be 200
+    expect json.parse(f5_hello.body).message to be "Hello, world!"
+    set f5_rc1 to AppHttpd.run_command([42])
+    expect f5_rc1.ok to be no
+    expect f5_rc1.message to be "arguments must be text"
+    set f5_rc2 to AppHttpd.run_command(["--request", 42])
+    expect f5_rc2.ok to be no
+    expect f5_rc2.message to be "arguments must be text"
+    set f5_rc3 to AppHttpd.run_command(["--request", "tests/fixtures/request.txt", "--log-format", 42])
+    expect f5_rc3.ok to be no
+    expect f5_rc3.message to be "arguments must be text"
+    set f5_rc4 to AppHttpd.run_command(["serve", "--log-format", 42])
+    expect f5_rc4.ok to be no
+    expect f5_rc4.message to be "arguments must be text"
+    expect AppHttpd.parse_int("9007199254740991") to be 9007199254740991
+    expect AppHttpd.parse_int("9007199254740992") to be nothing
+    expect AppHttpd.parse_int("-1") to be nothing
+    expect AppHttpd.hex_to_number("ffffffffffffffff") to be nothing
+end

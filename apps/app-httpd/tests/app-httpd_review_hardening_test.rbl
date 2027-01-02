@@ -1,0 +1,327 @@
+// app-httpd review hardening regressions.
+//
+// Deterministic tests for strict request-line and chunk grammar, post-decode
+// target validation, bounded buffering and numeric configuration, durable
+// access-log rotation/append semantics, schema-aware log verification and
+// repair, bounded circuit-breaker probing, hardened stdio EOF auditing and
+// state restoration, and malformed scheduler state normalization.
+
+test "review hardening rejects whitespace smuggling in request lines"
+    import AppHttpd
+    set r1_router to AppHttpd.demo_router(0)
+    expect AppHttpd.parse_request("GET  / HTTP/1.1\r\nHost: x\r\n\r\n").ok to be no
+    expect AppHttpd.parse_request(" GET / HTTP/1.1\r\nHost: x\r\n\r\n").ok to be no
+    expect AppHttpd.parse_request("GET / HTTP/1.1 \r\nHost: x\r\n\r\n").ok to be no
+    expect AppHttpd.parse_request("GET\t/ HTTP/1.1\r\nHost: x\r\n\r\n").ok to be no
+    set r1_space to AppHttpd.parse_request("GET  / HTTP/1.1\r\nHost: x\r\n\r\n")
+    expect r1_space.fatal to be yes
+    expect r1_space.message to be "malformed request line"
+    set r1_tab to AppHttpd.parse_request("GET\t/ HTTP/1.1\r\nHost: x\r\n\r\n")
+    expect r1_tab.fatal to be yes
+    set r1_served to AppHttpd.serve_connection("GET  / HTTP/1.1\r\nHost: x\r\n\r\n", r1_router, nothing, {max_requests: 10})
+    expect starts_with(r1_served.output, "HTTP/1.1 400 Bad Request\r\n") to be yes
+    expect r1_served.closed to be yes
+end
+
+test "review hardening validates strict chunk-size and chunk-extension grammar"
+    import AppHttpd
+    set r2_prefix to "POST /echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n"
+    expect AppHttpd.parse_request(r2_prefix + " 5\r\nhello\r\n0\r\n\r\n").message to be "invalid chunk size"
+    expect AppHttpd.parse_request(r2_prefix + "5 \r\nhello\r\n0\r\n\r\n").message to be "invalid chunk size"
+    expect AppHttpd.parse_request(r2_prefix + "+5\r\nhello\r\n0\r\n\r\n").message to be "invalid chunk size"
+    expect AppHttpd.parse_request(r2_prefix + "5\r\nhello\r\n0\r\n\r\n").ok to be yes
+    expect AppHttpd.parse_request(r2_prefix + "5;part=a\r\nhello\r\n0\r\n\r\n").ok to be yes
+    expect AppHttpd.parse_request(r2_prefix + "5;part=\"a b\"\r\nhello\r\n0\r\n\r\n").ok to be yes
+    expect AppHttpd.parse_request(r2_prefix + "5;part=\"a;b\"\r\nhello\r\n0\r\n\r\n").ok to be yes
+    expect AppHttpd.parse_request(r2_prefix + "5;=bad\r\nhello\r\n0\r\n\r\n").message to be "invalid chunk extension"
+    expect AppHttpd.parse_request(r2_prefix + "5;part\r\nhello\r\n0\r\n\r\n").ok to be yes
+    expect AppHttpd.parse_request(r2_prefix + "5;part=a b\r\nhello\r\n0\r\n\r\n").message to be "invalid chunk extension"
+    expect AppHttpd.parse_request(r2_prefix + "5;part=\"unterminated\r\nhello\r\n0\r\n\r\n").message to be "invalid chunk extension"
+    expect AppHttpd.parse_request(r2_prefix + "5;;part=a\r\nhello\r\n0\r\n\r\n").message to be "invalid chunk extension"
+    set r2_bad to AppHttpd.parse_request(r2_prefix + "5;part=a b\r\nhello\r\n0\r\n\r\n")
+    expect r2_bad.fatal to be yes
+    expect r2_bad.need_more to be no
+end
+
+test "review hardening rejects invalid decoded paths and percent escapes"
+    import AppHttpd
+    set r3_root to "tests/fixtures/public"
+    set r3_nul to AppHttpd.parse_request("GET /a%00b HTTP/1.1\r\nHost: x\r\n\r\n")
+    expect r3_nul.ok to be no
+    expect r3_nul.fatal to be yes
+    expect r3_nul.message to be "invalid control character in request target"
+    set r3_crlf to AppHttpd.parse_request("GET /a%0d%0ab HTTP/1.1\r\nHost: x\r\n\r\n")
+    expect r3_crlf.ok to be no
+    expect r3_crlf.message to be "invalid control character in request target"
+    set r3_del to AppHttpd.parse_request("GET /a%7fb HTTP/1.1\r\nHost: x\r\n\r\n")
+    expect r3_del.ok to be no
+    set r3_short to AppHttpd.parse_request("GET /a%2 HTTP/1.1\r\nHost: x\r\n\r\n")
+    expect r3_short.ok to be no
+    expect r3_short.message to be "invalid percent escape in request target"
+    set r3_hex to AppHttpd.parse_request("GET /a%ZZ HTTP/1.1\r\nHost: x\r\n\r\n")
+    expect r3_hex.ok to be no
+    expect r3_hex.message to be "invalid percent escape in request target"
+    set r3_utf8 to AppHttpd.parse_request("GET /a%FF HTTP/1.1\r\nHost: x\r\n\r\n")
+    expect r3_utf8.ok to be no
+    expect r3_utf8.message to be "invalid UTF-8 in request target"
+    expect AppHttpd.parse_target("/ok%20path").ok to be yes
+    expect AppHttpd.parse_target("/bad%00").ok to be no
+    expect AppHttpd.resolve_static(r3_root, "/a\rb").status to be 400
+    set r3_served to AppHttpd.serve_connection("GET /a%FF HTTP/1.1\r\nHost: x\r\n\r\n", AppHttpd.demo_router(0), r3_root, {max_requests: 10})
+    expect starts_with(r3_served.output, "HTTP/1.1 400 Bad Request\r\n") to be yes
+    expect r3_served.closed to be yes
+end
+
+test "review hardening bounds connection buffer growth before append"
+    import AppHttpd
+    set r4_router to AppHttpd.demo_router(0)
+    set r4_big to ""
+    set r4_i to 0
+    while r4_i < 2000
+        set r4_big to r4_big + "A"
+        set r4_i to r4_i + 1
+    end
+    set r4_conn to AppHttpd.new_connection({max_header_bytes: 64, max_body_bytes: 32})
+    set r4_feed to AppHttpd.connection_feed(r4_conn, r4_big, r4_router, nothing)
+    expect r4_feed.connection.closed to be yes
+    expect r4_feed.connection.buffer to be ""
+    expect starts_with(r4_feed.output, "HTTP/1.1 431 Request Header Fields Too Large\r\n") to be yes
+    set r4_clean to AppHttpd.new_connection({max_header_bytes: 64, max_body_bytes: 32})
+    set r4_hold to AppHttpd.connection_feed(r4_clean, "GET /health HTTP/1.1\r\nHost: x\r\n\r\n", r4_router, nothing)
+    expect starts_with(r4_hold.output, "HTTP/1.1 200 OK\r\n") to be yes
+    set r4_chunk_conn to AppHttpd.new_connection({max_header_bytes: 128, max_body_bytes: 16})
+    set r4_chunk_feed to AppHttpd.connection_feed(r4_chunk_conn, "POST /echo HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n" + r4_big, r4_router, nothing)
+    expect r4_chunk_feed.connection.closed to be yes
+    expect r4_chunk_feed.connection.buffer to be ""
+    expect starts_with(r4_chunk_feed.output, "HTTP/1.1 413 Payload Too Large\r\n") to be yes
+end
+
+test "review hardening enforces numeric configuration and CLI maxima"
+    import AppHttpd
+    set r5_conn to AppHttpd.new_connection({max_requests: 1e300, idle_timeout: 1e300, request_timeout: 1e300, max_header_bytes: 1e300, max_body_bytes: 1e300, clock: 1e300})
+    expect r5_conn.max_requests to be 1000000
+    expect r5_conn.idle_timeout to be 86400
+    expect r5_conn.request_timeout to be 86400
+    expect r5_conn.max_header_bytes to be 10485760
+    expect r5_conn.max_body_bytes to be 104857600
+    set r5_normalized_conn to AppHttpd.connection_normalize({max_requests: 1e300, idle_timeout: 1e300, request_timeout: 1e300, max_header_bytes: 1e300, max_body_bytes: 1e300, clock: 1e300, requests: 1e300})
+    expect r5_normalized_conn.max_requests to be 1000000
+    expect r5_normalized_conn.idle_timeout to be 86400
+    expect r5_normalized_conn.request_timeout to be 86400
+    expect r5_normalized_conn.max_header_bytes to be 10485760
+    expect r5_normalized_conn.max_body_bytes to be 104857600
+    expect r5_normalized_conn.clock to be 1e15
+    set r5_log to AppHttpd.new_access_log({path: "tests/.httpd_review_bounds.log", limit_bytes: 1e300, backups: 1e300, max_line: 1e300, max_memory: 1e300})
+    expect r5_log.limit_bytes to be 1073741824
+    expect r5_log.backups to be 100
+    expect r5_log.max_line to be 1048576
+    expect r5_log.max_memory to be 100000
+    set r5_normalized to AppHttpd.access_log_normalize({backups: 1e300, max_line: 1e300, limit_bytes: 1e300, max_memory: 1e300})
+    expect r5_normalized.backups to be 100
+    expect r5_normalized.max_line to be 1048576
+    expect r5_normalized.limit_bytes to be 1073741824
+    expect r5_normalized.max_memory to be 100000
+    set r5_breaker to AppHttpd.new_breaker({threshold: 1e300, reset_seconds: 1e300})
+    expect r5_breaker.threshold to be 100000
+    expect r5_breaker.reset_seconds to be 31536000
+    expect AppHttpd.run_command(["--request", "tests/fixtures/request.txt", "--log-backups", "9007199254740991"]).ok to be no
+    expect contains(AppHttpd.run_command(["--request", "tests/fixtures/request.txt", "--log-backups", "101"]).message, "too large") to be yes
+    expect contains(AppHttpd.run_command(["--request", "tests/fixtures/request.txt", "--log-limit", "1073741825"]).message, "too large") to be yes
+    expect contains(AppHttpd.run_command(["--request", "tests/fixtures/request.txt", "--log-max-line", "1048577"]).message, "too large") to be yes
+    expect contains(AppHttpd.run_command(["--serve", "--max-requests", "1000001"]).message, "too large") to be yes
+    expect contains(AppHttpd.run_command(["--serve", "--max-connections", "65"]).message, "too large") to be yes
+    expect contains(AppHttpd.run_command(["--log-verify", "tests/.httpd_missing_review.log", "--log-max-line", "1048577"]).message, "too large") to be yes
+end
+
+test "review hardening access log append repairs missing newline and propagates failures"
+    import AppHttpd
+    set r6_path to "tests/.httpd_review_newline.log"
+    for each r6_suffix in ["", ".1", ".bak"]
+        if files.exists(r6_path + r6_suffix) then
+            files.delete(r6_path + r6_suffix)
+        end
+    end
+    set r6_one to {version: 1, ts: 1, method: "GET", target: "/one", http_version: "HTTP/1.1", status: 200, bytes: 1}
+    set r6_two to {version: 1, ts: 2, method: "GET", target: "/two", http_version: "HTTP/1.1", status: 200, bytes: 2}
+    set r6_line to AppHttpd.access_log_line(r6_one, "json")
+    files.write(r6_path, r6_line)
+    set r6_log to AppHttpd.new_access_log({path: r6_path, format: "json", limit_bytes: 0})
+    set r6_second to AppHttpd.access_log_append(r6_log, r6_two)
+    expect r6_second.ok to be yes
+    expect text.count(files.read(r6_path), "\n") to be 2
+    expect ends_with(files.read(r6_path), "\n") to be yes
+    expect AppHttpd.access_log_verify(r6_path, {format: "json"}).ok to be yes
+    expect AppHttpd.access_log_verify(r6_path, {format: "json"}).valid to be 2
+    set r6_bad_path to "tests/.httpd_review_missing_parent/nested.log"
+    set r6_bad_log to AppHttpd.new_access_log({path: r6_bad_path, format: "json", limit_bytes: 0})
+    set r6_failed to AppHttpd.access_log_append(r6_bad_log, r6_one)
+    expect r6_failed.ok to be no
+    expect r6_failed.log.bytes to be 0
+    expect r6_failed.log.lines to be 0
+    expect r6_failed.log.dropped to be 1
+    expect files.exists(r6_bad_path) to be no
+    for each r6_suffix in ["", ".1", ".bak"]
+        if files.exists(r6_path + r6_suffix) then
+            files.delete(r6_path + r6_suffix)
+        end
+    end
+end
+
+test "review hardening log verification requires schema and repair prefers valid backups"
+    import AppHttpd
+    set r7_path to "tests/.httpd_review_repair.log"
+    for each r7_suffix in ["", ".1", ".bak"]
+        if files.exists(r7_path + r7_suffix) then
+            files.delete(r7_path + r7_suffix)
+        end
+    end
+    expect AppHttpd.access_log_line_valid("{}", "json") to be no
+    expect AppHttpd.access_log_line_valid("{\"version\":1,\"ts\":1,\"method\":\"GET\",\"target\":\"/x\",\"http_version\":\"HTTP/1.1\",\"status\":200,\"bytes\":1}", "json") to be yes
+    expect AppHttpd.access_log_line_valid("{\"version\":99,\"ts\":1,\"method\":\"GET\",\"target\":\"/x\",\"http_version\":\"HTTP/1.1\",\"status\":200,\"bytes\":1}", "json") to be no
+    expect AppHttpd.access_log_line_valid("{\"version\":1,\"ts\":1,\"method\":\"GET\",\"target\":\"/x\",\"http_version\":\"HTTP/1.1\",\"status\":999,\"bytes\":1}", "json") to be no
+    set r7_good to AppHttpd.access_log_line({version: 1, ts: 1, method: "GET", target: "/good", http_version: "HTTP/1.1", status: 200, bytes: 1}, "json")
+    set r7_good_bak to AppHttpd.access_log_line({version: 1, ts: 2, method: "GET", target: "/good-bak", http_version: "HTTP/1.1", status: 200, bytes: 1}, "json")
+    files.write(r7_path, "{}\n")
+    files.write(r7_path + ".1", r7_good + "\n")
+    files.write(r7_path + ".bak", r7_good_bak + "\n")
+    set r7_verify_bad to AppHttpd.access_log_verify(r7_path, {format: "json"})
+    expect r7_verify_bad.ok to be no
+    expect r7_verify_bad.invalid to be 1
+    set r7_repair to AppHttpd.access_log_repair(r7_path, {format: "json"})
+    expect r7_repair.ok to be yes
+    expect r7_repair.valid to be 1
+    expect contains(files.read(r7_path), "/good") to be yes
+    expect contains(files.read(r7_path + ".bak"), "/good-bak") to be yes
+    expect AppHttpd.access_log_verify(r7_path, {format: "json"}).ok to be yes
+    for each r7_suffix in ["", ".1", ".bak"]
+        if files.exists(r7_path + r7_suffix) then
+            files.delete(r7_path + r7_suffix)
+        end
+    end
+end
+
+test "review hardening circuit breaker limits half-open probe leases"
+    import AppHttpd
+    set r8_breaker to AppHttpd.new_breaker({threshold: 1, reset_seconds: 5, clock: 0, max_probes: 1})
+    set r8_breaker to AppHttpd.breaker_record(r8_breaker, no, 0)
+    expect r8_breaker.state to be "open"
+    set r8_first to AppHttpd.breaker_allow(r8_breaker, 5)
+    expect r8_first.allowed to be yes
+    expect r8_first.breaker.state to be "half-open"
+    expect r8_first.breaker.probes to be 1
+    set r8_second to AppHttpd.breaker_allow(r8_first.breaker, 6)
+    expect r8_second.allowed to be no
+    expect r8_second.breaker.probes to be 1
+    set r8_failed to AppHttpd.breaker_record(r8_second.breaker, no, 7)
+    expect r8_failed.state to be "open"
+    expect r8_failed.probes to be 0
+    set r8_two to AppHttpd.new_breaker({threshold: 1, reset_seconds: 0, clock: 0, max_probes: 2})
+    set r8_two to AppHttpd.breaker_record(r8_two, no, 0)
+    set r8_two_a to AppHttpd.breaker_allow(r8_two, 1)
+    expect r8_two_a.allowed to be yes
+    set r8_two_b to AppHttpd.breaker_allow(r8_two_a.breaker, 1)
+    expect r8_two_b.allowed to be yes
+    set r8_two_c to AppHttpd.breaker_allow(r8_two_b.breaker, 1)
+    expect r8_two_c.allowed to be no
+    set r8_max to AppHttpd.new_breaker({max_probes: 1e300})
+    expect r8_max.max_probes to be 16
+end
+
+test "review hardening hardened stdio audits EOF requests and restores saved policy"
+    import AppHttpd
+    set r9_state to "tests/.httpd_review_stdio_state.json"
+    set r9_log to "tests/.httpd_review_stdio.log"
+    for each r9_suffix in ["", ".bak"]
+        if files.exists(r9_state + r9_suffix) then
+            files.delete(r9_state + r9_suffix)
+        end
+    end
+    for each r9_suffix in ["", ".1", ".bak"]
+        if files.exists(r9_log + r9_suffix) then
+            files.delete(r9_log + r9_suffix)
+        end
+    end
+    set r9_conn to AppHttpd.new_connection({clock: 5, max_requests: 10})
+    set r9_conn.buffer to "GET /health HTTP/1.1\r\nHost: x\r\n\r\n"
+    set r9_saved to AppHttpd.save_connection_state(r9_state, r9_conn)
+    expect r9_saved.ok to be yes
+    AppHttpd.serve_stdio_hardened(AppHttpd.demo_router(0), nothing, {state: r9_state, access_log: r9_log, log_format: "json", max_requests: 10})
+    expect files.exists(r9_log) to be yes
+    expect AppHttpd.access_log_verify(r9_log, {format: "json"}).ok to be yes
+    expect AppHttpd.access_log_verify(r9_log, {format: "json"}).valid to be 1
+    set r9_after to AppHttpd.load_connection_state(r9_state)
+    expect r9_after.ok to be yes
+    expect r9_after.connection.requests to be 1
+    expect r9_after.connection.buffer to be ""
+    // A persisted closed state must not process buffered requests or append logs.
+    for each r9_suffix in ["", ".bak"]
+        if files.exists(r9_state + r9_suffix) then
+            files.delete(r9_state + r9_suffix)
+        end
+    end
+    for each r9_suffix in ["", ".1", ".bak"]
+        if files.exists(r9_log + r9_suffix) then
+            files.delete(r9_log + r9_suffix)
+        end
+    end
+    set r9_closed to AppHttpd.new_connection({clock: 8, max_requests: 10})
+    set r9_closed.closed to yes
+    set r9_closed.buffer to "GET /health HTTP/1.1\r\nHost: x\r\n\r\n"
+    expect AppHttpd.save_connection_state(r9_state, r9_closed).ok to be yes
+    AppHttpd.serve_stdio_hardened(AppHttpd.demo_router(0), nothing, {state: r9_state, access_log: r9_log, log_format: "json", max_requests: 10})
+    expect files.exists(r9_log) to be no
+    set r9_closed_after to AppHttpd.load_connection_state(r9_state)
+    expect r9_closed_after.ok to be yes
+    expect r9_closed_after.connection.closed to be yes
+    expect r9_closed_after.connection.buffer to be "GET /health HTTP/1.1\r\nHost: x\r\n\r\n"
+    // Persisted timeout policy fields round-trip through served state.
+    for each r9_suffix in ["", ".bak"]
+        if files.exists(r9_state + r9_suffix) then
+            files.delete(r9_state + r9_suffix)
+        end
+    end
+    set r9_timed to AppHttpd.new_connection({clock: 9, max_requests: 10, idle_timeout: 3, request_timeout: 4, max_header_bytes: 512, max_body_bytes: 256})
+    set r9_timed.timed_out to yes
+    set r9_timed.timeout_reason to "idle timeout"
+    set r9_timed.buffer to "GET /health HTTP/1.1\r\nHost: x\r\n\r\n"
+    expect AppHttpd.save_connection_state(r9_state, r9_timed).ok to be yes
+    AppHttpd.serve_stdio_hardened(AppHttpd.demo_router(0), nothing, {state: r9_state, access_log: r9_log, log_format: "json"})
+    expect files.exists(r9_log) to be no
+    set r9_timed_after to AppHttpd.load_connection_state(r9_state)
+    expect r9_timed_after.ok to be yes
+    expect r9_timed_after.connection.timed_out to be yes
+    expect r9_timed_after.connection.timeout_reason to be "idle timeout"
+    expect r9_timed_after.connection.idle_timeout to be 3
+    expect r9_timed_after.connection.request_timeout to be 4
+    expect r9_timed_after.connection.max_header_bytes to be 512
+    expect r9_timed_after.connection.max_body_bytes to be 256
+    for each r9_suffix in ["", ".bak"]
+        if files.exists(r9_state + r9_suffix) then
+            files.delete(r9_state + r9_suffix)
+        end
+    end
+    for each r9_suffix in ["", ".1", ".bak"]
+        if files.exists(r9_log + r9_suffix) then
+            files.delete(r9_log + r9_suffix)
+        end
+    end
+end
+
+test "review hardening scheduler normalizes malformed queued and completed jobs"
+    import AppHttpd
+    set r10_good to {id: 7, raw: "GET /health HTTP/1.1\r\nHost: x\r\n\r\n", method: "GET", path: "/health", status: "queued", attempts: 0, created: 1, started: 0, finished: 0, response: nothing, output: "", error: ""}
+    set r10_scheduler to AppHttpd.scheduler_normalize({queue: [{}, 42, {id: 3, raw: "GET /health HTTP/1.1\r\nHost: x\r\n\r\n", method: "GET"}, r10_good], completed: [{}, "bad", r10_good], errors: [1, "ok"], max_concurrency: 2, max_attempts: 1})
+    expect length(r10_scheduler.queue) to be 2
+    expect length(r10_scheduler.completed) to be 1
+    expect length(r10_scheduler.errors) to be 1
+    expect r10_scheduler.errors[0] to be "ok"
+    set r10_tick to AppHttpd.scheduler_tick({queue: [{}, 42, r10_good], max_concurrency: 2, max_attempts: 1}, AppHttpd.demo_router(0), nothing)
+    expect length(r10_tick.completed) to be 1
+    expect r10_tick.completed[0].id to be 7
+    expect r10_tick.completed[0].attempts to be 1
+    expect r10_tick.completed[0].response.status to be 200
+    expect length(r10_tick.errors) to be 0
+    set r10_drain to AppHttpd.scheduler_drain({queue: [nothing, {id: 1, raw: "GET /health HTTP/1.1\r\nHost: x\r\n\r\n", method: "GET"}], max_concurrency: 1, max_attempts: 1}, AppHttpd.demo_router(0), nothing)
+    expect length(r10_drain.completed) to be 1
+    expect contains(r10_drain.output, "HTTP/1.1 200 OK") to be yes
+end

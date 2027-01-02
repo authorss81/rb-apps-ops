@@ -1,0 +1,275 @@
+// app-httpd final review hardening regressions.
+//
+// Covers response framing header stripping, keyed state authentication,
+// exclusive atomic temp writes, access-log repair read/write failures,
+// chunked framing overhead budgets, bounded line streaming, static symlink
+// rejection, and aggregate/overlapping byte-range rejection.
+
+test "final review serialization strips handler framing and hop-by-hop headers"
+    import AppHttpd
+    set f1_smuggle to AppHttpd.make_response(200, [
+        {name: "Transfer-Encoding", value: "chunked"},
+        {name: "Content-Length", value: "999"},
+        {name: "Connection", value: "close"},
+        {name: "Keep-Alive", value: "timeout=5"},
+        {name: "Upgrade", value: "websocket"},
+        {name: "TE", value: "trailers"},
+        {name: "Trailer", value: "X-Foo"},
+        {name: "X-Keep", value: "yes"}
+    ], "hello")
+    set f1_wire to AppHttpd.serialize_response(f1_smuggle, "GET")
+    expect contains(f1_wire, "Transfer-Encoding") to be no
+    expect contains(f1_wire, "Content-Length: 999") to be no
+    expect contains(f1_wire, "Content-Length: 5\r\n") to be yes
+    expect contains(f1_wire, "Connection:") to be no
+    expect contains(f1_wire, "Keep-Alive") to be no
+    expect contains(f1_wire, "Upgrade") to be no
+    expect contains(f1_wire, "TE:") to be no
+    expect contains(f1_wire, "Trailer:") to be no
+    expect contains(f1_wire, "X-Keep: yes\r\n") to be yes
+    set f1_304 to AppHttpd.make_response(304, [
+        {name: "Content-Length", value: "123"},
+        {name: "Transfer-Encoding", value: "chunked"},
+        {name: "Connection", value: "close"},
+        {name: "ETag", value: "\"tag\""}
+    ], "ignored")
+    set f1_304_wire to AppHttpd.serialize_response(f1_304, "GET")
+    expect contains(f1_304_wire, "Content-Length") to be no
+    expect contains(f1_304_wire, "Transfer-Encoding") to be no
+    expect contains(f1_304_wire, "Connection:") to be no
+    expect contains(f1_304_wire, "ETag: \"tag\"\r\n") to be yes
+    expect contains(f1_304_wire, "ignored") to be no
+    set f1_conn to AppHttpd.new_connection({})
+    set f1_fed to AppHttpd.connection_feed(f1_conn, "GET /health HTTP/1.1\r\nHost: x\r\n\r\n", AppHttpd.demo_router(0), nothing)
+    expect contains(f1_fed.output, "Transfer-Encoding") to be no
+    expect contains(f1_fed.output, "Connection: keep-alive") to be yes
+end
+
+test "final review connection state supports keyed MAC and rejects downgrade"
+    import AppHttpd
+    set f2_path to "tests/.httpd_final_state.json"
+    for each f2_suffix in ["", ".bak"]
+        if files.exists(f2_path + f2_suffix) then
+            files.delete(f2_path + f2_suffix)
+        end
+    end
+    set f2_conn to AppHttpd.new_connection({clock: 11, max_requests: 9})
+    set f2_conn.buffer to "GET /partial"
+    set f2_conn.requests to 2
+    expect AppHttpd.save_connection_state(f2_path, f2_conn, "secret-key").ok to be yes
+    set f2_envelope to json.parse(files.read(f2_path))
+    expect f2_envelope.algorithm to be "keyed-sha256-v1"
+    expect AppHttpd.verify_connection_state(f2_path, "secret-key").ok to be yes
+    expect AppHttpd.verify_connection_state(f2_path, "wrong-key").ok to be no
+    expect AppHttpd.verify_connection_state(f2_path).ok to be no
+    expect AppHttpd.load_connection_state(f2_path, "secret-key").ok to be yes
+    expect AppHttpd.load_connection_state(f2_path).ok to be no
+    set f2_tampered to AppHttpd.connection_state_envelope(f2_conn, "secret-key")
+    set f2_tampered.payload to text.replace(f2_tampered.payload, "\"requests\": 2", "\"requests\": 99")
+    files.write(f2_path, json.stringify(f2_tampered) + "\n")
+    expect AppHttpd.verify_connection_state(f2_path, "secret-key").ok to be no
+    // Unkeyed envelopes cannot satisfy a keyed reader and vice versa.
+    set f2_unkeyed to AppHttpd.connection_state_envelope(f2_conn)
+    expect f2_unkeyed.algorithm to be "unkeyed-sha256"
+    files.write(f2_path, json.stringify(f2_unkeyed) + "\n")
+    expect AppHttpd.verify_connection_state(f2_path).ok to be yes
+    expect AppHttpd.verify_connection_state(f2_path, "secret-key").ok to be no
+    expect AppHttpd.save_connection_state(f2_path, f2_conn, "").ok to be no
+    for each f2_suffix in ["", ".bak"]
+        if files.exists(f2_path + f2_suffix) then
+            files.delete(f2_path + f2_suffix)
+        end
+    end
+end
+
+test "final review atomic writes reserve fresh temp files and clean up"
+    import AppHttpd
+    set f3_path to "tests/.httpd_final_atomic.txt"
+    for each f3_suffix in ["", ".bak"]
+        if files.exists(f3_path + f3_suffix) then
+            files.delete(f3_path + f3_suffix)
+        end
+    end
+    expect AppHttpd.ah_atomic_write(f3_path, "first\n").ok to be yes
+    expect files.read(f3_path) to be "first\n"
+    expect AppHttpd.ah_atomic_write(f3_path, "second\n").ok to be yes
+    expect files.read(f3_path) to be "second\n"
+    set f3_temps to []
+    for each f3_name in path.list("tests")
+        if starts_with(f3_name, ".httpd_final_atomic.txt.tmp.") then
+            set f3_temps to push(f3_temps, f3_name)
+        end
+    end
+    expect length(f3_temps) to be 0
+    if files.exists(f3_path) then
+        files.delete(f3_path)
+    end
+end
+
+test "final review access log repair propagates unreadable primary errors"
+    import AppHttpd
+    set f4_path to "tests/.httpd_final_unreadable.log"
+    for each f4_suffix in ["", ".1", ".bak"]
+        if files.exists(f4_path + f4_suffix) then
+            files.delete(f4_path + f4_suffix)
+        end
+    end
+    bytes.write(f4_path, [255, 254, 65])
+    set f4_good to AppHttpd.access_log_line({version: 1, ts: 1, method: "GET", target: "/good", http_version: "HTTP/1.1", status: 200, bytes: 1}, "json")
+    files.write(f4_path + ".1", f4_good + "\n")
+    set f4_repair to AppHttpd.access_log_repair(f4_path, {format: "json"})
+    expect f4_repair.ok to be no
+    expect contains(f4_repair.message, "cannot read access log") to be yes
+    expect files.exists(f4_path) to be yes
+    set f4_meta to path.lstat(f4_path)
+    expect f4_meta.size to be 3
+    // Explicit recovery confirmation may use the valid backup.
+    set f4_recovered to AppHttpd.access_log_repair(f4_path, {format: "json", recover_unreadable: yes})
+    expect f4_recovered.ok to be yes
+    expect f4_recovered.valid to be 1
+    expect contains(files.read(f4_path), "/good") to be yes
+    for each f4_suffix in ["", ".1", ".bak"]
+        if files.exists(f4_path + f4_suffix) then
+            files.delete(f4_path + f4_suffix)
+        end
+    end
+end
+
+test "final review chunked framing overhead is separate from body limit"
+    import AppHttpd
+    set f5_router to AppHttpd.demo_router(0)
+    set f5_chunks to ""
+    set f5_body to "{\"a\":\"01234567\"}"
+    set f5_i to 0
+    while f5_i < length(f5_body)
+        set f5_chunks to f5_chunks + "1\r\n" + AppHttpd.slice_safe(f5_body, f5_i, 1) + "\r\n"
+        set f5_i to f5_i + 1
+    end
+    set f5_raw to "POST /echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n" + f5_chunks + "0\r\n\r\n"
+    expect AppHttpd.byte_length(f5_raw) > (128 + 16 + 8) to be yes
+    set f5_conn to AppHttpd.new_connection({max_header_bytes: 128, max_body_bytes: 16})
+    set f5_feed to AppHttpd.connection_feed(f5_conn, f5_raw, f5_router, nothing)
+    expect f5_feed.connection.closed to be no
+    expect starts_with(f5_feed.output, "HTTP/1.1 200 OK\r\n") to be yes
+    // Many small chunks remain valid within the decoded body cap.
+    set f5_many to ""
+    set f5_j to 0
+    while f5_j < 64
+        set f5_many to f5_many + "1\r\nz\r\n"
+        set f5_j to f5_j + 1
+    end
+    set f5_many_raw to "POST /echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n" + f5_many + "0\r\n\r\n"
+    set f5_many_parsed to AppHttpd.parse_request_bounded(f5_many_raw, 64, 128)
+    expect f5_many_parsed.ok to be yes
+    expect AppHttpd.byte_length(f5_many_parsed.request.body) to be 64
+    // Excessive chunk framing still fails closed as oversized.
+    set f5_ext to ""
+    set f5_k to 0
+    while f5_k < 80
+        set f5_ext to f5_ext + "e"
+        set f5_k to f5_k + 1
+    end
+    set f5_bomb to "POST /echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n"
+    set f5_m to 0
+    while f5_m < 4
+        set f5_bomb to f5_bomb + "1;x=" + f5_ext + "\r\na\r\n"
+        set f5_m to f5_m + 1
+    end
+    set f5_bomb to f5_bomb + "0\r\n\r\n"
+    set f5_bomb_parsed to AppHttpd.parse_request_bounded(f5_bomb, 4, 96)
+    expect f5_bomb_parsed.ok to be no
+    expect f5_bomb_parsed.oversized to be yes
+    expect f5_bomb_parsed.message to be "chunk framing too large"
+end
+
+test "final review line stream enforces default body limits"
+    import AppHttpd
+    set f6_feed to AppHttpd.line_stream_feed("", "POST /echo HTTP/1.1\nHost: x\nContent-Length: 99999999", AppHttpd.demo_router(0), nothing)
+    expect f6_feed.count to be 0
+    set f6_more to AppHttpd.line_stream_feed(f6_feed.buffer, "", AppHttpd.demo_router(0), nothing)
+    expect f6_more.count to be 1
+    expect starts_with(f6_more.output, "HTTP/1.1 413 Payload Too Large\r\n") to be yes
+end
+
+test "final review static confinement rejects symlink components and leaves"
+    import AppHttpd
+    set f7_root to "tests/fixtures/public"
+    set f7_dir to AppHttpd.resolve_static(f7_root, "/leakdir/secret.txt")
+    expect f7_dir.ok to be no
+    expect f7_dir.status to be 403
+    set f7_file to AppHttpd.resolve_static(f7_root, "/leakfile.txt")
+    expect f7_file.ok to be no
+    expect f7_file.status to be 403
+    set f7_dir_req to {method: "GET", path: "/leakdir/secret.txt", headers: [], body: "", params: []}
+    expect AppHttpd.serve_static(f7_dir_req, f7_root).status to be 403
+    set f7_file_req to {method: "GET", path: "/leakfile.txt", headers: [], body: "", params: []}
+    expect AppHttpd.serve_static(f7_file_req, f7_root).status to be 403
+    expect AppHttpd.static_path_confined(f7_root, "tests/fixtures/public/about.html") to be yes
+end
+
+test "final review rejects overlapping and aggregate-amplifying ranges"
+    import AppHttpd
+    set f8_body to ""
+    set f8_i to 0
+    while f8_i < 100
+        set f8_body to f8_body + "x"
+        set f8_i to f8_i + 1
+    end
+    set f8_overlap_req to {method: "GET", headers: [{name: "Range", value: "bytes=0-5,4-9"}], body: "", params: []}
+    expect AppHttpd.range_response(f8_overlap_req, f8_body, "text/plain", "\"tag\"") to be nothing
+    set f8_repeat to "bytes="
+    set f8_j to 0
+    while f8_j < 20
+        if f8_j > 0 then
+            set f8_repeat to f8_repeat + ","
+        end
+        set f8_repeat to f8_repeat + "0-9"
+        set f8_j to f8_j + 1
+    end
+    set f8_amp_req to {method: "GET", headers: [{name: "Range", value: f8_repeat}], body: "", params: []}
+    expect AppHttpd.range_response(f8_amp_req, f8_body, "text/plain", "\"tag\"") to be nothing
+    set f8_ok_req to {method: "GET", headers: [{name: "Range", value: "bytes=0-4,5-9"}], body: "", params: []}
+    expect AppHttpd.range_response(f8_ok_req, f8_body, "text/plain", "\"tag\"").status to be 206
+end
+
+test "final review utf8 byte ranges fall back instead of returning corrupt 206"
+    import AppHttpd
+    set f9_body to "éx"
+    set f9_split_start to {method: "GET", headers: [{name: "Range", value: "bytes=0-0"}], body: "", params: []}
+    expect AppHttpd.range_response(f9_split_start, f9_body, "text/plain; charset=utf-8", "\"tag\"") to be nothing
+    set f9_split_mid to {method: "GET", headers: [{name: "Range", value: "bytes=1-2"}], body: "", params: []}
+    expect AppHttpd.range_response(f9_split_mid, f9_body, "text/plain; charset=utf-8", "\"tag\"") to be nothing
+    set f9_multi_split to {method: "GET", headers: [{name: "Range", value: "bytes=0-1,1-2"}], body: "", params: []}
+    expect AppHttpd.range_response(f9_multi_split, f9_body, "text/plain; charset=utf-8", "\"tag\"") to be nothing
+    set f9_valid to {method: "GET", headers: [{name: "Range", value: "bytes=0-1"}], body: "", params: []}
+    set f9_part to AppHttpd.range_response(f9_valid, f9_body, "text/plain; charset=utf-8", "\"tag\"")
+    expect f9_part.status to be 206
+    expect f9_part.body to be "é"
+    expect AppHttpd.header_get(f9_part.headers, "Content-Range") to be "bytes 0-1/3"
+end
+
+test "final review static serving rejects advertised binary and non-utf8 files"
+    import AppHttpd
+    set f10_root to "tests/fixtures/public"
+    set f10_png to f10_root + "/review_fake.png"
+    files.write(f10_png, "not really a png")
+    set f10_png_req to {method: "GET", path: "/review_fake.png", headers: [], body: "", params: []}
+    expect AppHttpd.serve_static(f10_png_req, f10_root).status to be 415
+    if files.exists(f10_png) then
+        files.delete(f10_png)
+    end
+    set f10_bin to f10_root + "/review_binary.dat"
+    bytes.write(f10_bin, [0, 255, 254, 65])
+    set f10_bin_req to {method: "GET", path: "/review_binary.dat", headers: [], body: "", params: []}
+    expect AppHttpd.serve_static(f10_bin_req, f10_root).status to be 415
+    if files.exists(f10_bin) then
+        files.delete(f10_bin)
+    end
+    set f10_nul to f10_root + "/review_nul.txt"
+    bytes.write(f10_nul, [65, 0, 66])
+    set f10_nul_req to {method: "GET", path: "/review_nul.txt", headers: [], body: "", params: []}
+    expect AppHttpd.serve_static(f10_nul_req, f10_root).status to be 415
+    if files.exists(f10_nul) then
+        files.delete(f10_nul)
+    end
+end
