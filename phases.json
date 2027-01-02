@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -3656,13 +3656,11 @@
         "Supports before/after context, line numbers, column numbers, count, and files-with-matches output modes.",
         "Returns exit code 0 when matches exist, 1 when none exist, and 2 for invalid regex or I/O usage errors."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 52,
       "attempts": 0,
-      "deferred_attempts": 22,
-      "reopened_count": 0,
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-02T13:00:10Z"
+      "deferred_attempts": 23,
+      "reopened_count": 0
     },
     {
       "id": "app-222",
