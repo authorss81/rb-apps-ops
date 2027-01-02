@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -459,15 +459,13 @@
         "Interrupted uploads resume or fail cleanly without corrupting repository indexes",
         "check and prune detect tampered packs, key mismatches, and concurrent lock holders"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 51,
       "attempts": 6,
-      "deferred_attempts": 89,
+      "deferred_attempts": 90,
       "reopened_count": 0,
       "needs_human_requeued": 2,
-      "requeued_at": "2026-12-12T01:23:16Z",
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-02T14:08:31Z"
+      "requeued_at": "2026-12-12T01:23:16Z"
     },
     {
       "id": "app-044",
