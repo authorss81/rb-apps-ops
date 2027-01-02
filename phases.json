@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -7725,11 +7725,13 @@
         "Supports metadata headers, deadlines, TLS/insecure modes, and repeatable script execution.",
         "Integration tests use a local gRPC test server covering success, deadline, cancellation, and error statuses."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 54,
       "attempts": 0,
       "deferred_attempts": 13,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-2",
+      "claimed_at": "2027-01-02T09:36:53Z"
     },
     {
       "id": "app-432",
