@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -5031,11 +5031,13 @@
         "Persists CA state and audit logs atomically with locking safe under concurrent issuance and restart.",
         "Integration tests cover CSR validation, replay/expired-token rejection, revocation checks, and ACME challenge flows."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 43,
       "attempts": 0,
       "deferred_attempts": 20,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-02T11:57:14Z"
     },
     {
       "id": "app-295",
