@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -1260,13 +1260,15 @@
       "accept": [
         "ops-core/verify.sh rb-proxy exits 0"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 52,
       "attempts": 0,
       "deferred_attempts": 28,
       "reopened_count": 0,
       "needs_human_requeued": 1,
-      "requeued_at": "2026-12-12T01:23:16Z"
+      "requeued_at": "2026-12-12T01:23:16Z",
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-02T06:44:09Z"
     },
     {
       "id": "app-087",
