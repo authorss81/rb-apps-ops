@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4811,11 +4811,13 @@
         "Pcap writing respects snaplen and packet limits and remains readable after interruption.",
         "Malformed frames are reported or skipped without crashing the capture loop."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 44,
       "attempts": 0,
       "deferred_attempts": 21,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-2",
+      "claimed_at": "2027-01-02T13:43:18Z"
     },
     {
       "id": "app-284",
