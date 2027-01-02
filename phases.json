@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -3245,11 +3245,13 @@
         "ops-core/verify.sh app-stern exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 6,
       "deferred_attempts": 63,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-2",
+      "claimed_at": "2027-01-02T10:28:18Z"
     },
     {
       "id": "app-fix-199",
