@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -5904,13 +5904,11 @@
         "Broken symlinks, unreadable directories, and empty folders render explicit states.",
         "Terminal dimensions and resize events redraw the layout without artifacts."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 44,
       "attempts": 0,
-      "deferred_attempts": 18,
-      "reopened_count": 0,
-      "claimed_by": "worker-4",
-      "claimed_at": "2027-01-02T12:01:33Z"
+      "deferred_attempts": 19,
+      "reopened_count": 0
     },
     {
       "id": "app-340",
