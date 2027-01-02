@@ -1,0 +1,414 @@
+// app-dog edge-case and failure-path suite.
+// Adds hardening coverage beyond the original functional suite.
+
+test "wire edge: fractional bytes, oversized counts and invalid queries are rejected"
+    import app_dog_wire
+    set fractional to [0, 1, 129, 128, 0, 1, 0, 0, 0, 0, 0, 0, 1.5]
+    set parsed_fractional to app_dog_wire.dw_parse(fractional)
+    expect parsed_fractional.ok to be no
+    expect contains(parsed_fractional.message, "byte values") to be yes
+    expect app_dog_wire.dw_parse([0, 1, 2]).ok to be no
+    expect contains(app_dog_wire.dw_parse([0, 1, 2]).message, "header") to be yes
+    set huge_counts to [0, 1, 0, 0, 16, 1, 0, 0, 0, 0, 0, 0]
+    expect app_dog_wire.dw_parse(huge_counts).ok to be no
+    expect contains(app_dog_wire.dw_parse(huge_counts).message, "too many records") to be yes
+    expect app_dog_wire.dw_build_query("bad..name", 1, 1, 1, yes).ok to be no
+    set long_label to ""
+    while length(long_label) < 64
+        set long_label to long_label + "a"
+    end
+    expect app_dog_wire.dw_build_query(long_label + ".example.test", 1, 1, 1, yes).ok to be no
+    expect app_dog_wire.dw_encode_name("") to be [0]
+    expect app_dog_wire.dw_encode_name(".") to be [0]
+end
+
+test "wire edge: numeric aliases, helper bounds and base64url stay bounded"
+    import app_dog_wire
+    expect app_dog_wire.dw_type_number(" aaaa ").value to be 28
+    expect app_dog_wire.dw_type_number("999999999999999999999999999").ok to be no
+    expect app_dog_wire.dw_type_number("TYPE999999999999999999999999999").ok to be no
+    expect app_dog_wire.dw_type_number("").ok to be no
+    expect app_dog_wire.dw_type_number("TYPE").ok to be no
+    expect app_dog_wire.dw_type_name(65535) to be "TYPE65535"
+    expect app_dog_wire.dw_class_name(2) to be "CLASS2"
+    expect app_dog_wire.dw_rcode_text(4095) to be "RCODE4095"
+    expect app_dog_wire.dw_byte(-5) to be 0
+    expect app_dog_wire.dw_byte(999) to be 255
+    expect app_dog_wire.dw_byte("x") to be 0
+    expect app_dog_wire.dw_byte(2.9) to be 2
+    expect app_dog_wire.dw_u16(70000) to be [255, 255]
+    expect app_dog_wire.dw_u32(-1) to be [0, 0, 0, 0]
+    expect app_dog_wire.dw_rdata_txt([""]) to be [0]
+    expect app_dog_wire.dw_parse_ipv4_text(" 192.0.2.1 ") to be [192, 0, 2, 1]
+    expect app_dog_wire.dw_parse_ipv4_text("192.0.2.256") to be []
+    expect app_dog_wire.dw_parse_ipv4_text("192.0.2.-1") to be []
+    expect app_dog_wire.dw_parse_ipv6_text("::ffff:192.0.2.1") to be []
+    expect app_dog_wire.dw_format_hex_group(0) to be "0"
+    expect app_dog_wire.dw_format_hex_group(255) to be "ff"
+    expect app_dog_wire.dw_base64url_bytes([0, 1, 2, 3, 4]) to be "AAECAwQ"
+    expect app_dog_wire.dw_base64url_bytes([255, 255, 255]) to be "____"
+    expect app_dog_wire.dw_base64url_bytes([]) to be ""
+end
+
+test "resolver edge: ports require integers and names reject empty labels"
+    import app_dog_resolver
+    expect app_dog_resolver.dr_resolver_valid("udp", "dns.example.test:53.5").ok to be no
+    expect app_dog_resolver.dr_resolver_valid("udp", "dns.example.test:1e2").ok to be no
+    expect app_dog_resolver.dr_resolver_valid("udp", "dns.example.test:+53").ok to be no
+    expect app_dog_resolver.dr_resolver_valid("tcp", "dns.example.test:000000").ok to be no
+    expect app_dog_resolver.dr_resolver_valid("https", "https://dns.example.test:53.5/resolve").ok to be no
+    expect app_dog_resolver.dr_resolver_valid("https", "https://dns.example.test:1e2/resolve").ok to be no
+    expect app_dog_resolver.dr_name_valid("net.example.test.").ok to be yes
+    expect app_dog_resolver.dr_name_valid("net.example.test..").ok to be no
+    expect app_dog_resolver.dr_name_valid("bad..name").ok to be no
+    expect app_dog_resolver.dr_name_valid("é.example.test").ok to be no
+    expect app_dog_resolver.dr_clean_name("net.example.test.") to be "net.example.test"
+    expect app_dog_resolver.dr_default_resolver("udp") to be "1.1.1.1:53"
+    expect app_dog_resolver.dr_default_resolver("tcp") to be "1.1.1.1:53"
+    expect app_dog_resolver.dr_default_resolver("tls") to be "1.1.1.1:853"
+    expect app_dog_resolver.dr_default_resolver("https") to be "https://dns.google/resolve"
+end
+
+test "resolver edge: retry backoff is bounded for huge attempts and odd inputs"
+    import app_dog_resolver
+    set options to {retry_delay_ms: 100, max_backoff_ms: 250}
+    expect app_dog_resolver.dr_retry_delay(options, 1000000) to be 250
+    expect app_dog_resolver.dr_retry_delay(options, "oops") to be 100
+    expect app_dog_resolver.dr_retry_delay({retry_delay_ms: 10000, max_backoff_ms: 50}, 1) to be 50
+    expect app_dog_resolver.dr_retry_delay({retry_delay_ms: 0, max_backoff_ms: 0}, 5) to be 0
+    expect app_dog_resolver.dr_retry_delay({retry_delay_ms: "bad", max_backoff_ms: "bad"}, 3) to be 0
+end
+
+test "resolver edge: json ttl, status and malformed response validation"
+    import app_dog_resolver
+    expect app_dog_resolver.dr_json_ttl({TTL: -5}) to be 0
+    expect app_dog_resolver.dr_json_ttl({ttl: "123"}) to be 123
+    expect app_dog_resolver.dr_json_ttl({TTL: 999999999999}) to be 4294967295
+    expect app_dog_resolver.dr_json_ttl({TTL: "abc"}) to be 0
+    expect app_dog_resolver.dr_json_ttl({}) to be 0
+    set request to {name: "x.example.test", qtype: 1, type: "A", id: 5}
+    expect app_dog_resolver.dr_message_from_json({Status: 1.5}, request).ok to be no
+    expect app_dog_resolver.dr_message_from_json({Status: 4096}, request).ok to be no
+    expect app_dog_resolver.dr_message_from_json({Status: "0"}, request).ok to be no
+    set bad_questions to {qr: 1, opcode: 0, id: 5, questions: "nope"}
+    expect app_dog_resolver.dr_validate_response(request, bad_questions).ok to be no
+    expect contains(app_dog_resolver.dr_validate_response(request, bad_questions).message, "question section") to be yes
+    expect app_dog_resolver.dr_soa_from_text("too few fields") is nothing to be yes
+    expect app_dog_resolver.dr_txt_from_text("plain text") to be ["plain text"]
+    expect app_dog_resolver.dr_txt_from_text("\"a b\" \"c\"") to be ["a b", "c"]
+    expect app_dog_resolver.dr_json_type_number("TYPE99") to be 99
+    expect app_dog_resolver.dr_json_type_number(1.9) to be 0
+    expect app_dog_resolver.dr_json_type_number(-1) to be 0
+    expect app_dog_resolver.dr_json_type_number(0) to be 0
+    expect app_dog_resolver.dr_json_type_number(65536) to be 0
+    expect app_dog_resolver.dr_dotted_name("ns.example.test") to be "ns.example.test."
+    expect app_dog_resolver.dr_dotted_name("ns.example.test.") to be "ns.example.test."
+end
+
+test "resolver edge: default raw transport is blocked and aliases canonicalize"
+    import app_dog_resolver
+    import app_dog_fixtures
+    set blocked to app_dog_resolver.dr_call_transport(nothing, {protocol: "udp"})
+    expect blocked.ok to be no
+    expect blocked.code to be "blocked"
+    expect blocked.retryable to be no
+    expect contains(blocked.message, "BLOCKED_BY_CORE") to be yes
+    expect app_dog_resolver.dr_resolve_many("net.example.test", [], {}) to be []
+    set alias to app_dog_fixtures.fx_resolve("raw.example.test", "99", {})
+    expect alias.exit_code to be 0
+    expect alias.query.type to be "TYPE99"
+    expect alias.records[0].type to be "TYPE99"
+    expect alias.records[0].ttl to be 7
+    expect app_dog_resolver.dr_strip_tcp_prefix("tls", [0, 2, 1, 2]) to be [1, 2]
+    set url to app_dog_resolver.dr_doh_url("", "net.example.test.", "A")
+    expect contains(url, "https://dns.google/resolve?name=net.example.test&type=A") to be yes
+    expect app_dog_resolver.dr_percent_encode("a/b") to be "a%2Fb"
+end
+
+test "render edge: octal flags, color modes and formatting helpers"
+    import app_dog_render
+    expect app_dog_render.rn_parse_octal("02") to be 2
+    expect app_dog_render.rn_parse_octal(" 10 ") to be 8
+    expect app_dog_render.rn_parse_octal("") is nothing to be yes
+    expect app_dog_render.rn_parse_octal("8") is nothing to be yes
+    expect app_dog_render.rn_parse_octal("x") is nothing to be yes
+    expect app_dog_render.rn_fdinfo_is_tty("flags:\t02\n") to be yes
+    expect app_dog_render.rn_fdinfo_is_tty("other: 1\nflags:\t0100002\n") to be yes
+    expect app_dog_render.rn_fdinfo_is_tty("flags:\t01\n") to be no
+    expect app_dog_render.rn_fdinfo_is_tty("flags:\tnot-octal\n") to be no
+    expect app_dog_render.rn_fdinfo_is_tty(nothing) to be no
+    expect app_dog_render.rn_color_enabled("ALWAYS") to be yes
+    expect app_dog_render.rn_color_enabled("true") to be yes
+    expect app_dog_render.rn_color_enabled("no") to be no
+    expect app_dog_render.rn_color_enabled("0") to be no
+    expect app_dog_render.rn_colorize("x", "31", no) to be "x"
+    expect contains(app_dog_render.rn_colorize("x", "31", yes), "\u001b[31mx\u001b[0m") to be yes
+    expect app_dog_render.rn_pad_left("7", 3) to be "  7"
+    expect app_dog_render.rn_pad_right("x", 3) to be "x  "
+    expect app_dog_render.rn_max(3, 5) to be 5
+    expect app_dog_render.rn_type_color("TYPE99") to be "37"
+    expect app_dog_render.rn_text(nothing) to be ""
+    expect app_dog_render.rn_text(12) to be "12"
+end
+
+test "cli edge: numeric options reject fractions exponents signs and overflow"
+    import app_dog_fixtures
+    set exponent to app_dog_fixtures.fx_cli(["net.example.test", "--timeout", "1e2"])
+    expect exponent.exit_code to be 1
+    expect contains(exponent.stderr, "timeout") to be yes
+    set decimal to app_dog_fixtures.fx_cli(["net.example.test", "--timeout", "5.0"])
+    expect decimal.exit_code to be 1
+    expect contains(decimal.stderr, "timeout") to be yes
+    set plus to app_dog_fixtures.fx_cli(["net.example.test", "--timeout", "+5"])
+    expect plus.exit_code to be 1
+    expect contains(plus.stderr, "timeout") to be yes
+    set huge to app_dog_fixtures.fx_cli(["net.example.test", "--retries", "99999999999999999999"])
+    expect huge.exit_code to be 1
+    expect contains(huge.stderr, "retries") to be yes
+    set bad_id to app_dog_fixtures.fx_cli(["net.example.test", "--id", "65536"])
+    expect bad_id.exit_code to be 1
+    expect contains(bad_id.stderr, "query id") to be yes
+    set missing to app_dog_fixtures.fx_cli(["net.example.test", "--resolver"])
+    expect missing.exit_code to be 1
+    expect contains(missing.stderr, "missing value") to be yes
+end
+
+test "cli edge: numeric type aliases canonicalize and deduplicate"
+    import app_dog_fixtures
+    set run to app_dog_fixtures.fx_cli(["raw.example.test", "99", "--json"])
+    expect run.exit_code to be 0
+    set parsed to json.parse(run.output)
+    expect parsed.query.type to be "TYPE99"
+    expect parsed.records[0].type to be "TYPE99"
+    set deduped to app_dog_fixtures.fx_cli(["raw.example.test", "99", "TYPE99", "--json"])
+    expect deduped.exit_code to be 0
+    set deduped_parsed to json.parse(deduped.output)
+    expect "results" is in keys(deduped_parsed) to be no
+    expect deduped_parsed.query.type to be "TYPE99"
+    set mx to app_dog_fixtures.fx_cli(["net.example.test", "mx", "--json"])
+    expect mx.exit_code to be 0
+    expect json.parse(mx.output).query.type to be "MX"
+end
+
+test "fixtures edge: helper defaults and combined cli text stay deterministic"
+    import app_dog_fixtures
+    set state to app_dog_fixtures.fx_state()
+    expect state.calls to be 0
+    expect app_dog_fixtures.fx_option({a: 1}, "a", 9) to be 1
+    expect app_dog_fixtures.fx_option({}, "a", 9) to be 9
+    expect app_dog_fixtures.fx_replace_byte([1, 2, 3], 1, 9) to be [1, 9, 3]
+    expect app_dog_fixtures.fx_replace_byte([1, 2, 3], 9, 9) to be [1, 2, 3]
+    set overrides to app_dog_fixtures.fx_overrides({timeout: 7})
+    expect overrides.timeout to be 7
+    expect overrides.sleep_enabled to be no
+    expect overrides.transport_state.calls to be 0
+    set spec to app_dog_fixtures.fx_spec("x.example.test", "A", "192.0.2.1", 5)
+    expect spec.type_num to be 1
+    expect length(spec.rdata) to be 4
+    set combined to app_dog_fixtures.fx_cli_text(["missing.example.test", "A"])
+    expect contains(combined, "AUTHORITY SECTION:") to be yes
+    expect contains(combined, "NXDOMAIN") to be yes
+end
+
+
+test "edge: malformed DoH JSON types preferences and records are rejected"
+    import app_dog_resolver
+    set request to {name: "x.example.test", qtype: 1, type: "A", id: 9}
+    set echo to [{name: "x.example.test", type: "A"}]
+    set bad_types to [-1, 0, 1.5, 65536, "BOGUS", nothing, yes]
+    for each bad_type in bad_types
+        set result to app_dog_resolver.dr_message_from_json({Status: 0, Question: echo, Answer: [{name: "x.example.test", type: bad_type, TTL: 1, data: "192.0.2.1"}]}, request)
+        expect result.ok to be no
+        expect contains(result.message, "type") to be yes
+    end
+    set bad_mx_values to ["65536 mail.example.test", "-1 mail.example.test", "1.5 mail.example.test", "10", "10 ", "70000 mail.example.test"]
+    for each bad_mx in bad_mx_values
+        set mx_result to app_dog_resolver.dr_message_from_json({Status: 0, Question: echo, Answer: [{name: "x.example.test", type: "MX", TTL: 1, data: bad_mx}]}, request)
+        expect mx_result.ok to be no
+    end
+    set good_mx to app_dog_resolver.dr_message_from_json({Status: 0, Question: echo, Answer: [{name: "x.example.test", type: "MX", TTL: 1, data: "0 mail.example.test"}]}, request)
+    expect good_mx.ok to be yes
+    expect good_mx.answers[0].preference to be 0
+    expect good_mx.answers[0].target to be "mail.example.test."
+    set bad_soa to app_dog_resolver.dr_message_from_json({Status: 0, Question: echo, Answer: [{name: "x.example.test", type: "SOA", TTL: 1, data: "ns.example.test host.example.test 1.5 2 3 4 5"}]}, request)
+    expect bad_soa.ok to be no
+    set bad_a to app_dog_resolver.dr_message_from_json({Status: 0, Question: echo, Answer: [{name: "x.example.test", type: "A", TTL: 1, data: "999.0.0.1"}]}, request)
+    expect bad_a.ok to be no
+    set missing_data to app_dog_resolver.dr_message_from_json({Status: 0, Question: echo, Answer: [{name: "x.example.test", type: "A", TTL: 1}]}, request)
+    expect missing_data.ok to be no
+    set non_list_answer to app_dog_resolver.dr_message_from_json({Status: 0, Question: echo, Answer: "nope"}, request)
+    expect non_list_answer.ok to be no
+    expect contains(non_list_answer.message, "list") to be yes
+    set non_record_answer to app_dog_resolver.dr_message_from_json({Status: 0, Question: echo, Answer: ["nope"]}, request)
+    expect non_record_answer.ok to be no
+    expect contains(non_record_answer.message, "object") to be yes
+    set missing_qtype to app_dog_resolver.dr_message_from_json({Status: 0, Question: [{name: "x.example.test"}], Answer: []}, request)
+    expect missing_qtype.ok to be no
+    set extra_questions to app_dog_resolver.dr_message_from_json({Status: 0, Question: [{name: "x.example.test", type: "A"}, {name: "x.example.test", type: "A"}], Answer: []}, request)
+    expect extra_questions.ok to be no
+    set bad_class to app_dog_resolver.dr_message_from_json({Status: 0, Question: [{name: "x.example.test", type: "A", class: 3}], Answer: []}, request)
+    expect bad_class.ok to be no
+end
+
+test "edge: JSON record count caps reject oversized sections"
+    import app_dog_resolver
+    set request to {name: "x.example.test", qtype: 1, type: "A", id: 9}
+    set echo to [{name: "x.example.test", type: "A"}]
+    set many to []
+    set count_index to 0
+    while count_index < 4097
+        set many to push(many, {name: "x.example.test", type: "A", TTL: 1, data: "192.0.2.1"})
+        set count_index to count_index + 1
+    end
+    set capped to app_dog_resolver.dr_message_from_json({Status: 0, Question: echo, Answer: many}, request)
+    expect capped.ok to be no
+    expect contains(capped.message, "too many") to be yes
+end
+
+test "edge: DoH transport enforces https timeout and response size caps"
+    import app_dog_resolver
+    expect app_dog_resolver.dr_resolver_valid("https", "http://dns.example.test/resolve").ok to be no
+    expect app_dog_resolver.dr_resolver_valid("https", "HTTPS://dns.example.test/resolve").ok to be yes
+    expect app_dog_resolver.dr_resolver_valid("https", "ftp://dns.example.test/resolve").ok to be no
+    expect app_dog_resolver.dr_resolver_valid("https", "https://dns.example.test/resolve\u001b").ok to be no
+    set downgraded to app_dog_resolver.dr_doh_url("http://dns.example.test/resolve", "x.example.test", "A")
+    expect text.starts_with(downgraded, "https://") to be yes
+    expect contains(downgraded, "http://") to be no
+    set plain to app_dog_resolver.dr_call_transport(nothing, {protocol: "https", url: "http://dns.example.test/resolve", timeout: 5})
+    expect plain.ok to be no
+    expect plain.retryable to be no
+    expect contains(plain.message, "https") to be yes
+    set bad_timeout to app_dog_resolver.dr_call_transport(nothing, {protocol: "https", url: "https://dns.example.test/resolve", timeout: 0})
+    expect bad_timeout.ok to be no
+    expect bad_timeout.retryable to be no
+    expect contains(bad_timeout.message, "timeout") to be yes
+    set huge_url to "https://dns.example.test/" + text.pad("", 8192, "a")
+    set huge_url_result to app_dog_resolver.dr_call_transport(nothing, {protocol: "https", url: huge_url, timeout: 5})
+    expect huge_url_result.ok to be no
+    expect huge_url_result.retryable to be no
+    expect contains(huge_url_result.message, "URL") to be yes
+    expect app_dog_resolver.dr_doh_timeout_valid(5) to be yes
+    expect app_dog_resolver.dr_doh_timeout_valid(0) to be no
+    expect app_dog_resolver.dr_doh_timeout_valid(3601) to be no
+    expect app_dog_resolver.dr_doh_timeout_valid(2.5) to be no
+    expect app_dog_resolver.dr_doh_timeout_valid("5") to be no
+    expect app_dog_resolver.dr_doh_time_exceeded(10, 16, 5) to be yes
+    expect app_dog_resolver.dr_doh_time_exceeded(10, 14.9, 5) to be no
+    expect app_dog_resolver.dr_doh_body_json("{\"Status\":0}").ok to be yes
+    set huge_body to text.pad("", 1000000, "x") + text.pad("", 48577, "x")
+    set huge_body_result to app_dog_resolver.dr_doh_body_json(huge_body)
+    expect huge_body_result.ok to be no
+    expect contains(huge_body_result.message, "exceeds") to be yes
+    set invalid_body to app_dog_resolver.dr_doh_body_json("not json")
+    expect invalid_body.ok to be no
+end
+
+test "edge: query ids use CSPRNG material and parse hex safely"
+    import app_dog_resolver
+    expect app_dog_resolver.dr_parse_hex_id("deadbeef-0000-4000-8000-000000000000") to be 57005
+    expect app_dog_resolver.dr_parse_hex_id("xyz") is nothing to be yes
+    set generated to app_dog_resolver.dr_random_query_id()
+    expect is_number(generated) to be yes
+    expect generated >= 0 to be yes
+    expect generated <= 65535 to be yes
+    expect generated - generated is 0 to be yes
+    set options to app_dog_resolver.dr_options({id: "not-a-number", resolver: "dns.example.test:53"})
+    set built to app_dog_resolver.dr_request_for("x.example.test", "A", 1, options)
+    expect built.ok to be yes
+    expect is_number(built.request.id) to be yes
+    expect built.request.id >= 0 to be yes
+    expect built.request.id <= 65535 to be yes
+end
+
+test "edge: wire RDATA exact lengths and TXT quoting are enforced"
+    import app_dog_wire
+    set build to app_dog_wire.dw_build_query("edge.example.test", 1, 1, 41, yes)
+    set trailing_cname to app_dog_wire.dw_append_bytes(app_dog_wire.dw_rdata_name("alias.example.test"), [0])
+    set cname_response to app_dog_wire.dw_build_response(build.wire, 0, {}, [{name: "edge.example.test.", type_num: 5, class_num: 1, ttl: 30, rdata: trailing_cname}], [], [])
+    set cname_parsed to app_dog_wire.dw_parse(cname_response.wire)
+    expect cname_parsed.ok to be no
+    expect contains(cname_parsed.message, "trailing") to be yes
+    set trailing_mx to app_dog_wire.dw_append_bytes(app_dog_wire.dw_rdata_mx(10, "mail.example.test"), [0])
+    set mx_response to app_dog_wire.dw_build_response(build.wire, 0, {}, [{name: "edge.example.test.", type_num: 15, class_num: 1, ttl: 30, rdata: trailing_mx}], [], [])
+    set mx_parsed to app_dog_wire.dw_parse(mx_response.wire)
+    expect mx_parsed.ok to be no
+    expect contains(mx_parsed.message, "trailing") to be yes
+    set trailing_soa to app_dog_wire.dw_append_bytes(app_dog_wire.dw_rdata_soa("ns.example.test", "host.example.test", 1, 2, 3, 4, 5), [0])
+    set soa_response to app_dog_wire.dw_build_response(build.wire, 0, {}, [{name: "edge.example.test.", type_num: 6, class_num: 1, ttl: 30, rdata: trailing_soa}], [], [])
+    set soa_parsed to app_dog_wire.dw_parse(soa_response.wire)
+    expect soa_parsed.ok to be no
+    expect contains(soa_parsed.message, "rdata") to be yes
+    set txt_build to app_dog_wire.dw_build_query("txt.example.test", 16, 1, 42, yes)
+    set txt_response to app_dog_wire.dw_build_response(txt_build.wire, 0, {}, [{name: "txt.example.test.", type_num: 16, class_num: 1, ttl: 30, rdata: app_dog_wire.dw_rdata_txt(["say \"hi\" \\ path"])}], [], [])
+    set txt_parsed to app_dog_wire.dw_parse(txt_response.wire)
+    expect txt_parsed.ok to be yes
+    expect contains(txt_parsed.answers[0].data, "\\\"hi\\\"") to be yes
+    expect contains(txt_parsed.answers[0].data, "\\\\") to be yes
+end
+
+test "edge: pointer chains are bounded against CPU denial of service"
+    import app_dog_wire
+    set chain to [0, 1, 129, 128, 0, 1, 0, 0, 0, 0, 0, 0]
+    set chain_index to 0
+    while chain_index < 300
+        set chain_target to 12 + (chain_index + 1) * 2
+        set chain to push(chain, 192 + math.floor(chain_target / 256) % 64)
+        set chain to push(chain, chain_target % 256)
+        set chain_index to chain_index + 1
+    end
+    set chain to push(chain, 0)
+    set parsed to app_dog_wire.dw_parse(chain)
+    expect parsed.ok to be no
+    expect contains(parsed.message, "too many") to be yes
+end
+
+test "edge: CLI rejects equals values on flags and empty option values"
+    import app_dog_fixtures
+    set flag_args to [["net.example.test", "--json=yes"], ["--help=1"], ["--version=x"], ["net.example.test", "--quiet=true"], ["net.example.test", "--short=1"], ["net.example.test", "--tcp-fallback=no"], ["net.example.test", "--no-tcp-fallback=yes"], ["net.example.test", "--no-color=1"], ["net.example.test", "--plain=1"]]
+    for each flag_arg in flag_args
+        set run to app_dog_fixtures.fx_cli(flag_arg)
+        expect run.exit_code to be 1
+        expect contains(run.stderr, "does not take a value") to be yes
+    end
+    set empty_type to app_dog_fixtures.fx_cli(["net.example.test", "--type="])
+    expect empty_type.exit_code to be 1
+    expect contains(empty_type.stderr, "missing value") to be yes
+    set empty_timeout to app_dog_fixtures.fx_cli(["net.example.test", "--timeout="])
+    expect empty_timeout.exit_code to be 1
+    expect contains(empty_timeout.stderr, "missing value") to be yes
+    set missing_next to app_dog_fixtures.fx_cli(["net.example.test", "--type", "--json"])
+    expect missing_next.exit_code to be 1
+    expect contains(missing_next.stderr, "missing value") to be yes
+end
+
+test "edge: rendered text and stderr sanitize terminal control characters"
+    import app_dog_fixtures
+    import app_dog_render
+    set evil to "bad\u001b[31m\nred"
+    expect app_dog_render.rn_sanitize(evil) to be "bad?[31m?red"
+    expect app_dog_render.rn_sanitize("x" + bytes.text([194, 155]) + "y") to be "x?y"
+    expect app_dog_render.rn_sanitize("caf\u00e9") to be "caf\u00e9"
+    set result to app_dog_fixtures.fx_resolve("net.example.test", "A", {})
+    set bad_record to result.records[0]
+    set bad_record.name to evil
+    set bad_record.data to evil
+    set result.records to [bad_record]
+    set bad_query to result.query
+    set bad_query.resolver to evil
+    set result.query to bad_query
+    set result.message to evil
+    set result.warnings to [evil]
+    set rendered to app_dog_render.rn_render_text(result, {color: "never"})
+    expect contains(rendered, "\u001b") to be no
+    expect contains(rendered, "bad?[31m?red") to be yes
+    set json_out to app_dog_render.rn_render_json(result)
+    expect contains(json_out, "\u001b") to be no
+    expect contains(json_out, bytes.text([194, 155])) to be no
+    expect contains(json_out, "bad?[31m?red") to be yes
+    set run to app_dog_fixtures.fx_cli(["bad\u001b[31m", "A"])
+    expect run.exit_code to be 1
+    expect contains(run.stderr, "\u001b") to be no
+    set doh_plain to app_dog_fixtures.fx_resolve("net.example.test", "A", {protocol: "https", resolver: "http://fixture.test/resolve", attempts: 1})
+    expect doh_plain.exit_code to be 1
+    expect contains(doh_plain.message, "https") to be yes
+end

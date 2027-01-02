@@ -1,0 +1,474 @@
+// Text-table and JSON renderers for app-dog results.
+module app_dog_render
+    constant RN_APP_NAME to "app-dog"
+    constant RN_APP_VERSION to "0.1.0"
+    constant RN_RESET to "\u001b[0m"
+    constant RN_MAX_DATA_WIDTH to 240
+
+    to rn_cp_text(cp)
+        if cp < 128 then
+            give back bytes.text([cp])
+        end
+        if cp < 2048 then
+            give back bytes.text([192 + math.floor(cp / 64), 128 + cp % 64])
+        end
+        if cp < 65536 then
+            give back bytes.text([224 + math.floor(cp / 4096), 128 + math.floor(cp / 64) % 64, 128 + cp % 64])
+        end
+        give back bytes.text([240 + math.floor(cp / 262144), 128 + math.floor(cp / 4096) % 64, 128 + math.floor(cp / 64) % 64, 128 + cp % 64])
+    end
+
+    to rn_cp_is_control(cp)
+        if cp < 32 or cp is 127 then
+            give back yes
+        end
+        if cp >= 128 and cp <= 159 then
+            give back yes
+        end
+        if cp >= 8232 and cp <= 8238 then
+            give back yes
+        end
+        if cp >= 8288 and cp <= 8297 then
+            give back yes
+        end
+        if cp >= 8203 and cp <= 8207 then
+            give back yes
+        end
+        if cp >= 65279 and cp <= 65279 then
+            give back yes
+        end
+        if cp >= 1564 and cp <= 1564 then
+            give back yes
+        end
+        give back no
+    end
+
+    to rn_sanitize(value)
+        if value is nothing then
+            give back ""
+        end
+        if is_text(value) is no then
+            set value to to_text(value)
+        end
+        if regex.is_match(value, "^[\\x00-\\x7F]*$") then
+            give back regex.replace(value, "[\\x00-\\x1F\\x7F]", "?")
+        end
+        set sn_bytes to bytes.from_text(value)
+        set sn_out to ""
+        set sn_i to 0
+        while sn_i < length(sn_bytes)
+            set sn_b0 to sn_bytes[sn_i]
+            set sn_cp to sn_b0
+            set sn_need to 0
+            set sn_valid to yes
+            if sn_b0 < 128 then
+                set sn_i to sn_i + 1
+            else
+                if sn_b0 >= 194 and sn_b0 <= 223 then
+                    set sn_cp to sn_b0 - 192
+                    set sn_need to 1
+                else if sn_b0 >= 224 and sn_b0 <= 239 then
+                    set sn_cp to sn_b0 - 224
+                    set sn_need to 2
+                else if sn_b0 >= 240 and sn_b0 <= 244 then
+                    set sn_cp to sn_b0 - 240
+                    set sn_need to 3
+                else
+                    set sn_valid to no
+                end
+                if sn_valid is yes and sn_i + sn_need >= length(sn_bytes) then
+                    set sn_valid to no
+                end
+                if sn_valid is yes then
+                    set sn_k to 0
+                    while sn_k < sn_need and sn_valid is yes
+                        set sn_cont to sn_bytes[sn_i + 1 + sn_k]
+                        if sn_cont < 128 or sn_cont > 191 then
+                            set sn_valid to no
+                        else
+                            set sn_cp to sn_cp * 64 + (sn_cont - 128)
+                        end
+                        set sn_k to sn_k + 1
+                    end
+                end
+                if sn_valid is yes then
+                    if sn_need is 2 and sn_cp < 2048 then
+                        set sn_valid to no
+                    end
+                    if sn_need is 3 and sn_cp < 65536 then
+                        set sn_valid to no
+                    end
+                    if sn_cp > 1114111 or (sn_cp >= 55296 and sn_cp <= 57343) then
+                        set sn_valid to no
+                    end
+                end
+                if sn_valid is no then
+                    set sn_out to sn_out + "?"
+                    set sn_i to sn_i + 1
+                else
+                    set sn_i to sn_i + 1 + sn_need
+                end
+            end
+            if sn_valid is yes then
+                if rn_cp_is_control(sn_cp) is yes then
+                    set sn_out to sn_out + "?"
+                else
+                    set sn_out to sn_out + rn_cp_text(sn_cp)
+                end
+            end
+        end
+        give back sn_out
+    end
+
+    to rn_text(value)
+        if value is nothing then
+            give back ""
+        end
+        give back rn_sanitize(to_text(value))
+    end
+
+    to rn_pad_right(value, width)
+        set pr_out to rn_text(value)
+        while length(pr_out) < width
+            set pr_out to pr_out + " "
+        end
+        give back pr_out
+    end
+
+    to rn_pad_left(value, width)
+        set pl_out to rn_text(value)
+        while length(pl_out) < width
+            set pl_out to " " + pl_out
+        end
+        give back pl_out
+    end
+
+    to rn_colorize(value, code, enabled)
+        if enabled is no then
+            give back value
+        end
+        give back "\u001b[" + code + "m" + value + RN_RESET
+    end
+
+    to rn_type_color(type_name)
+        if type_name is "A" then
+            give back "32"
+        end
+        if type_name is "AAAA" then
+            give back "36"
+        end
+        if type_name is "MX" then
+            give back "35"
+        end
+        if type_name is "TXT" then
+            give back "33"
+        end
+        if type_name is "NS" then
+            give back "34"
+        end
+        if type_name is "SOA" then
+            give back "31"
+        end
+        if type_name is "CNAME" then
+            give back "35"
+        end
+        give back "37"
+    end
+
+    to rn_parse_octal(value)
+        set po_text to text.trim(rn_text(value))
+        if po_text is "" then
+            give back nothing
+        end
+        set po_number to 0
+        set po_index to 0
+        while po_index < length(po_text)
+            set po_char to text.slice(po_text, po_index, 1)
+            if text.contains("01234567", po_char) is no then
+                give back nothing
+            end
+            set po_number to po_number * 8 + to_number(po_char)
+            set po_index to po_index + 1
+        end
+        give back po_number
+    end
+
+    to rn_fdinfo_is_tty(fdinfo)
+        if is_text(fdinfo) is no then
+            give back no
+        end
+        for each fi_line in text.split(fdinfo, "\n")
+            if text.starts_with(fi_line, "flags:") then
+                set fi_flags to rn_parse_octal(text.trim(text.slice(fi_line, 6, length(fi_line) - 6)))
+                if fi_flags is nothing then
+                    give back no
+                end
+                give back fi_flags % 4 is 2
+            end
+        end
+        give back no
+    end
+
+    to rn_stdout_is_tty()
+        try
+            give back rn_fdinfo_is_tty(files.read("/proc/self/fdinfo/1"))
+        catch tty_error
+            give back no
+        end
+    end
+
+    to rn_color_enabled(mode)
+        set ce_mode to text.lowercase(text.trim(rn_text(mode)))
+        if ce_mode is "always" or ce_mode is "yes" or ce_mode is "true" or ce_mode is "1" then
+            give back yes
+        end
+        if ce_mode is "never" or ce_mode is "no" or ce_mode is "false" or ce_mode is "0" then
+            give back no
+        end
+        give back rn_stdout_is_tty()
+    end
+
+    to rn_max(a, b)
+        if a > b then
+            give back a
+        end
+        give back b
+    end
+
+    to rn_table_widths(records)
+        set tw_name to 4
+        set tw_type to 4
+        set tw_class to 5
+        set tw_ttl to 3
+        for each tw_rr in records
+            set tw_name to rn_max(tw_name, length(rn_text(tw_rr.name)))
+            set tw_type to rn_max(tw_type, length(rn_text(tw_rr.type)))
+            set tw_class to rn_max(tw_class, length(rn_text(tw_rr.class)))
+            set tw_ttl to rn_max(tw_ttl, length(to_text(tw_rr.ttl)))
+        end
+        give back {name: tw_name, type: tw_type, class: tw_class, ttl: tw_ttl}
+    end
+
+    to rn_table_header(widths, color)
+        set th_out to rn_pad_right("NAME", widths.name) + "  " + rn_pad_right("TYPE", widths.type) + "  " + rn_pad_right("CLASS", widths.class) + "  " + rn_pad_left("TTL", widths.ttl) + "  DATA"
+        if color is yes then
+            give back "\u001b[1m" + th_out + RN_RESET
+        end
+        give back th_out
+    end
+
+    to rn_table_row(rr, widths, color)
+        set tr_data to rn_text(rr.data)
+        if length(tr_data) > RN_MAX_DATA_WIDTH then
+            set tr_data to text.slice(tr_data, 0, RN_MAX_DATA_WIDTH) + "..."
+        end
+        set tr_name to rn_pad_right(rr.name, widths.name)
+        set tr_type to rn_pad_right(rr.type, widths.type)
+        set tr_class to rn_pad_right(rr.class, widths.class)
+        set tr_ttl to rn_pad_left(to_text(rr.ttl), widths.ttl)
+        if color is yes then
+            set tr_type to rn_colorize(tr_type, rn_type_color(rr.type), yes)
+        end
+        give back tr_name + "  " + tr_type + "  " + tr_class + "  " + tr_ttl + "  " + tr_data
+    end
+
+    to rn_section_lines(result, label, records, widths, color)
+        set sl_lines to []
+        if length(records) is 0 then
+            give back sl_lines
+        end
+        set sl_title to ";; " + label + " SECTION:"
+        if color is yes then
+            set sl_title to rn_colorize(sl_title, "36", yes)
+        end
+        set sl_lines to push(sl_lines, sl_title)
+        for each sl_rr in records
+            set sl_lines to push(sl_lines, rn_table_row(sl_rr, widths, color))
+        end
+        give back sl_lines
+    end
+
+    to app_dog_resolver_option_color(options)
+        if is_record(options) is no then
+            give back "auto"
+        end
+        if "color" is in keys(options) then
+            give back options.color
+        end
+        give back "auto"
+    end
+    to rn_flags_text(result)
+        set ft_flags to ["qr"]
+        if result.flags.authoritative is yes then
+            set ft_flags to push(ft_flags, "aa")
+        end
+        if result.flags.truncated is yes then
+            set ft_flags to push(ft_flags, "tc")
+        end
+        if result.flags.recursion_desired is yes then
+            set ft_flags to push(ft_flags, "rd")
+        end
+        if result.flags.recursion_available is yes then
+            set ft_flags to push(ft_flags, "ra")
+        end
+        give back text.join(ft_flags, " ")
+    end
+
+    to rn_render_text(result, options)
+        set rt_color to rn_color_enabled(app_dog_resolver_option_color(options))
+        set rt_lines to []
+        set rt_lines to push(rt_lines, ";; " + RN_APP_NAME + " " + RN_APP_VERSION)
+        set rt_lines to push(rt_lines, ";; ->>HEADER<<- opcode: QUERY, status: " + rn_text(result.rcode_text) + ", id: " + rn_text(result.query.id))
+        set rt_lines to push(rt_lines, ";; flags: " + rn_flags_text(result) + "; QUERY: " + rn_text(result.counts.question) + ", ANSWER: " + rn_text(result.counts.answer) + ", AUTHORITY: " + rn_text(result.counts.authority) + ", ADDITIONAL: " + rn_text(result.counts.additional))
+        set rt_lines to push(rt_lines, ";; protocol: " + rn_text(result.query.protocol) + ", resolver: " + rn_text(result.query.resolver) + ", attempts: " + rn_text(result.attempts))
+        if result.fallback is not nothing then
+            set rt_lines to push(rt_lines, ";; fallback: " + rn_text(result.fallback))
+        end
+        set rt_question_title to ";; QUESTION SECTION:"
+        if rt_color is yes then
+            set rt_question_title to rn_colorize(rt_question_title, "36", yes)
+        end
+        set rt_lines to push(rt_lines, rt_question_title)
+        for each rt_question in result.sections.question
+            set rt_lines to push(rt_lines, ";" + rn_text(rt_question.name) + "  " + rn_text(rt_question.class) + "  " + rn_text(rt_question.type))
+        end
+        set rt_widths to rn_table_widths(result.records)
+        if length(result.records) > 0 then
+            set rt_lines to push(rt_lines, rn_table_header(rt_widths, rt_color))
+            for each rt_line in rn_section_lines(result, "ANSWER", result.sections.answer, rt_widths, rt_color)
+                set rt_lines to push(rt_lines, rt_line)
+            end
+            for each rt_line in rn_section_lines(result, "AUTHORITY", result.sections.authority, rt_widths, rt_color)
+                set rt_lines to push(rt_lines, rt_line)
+            end
+            for each rt_line in rn_section_lines(result, "ADDITIONAL", result.sections.additional, rt_widths, rt_color)
+                set rt_lines to push(rt_lines, rt_line)
+            end
+        else
+            set rt_lines to push(rt_lines, ";; no resource records")
+        end
+        if result.message is not "" then
+            set rt_error to ";; ERROR: " + rn_text(result.message)
+            if rt_color is yes then
+                set rt_error to rn_colorize(rt_error, "31", yes)
+            end
+            set rt_lines to push(rt_lines, rt_error)
+        end
+        if length(result.warnings) > 0 then
+            for each rt_warning in result.warnings
+                set rt_lines to push(rt_lines, ";; WARNING: " + rn_text(rt_warning))
+            end
+        end
+        give back text.join(rt_lines, "\n")
+    end
+
+
+    to rn_json_string_list(values)
+        set jl_out to []
+        if is_list(values) is yes then
+            for each jl_value in values
+                set jl_out to push(jl_out, rn_sanitize(jl_value))
+            end
+        end
+        give back jl_out
+    end
+
+    to rn_json_soa(soa)
+        if is_record(soa) is no then
+            give back nothing
+        end
+        give back {
+            mname: rn_sanitize(soa.mname),
+            rname: rn_sanitize(soa.rname),
+            serial: soa.serial,
+            refresh: soa.refresh,
+            retry: soa.retry,
+            expire: soa.expire,
+            minimum: soa.minimum
+        }
+    end
+
+    to rn_json_rr(rr)
+        return {
+            name: rn_sanitize(rr.name),
+            type_num: rr.type_num,
+            type: rn_sanitize(rr.type),
+            class_num: rr.class_num,
+            class: rn_sanitize(rr.class),
+            ttl: rr.ttl,
+            data: rn_sanitize(rr.data),
+            section: rn_sanitize(rr.section),
+            preference: rr.preference,
+            target: rn_sanitize(rr.target),
+            txt: rn_json_string_list(rr.txt),
+            soa: rn_json_soa(rr.soa)
+        }
+    end
+
+    to rn_json_rr_list(records)
+        set jr_out to []
+        if is_list(records) is yes then
+            for each jr_record in records
+                set jr_out to push(jr_out, rn_json_rr(jr_record))
+            end
+        end
+        give back jr_out
+    end
+
+    to rn_json_question_list(questions)
+        set jq_out to []
+        if is_list(questions) is yes then
+            for each jq_question in questions
+                set jq_out to push(jq_out, {name: rn_sanitize(jq_question.name), type_num: jq_question.type_num, type: rn_sanitize(jq_question.type), class_num: jq_question.class_num, class: rn_sanitize(jq_question.class)})
+            end
+        end
+        give back jq_out
+    end
+
+    to rn_json_fallback(value)
+        if value is nothing then
+            give back nothing
+        end
+        give back rn_sanitize(value)
+    end
+
+    to rn_json_record(result)
+        set jr_sections to result.sections
+        give back {
+            schema: rn_sanitize(result.schema),
+            query: {name: rn_sanitize(result.query.name), type: rn_sanitize(result.query.type), class: rn_sanitize(result.query.class), protocol: rn_sanitize(result.query.protocol), resolver: rn_sanitize(result.query.resolver), id: result.query.id},
+            status: rn_sanitize(result.status),
+            exit_code: result.exit_code,
+            rcode: result.rcode,
+            rcode_text: rn_sanitize(result.rcode_text),
+            flags: result.flags,
+            counts: result.counts,
+            sections: {
+                question: rn_json_question_list(jr_sections.question),
+                answer: rn_json_rr_list(jr_sections.answer),
+                authority: rn_json_rr_list(jr_sections.authority),
+                additional: rn_json_rr_list(jr_sections.additional)
+            },
+            records: rn_json_rr_list(result.records),
+            attempts: result.attempts,
+            fallback: rn_json_fallback(result.fallback),
+            retry_delays: result.retry_delays,
+            message: rn_sanitize(result.message),
+            warnings: rn_json_string_list(result.warnings)
+        }
+    end
+
+    to rn_render_json(result)
+        give back json.stringify(rn_json_record(result))
+    end
+
+    to rn_render_json_many(results)
+        set jm_items to []
+        for each jm_result in results
+            set jm_items to push(jm_items, rn_json_record(jm_result))
+        end
+        give back json.stringify({schema: "app-dog/v1", results: jm_items})
+    end
+
+    export all
+end
