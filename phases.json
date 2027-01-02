@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -3602,11 +3602,13 @@
         "Supports running a named process subset and reports unknown process names non-zero.",
         "Shutdown escalates SIGTERM to SIGKILL after a timeout without orphaned children."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 53,
       "attempts": 0,
       "deferred_attempts": 21,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-02T11:32:55Z"
     },
     {
       "id": "app-219",
