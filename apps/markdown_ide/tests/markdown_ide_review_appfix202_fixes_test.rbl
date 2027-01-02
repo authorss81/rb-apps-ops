@@ -1,0 +1,111 @@
+test "appfix202 fixes: canonical two-line LF exact reads succeed and same-size variants fail closed"
+    import MarkdownStore
+    import MarkdownIde
+    import MarkdownEditor
+
+    set path to "tests/.mdi_appfix202_two_line_fix.md"
+    for each candidate in [path, path + ".bak", path + ".lock"]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+    files.write(path, "alpha\nbeta\n")
+    set loaded to MarkdownStore.load_document(path)
+    expect loaded.ok to be yes
+    expect loaded.text to be "alpha\nbeta\n"
+    set bounded to MarkdownStore.read_bounded(path, 64)
+    expect bounded.ok to be yes
+    expect bounded.text to be "alpha\nbeta\n"
+    set exact to MarkdownStore.read_exact_bounded_text(path, 64, 11)
+    expect exact.ok to be yes
+    expect exact.text to be "alpha\nbeta\n"
+    expect exact.code to be ""
+    set handle to files.open_lines(path)
+    set streamed to MarkdownStore.read_handle_bounded(handle, 64, 11)
+    MarkdownStore.close_handle_quiet(handle)
+    expect streamed.code to be "line_endings"
+    expect streamed.lines to be ["alpha", "beta"]
+    set canonical to MarkdownStore.realpath_text(path)
+    set confirmed to MarkdownStore.confirm_two_line_lf_snapshot(path, canonical, 64, streamed)
+    expect confirmed is nothing to be no
+    expect confirmed.text to be "alpha\nbeta\n"
+
+    // Same byte footprint (11 bytes), but CRLF internal without final newline
+    // must not be rewritten to LF bytes.
+    files.write(path, "alpha\r\nbeta")
+    expect MarkdownStore.read_bounded(path, 64).code to be "line_endings"
+    expect MarkdownStore.read_exact_bounded_text(path, 64, 11).code to be "line_endings"
+    expect MarkdownStore.confirm_two_line_lf_snapshot(path, canonical, 64, streamed) is nothing to be yes
+    // Unambiguous LF without trailing newline succeeds byte-exactly; stale
+    // expected sizes and extra bytes still fail closed.
+    files.write(path, "alpha\nbeta")
+    expect MarkdownStore.read_exact_bounded_text(path, 64, 10).text to be "alpha\nbeta"
+    files.write(path, "alpha\nbeta\n")
+    expect MarkdownStore.read_exact_bounded_text(path, 64, 10).code to be "changed"
+    expect MarkdownStore.read_exact_bounded_text(path, 64, 12).code to be "changed"
+    files.delete(path)
+end
+
+test "appfix202 fixes: CLI default session path for absolute in-cwd documents stays confined"
+    import MarkdownIde
+    import MarkdownStore
+    import MarkdownEditor
+    expect MarkdownStore.session_configure_key("appfix202-fixes-key") to be yes
+    set rel_doc to "tests/.mdi_appfix202_abs_session_doc.md"
+    set abs_doc to to_text(path.resolve(rel_doc))
+    set abs_session to abs_doc + ".session.json"
+    set rel_session to rel_doc + ".session.json"
+    for each candidate in [rel_doc, abs_doc + ".bak", rel_doc + ".bak", abs_doc + ".lock", rel_doc + ".lock", abs_session, abs_session + ".bak", abs_session + ".lock", rel_session, rel_session + ".bak", rel_session + ".lock"]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+    files.write(rel_doc, "# Absolute session\n")
+    set default_path to MarkdownStore.default_session_path(abs_doc)
+    expect default_path to be abs_session
+    expect MarkdownStore.session_document_path_canonical(abs_doc).ok to be yes
+    expect MarkdownStore.session_path_safe(abs_session) to be yes
+    expect MarkdownStore.session_target_unsafe(abs_session) to be no
+    expect MarkdownStore.session_path_unsafe(abs_session) to be no
+    // Absolute targets outside cwd remain rejected.
+    expect MarkdownStore.session_path_safe("/tmp/.mdi_appfix202_outside.session.json") to be no
+    expect MarkdownStore.session_target_unsafe("/tmp/.mdi_appfix202_outside.session.json") to be yes
+
+    set saved_cli to MarkdownIde.run(["--session-save", abs_doc])
+    expect saved_cli.ok to be yes
+    expect files.exists(abs_session) to be yes
+    set loaded_session to MarkdownStore.load_session(abs_session)
+    expect loaded_session.ok to be yes
+    expect loaded_session.state.path to be abs_doc
+    expect MarkdownEditor.text_of(loaded_session.state) to be "# Absolute session\n"
+
+    // Explicit absolute in-cwd session targets work for save and restore too.
+    set state to MarkdownEditor.new_editor("# Explicit\n", abs_doc)
+    set saved_explicit to MarkdownStore.save_session(state, abs_session)
+    expect saved_explicit.ok to be yes
+    expect MarkdownStore.load_session(abs_session).ok to be yes
+    set restored_cmd to MarkdownIde.apply_command(state, ":restore " + abs_session)
+    expect restored_cmd.ok to be yes
+    expect MarkdownEditor.text_of(restored_cmd.state) to be "# Explicit\n"
+
+    for each candidate in [rel_doc, abs_doc + ".bak", rel_doc + ".bak", abs_doc + ".lock", rel_doc + ".lock", abs_session, abs_session + ".bak", abs_session + ".lock", rel_session, rel_session + ".bak", rel_session + ".lock"]
+        if files.exists(candidate) then
+            files.delete(candidate)
+        end
+    end
+    MarkdownStore.session_clear_configured_key()
+end
+
+test "appfix202 fixes: snapshot digest verification rejects content drift"
+    import MarkdownStore
+    set path to "tests/.mdi_appfix202_digest_probe.md"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    files.write(path, "stable\nbody\n")
+    set canonical to MarkdownStore.realpath_text(path)
+    expect MarkdownStore.snapshot_text_matches(path, canonical, 64, 12, "stable\nbody\n") to be yes
+    expect MarkdownStore.snapshot_text_matches(path, canonical, 64, 12, "stable\nother\n") to be no
+    expect MarkdownStore.snapshot_text_matches(path, canonical, 64, 12, 42) to be no
+    files.delete(path)
+end
