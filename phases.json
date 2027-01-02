@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4217,11 +4217,13 @@
         "SQL queries over extracted timestamp/level/message fields return correct aggregates and can jump to matching lines.",
         "Opening a large generated log uses bounded memory, remains responsive to key input, and malformed lines are displayed without aborting the parser."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 52,
       "attempts": 0,
       "deferred_attempts": 19,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T11:43:17Z"
     },
     {
       "id": "app-253",
