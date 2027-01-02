@@ -1,0 +1,62 @@
+test "sysmon hardening: weak checkpoint keys are rejected and stale replay locks recover"
+    import sysmon_core
+    set isor12_state to ""
+    set isor12_state_tp to ""
+    set kw_path to ""
+    set kw_path_tp to ""
+    try
+        set isor12_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r12-state", "t")
+        set isor12_state_tp to text.slice(isor12_state, 5, length(isor12_state) - 5)
+        set isor12_key to isor12_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor12_state, isor12_key).ok to be yes
+        set kw_zeros to ""
+        set kw_round to 0
+        while kw_round < 64
+            set kw_zeros to kw_zeros + "0"
+            set kw_round to kw_round + 1
+        end
+        expect sysmon_core.checkpoint_key_text_valid("1") to be no
+        expect sysmon_core.checkpoint_key_text_valid("short-key") to be no
+        expect sysmon_core.checkpoint_key_text_valid(kw_zeros) to be no
+        expect sysmon_core.checkpoint_key_text_valid("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") to be yes
+        set kw_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-weak.key", "t")
+        set kw_path_tp to text.slice(kw_path, 5, length(kw_path) - 5)
+        files.write(kw_path, kw_zeros + "\n")
+        expect sysmon_core.checkpoint_integrity_key_from(kw_path) to be ""
+        files.delete(kw_path)
+        set kw_lock_path to sysmon_core.checkpoint_state_lock_path()
+        if files.exists(kw_lock_path) is yes then
+            files.delete(kw_lock_path)
+        end
+        if files.exists(kw_lock_path + ".reclaim") is yes then
+            files.delete(kw_lock_path + ".reclaim")
+        end
+        files.write(kw_lock_path, "1\n")
+        set kw_rejected to sysmon_core.checkpoint_state_lock_acquire()
+        expect kw_rejected.ok to be no
+        expect text.contains(kw_rejected.message, "invalid lock") to be yes
+        expect files.exists(kw_lock_path) to be yes
+        files.delete(kw_lock_path)
+        set kw_recovered to sysmon_core.checkpoint_state_lock_acquire()
+        expect kw_recovered.ok to be yes
+        expect sysmon_core.read_lock(kw_lock_path).ok to be yes
+        sysmon_core.checkpoint_state_lock_release(kw_lock_path)
+        expect files.exists(kw_lock_path) to be no
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor12_state_tp is not "" or kw_path_tp is not "" then
+            for each tpc44_clean_name in path.list("/tmp")
+                set tpc44_delete to no
+                if isor12_state_tp is not "" and text.starts_with(tpc44_clean_name, isor12_state_tp) then
+                    set tpc44_delete to yes
+                end
+                if kw_path_tp is not "" and text.starts_with(tpc44_clean_name, kw_path_tp) then
+                    set tpc44_delete to yes
+                end
+                if tpc44_delete is yes then
+                    files.delete("/tmp/" + tpc44_clean_name)
+                end
+            end
+        end
+    end
+end

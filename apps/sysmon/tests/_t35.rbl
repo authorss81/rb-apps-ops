@@ -1,0 +1,51 @@
+test "sysmon hardening: exclusive staging refuses existing files and symlink candidates"
+    import sysmon_core
+    set st_path to ""
+    set st_path_tp to ""
+    set st_file_path to ""
+    set st_file_path_tp to ""
+    try
+        set st_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-stage-candidate.tmp", "t")
+        set st_path_tp to text.slice(st_path, 5, length(st_path) - 5)
+        if files.exists(st_path) is yes then
+            files.delete(st_path)
+        end
+        set st_created to sysmon_core.stage_exclusive_candidate(st_path, "hello")
+        expect st_created.ok to be yes
+        expect files.read(st_path) to be "hello"
+        set st_again to sysmon_core.stage_exclusive_candidate(st_path, "overwrite")
+        expect st_again.ok to be no
+        expect text.contains(st_again.message, "already exists") to be yes
+        expect files.read(st_path) to be "hello"
+        files.delete(st_path)
+        set st_symlink to sysmon_core.stage_exclusive_candidate("modules/sysmon_core.rb", "evil")
+        expect st_symlink.ok to be no
+        expect text.contains(st_symlink.message, "symbolic link") to be yes
+        expect text.contains(files.read("modules/sysmon_core.rb"), "Sysmon core") to be yes
+        expect sysmon_core.stage_exclusive_candidate("", "x").ok to be no
+        set st_base_bad to sysmon_core.stage_exclusive_file("tests/fixtures/../fixtures/x", "x", "tmp")
+        expect st_base_bad.ok to be no
+        expect text.contains(st_base_bad.message, "parent traversal") to be yes
+        set st_file_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-stage-file.ckpt", "t")
+        set st_file_path_tp to text.slice(st_file_path, 5, length(st_file_path) - 5)
+        set st_staged to sysmon_core.stage_exclusive_file(st_file_path, "content", "tmp")
+        expect st_staged.ok to be yes
+        expect files.read(st_staged.path) to be "content"
+        files.delete(st_staged.path)
+    finally
+        if st_path_tp is not "" or st_file_path_tp is not "" then
+            for each tpc36_clean_name in path.list("/tmp")
+                set tpc36_delete to no
+                if st_path_tp is not "" and text.starts_with(tpc36_clean_name, st_path_tp) then
+                    set tpc36_delete to yes
+                end
+                if st_file_path_tp is not "" and text.starts_with(tpc36_clean_name, st_file_path_tp) then
+                    set tpc36_delete to yes
+                end
+                if tpc36_delete is yes then
+                    files.delete("/tmp/" + tpc36_clean_name)
+                end
+            end
+        end
+    end
+end

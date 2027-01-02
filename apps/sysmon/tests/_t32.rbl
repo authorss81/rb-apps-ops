@@ -1,0 +1,75 @@
+test "sysmon hardening: v2 checkpoint HMAC requires the secret key and rejects forged, truncated and replayed frames"
+    import sysmon_core
+    set isor9_state to ""
+    set isor9_state_tp to ""
+    set ck_path to ""
+    set ck_path_tp to ""
+    try
+        set isor9_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r9-state", "t")
+        set isor9_state_tp to text.slice(isor9_state, 5, length(isor9_state) - 5)
+        set isor9_key to isor9_state + ".key"
+        set ck_key_a to "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        set ck_key_b to "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+        set ck_body to "{\"version\":1,\"payload\":{\"session\":\"original\"}}"
+        set ck_frame_a to sysmon_core.format_checkpoint_body_with_key(ck_body, ck_key_a)
+        expect text.starts_with(ck_frame_a, "sysmon-ckpt-v2 ") to be yes
+        expect sysmon_core.decode_checkpoint_line_with_key(ck_frame_a, yes, ck_key_a).ok to be yes
+        set ck_wrong_key to sysmon_core.decode_checkpoint_line_with_key(ck_frame_a, yes, ck_key_b)
+        expect ck_wrong_key.ok to be no
+        expect text.contains(ck_wrong_key.message, "checksum") to be yes
+        set ck_unkeyed_line to "sysmon-ckpt-v2 " + hash_sha256(ck_body) + " " + ck_body
+        expect sysmon_core.decode_checkpoint_line_with_key(ck_unkeyed_line, yes, ck_key_a).ok to be no
+        set ck_tampered_body to text.replace(ck_body, "original", "forged")
+        set ck_forged_line to text.replace(ck_frame_a, ck_body, ck_tampered_body)
+        expect sysmon_core.decode_checkpoint_line_with_key(ck_forged_line, yes, ck_key_a).ok to be no
+        set ck_truncated to text.slice(ck_frame_a, 0, length(ck_frame_a) - 12)
+        expect sysmon_core.decode_checkpoint_line_with_key(ck_truncated, yes, ck_key_a).ok to be no
+        expect sysmon_core.decode_checkpoint_line_with_key(ck_frame_a, yes, nothing).ok to be no
+        expect sysmon_core.format_checkpoint_body_with_key(ck_body, "") to be ""
+        expect sysmon_core.checkpoint_set_path_overrides(isor9_state, isor9_key).ok to be yes
+        set ck_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-replay.ckpt", "t")
+        set ck_path_tp to text.slice(ck_path, 5, length(ck_path) - 5)
+        set ck_prefix to text.slice(ck_path, 5, length(ck_path) - 5)
+        for each ck_name in path.list("/tmp")
+            if text.starts_with(ck_name, ck_prefix) then
+                files.delete("/tmp/" + ck_name)
+            end
+        end
+        set ck_options to {interval: 1, sort_field: "cpu", sort_desc: yes, page_size: 15}
+        set ck_history to sysmon_core.initial_history(3)
+        set ck_history.session to "first"
+        expect sysmon_core.save_checkpoint(ck_path, ck_history, ck_options).ok to be yes
+        set ck_first_line to files.read(ck_path)
+        set ck_history2 to sysmon_core.initial_history(3)
+        set ck_history2.session to "second"
+        expect sysmon_core.save_checkpoint(ck_path, ck_history2, ck_options).ok to be yes
+        files.write(ck_path, ck_first_line)
+        set ck_replay to sysmon_core.read_checkpoint(ck_path)
+        expect ck_replay.ok to be no
+        expect text.contains(ck_replay.message, "stale") to be yes
+        files.write(ck_path, text.slice(ck_first_line, 0, 20))
+        set ck_broken to sysmon_core.read_checkpoint(ck_path)
+        expect ck_broken.ok to be no
+        for each ck_name in path.list("/tmp")
+            if text.starts_with(ck_name, ck_prefix) then
+                files.delete("/tmp/" + ck_name)
+            end
+        end
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor9_state_tp is not "" or ck_path_tp is not "" then
+            for each tpc33_clean_name in path.list("/tmp")
+                set tpc33_delete to no
+                if isor9_state_tp is not "" and text.starts_with(tpc33_clean_name, isor9_state_tp) then
+                    set tpc33_delete to yes
+                end
+                if ck_path_tp is not "" and text.starts_with(tpc33_clean_name, ck_path_tp) then
+                    set tpc33_delete to yes
+                end
+                if tpc33_delete is yes then
+                    files.delete("/tmp/" + tpc33_clean_name)
+                end
+            end
+        end
+    end
+end

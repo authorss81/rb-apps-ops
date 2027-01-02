@@ -1,0 +1,58 @@
+test "sysmon hardening: lock contention, guards and safe temporary names fail closed"
+    import sysmon_core
+    set lr_path to ""
+    set lr_path_tp to ""
+    try
+        set lr_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-lock-race.lock", "t")
+        set lr_path_tp to text.slice(lr_path, 5, length(lr_path) - 5)
+        set lr_prefix to text.slice(lr_path, 5, length(lr_path) - 5)
+        for each lr_name in path.list("/tmp")
+            if text.starts_with(lr_name, lr_prefix) then
+                files.delete("/tmp/" + lr_name)
+            end
+        end
+        set lr_root to "tests/fixtures/proc"
+        files.write(lr_path + ".tmp", "sentinel\n")
+        set lr_first to sysmon_core.acquire_lock(lr_path, 1, "one", lr_root)
+        expect lr_first.ok to be yes
+        set lr_second to sysmon_core.acquire_lock(lr_path, 2, "two", lr_root)
+        expect lr_second.ok to be no
+        expect text.contains(lr_second.message, "already running") to be yes
+        set lr_wrong_beat to sysmon_core.heartbeat_lock(lr_path, 1, "wrong")
+        expect lr_wrong_beat.updated to be no
+        files.write(lr_path + ".reclaim", "guard\n")
+        set lr_guarded_beat to sysmon_core.heartbeat_lock(lr_path, 1, "one")
+        expect lr_guarded_beat.updated to be no
+        expect text.contains(lr_guarded_beat.message, "reclaimed") to be yes
+        set lr_guarded_release to sysmon_core.release_lock_session(lr_path, 1, "one")
+        expect lr_guarded_release.released to be no
+        expect text.contains(lr_guarded_release.message, "reclaimed") to be yes
+        expect files.exists(lr_path) to be yes
+        files.delete(lr_path + ".reclaim")
+        set lr_beat to sysmon_core.heartbeat_lock(lr_path, 1, "one")
+        expect lr_beat.updated to be yes
+        expect lr_beat.beats to be 1
+        expect files.read(lr_path + ".tmp") to be "sentinel\n"
+        set lr_release to sysmon_core.release_lock_session(lr_path, 1, "one")
+        expect lr_release.released to be yes
+        expect files.exists(lr_path) to be no
+        expect files.read(lr_path + ".tmp") to be "sentinel\n"
+        for each lr_name in path.list("/tmp")
+            if text.starts_with(lr_name, lr_prefix) then
+                files.delete("/tmp/" + lr_name)
+            end
+        end
+    finally
+        if lr_path_tp is not "" then
+            for each tpc37_clean_name in path.list("/tmp")
+                set tpc37_delete to no
+                if lr_path_tp is not "" and text.starts_with(tpc37_clean_name, lr_path_tp) then
+                    set tpc37_delete to yes
+                end
+                if tpc37_delete is yes then
+                    files.delete("/tmp/" + tpc37_clean_name)
+                end
+            end
+        end
+    end
+end

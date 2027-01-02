@@ -1,0 +1,9 @@
+test "bench"
+    set l to []
+    set i to 0
+    while i < 2000
+        set l to push(l, "?")
+        set i to i + 1
+    end
+    expect length(l) to be 2000
+end

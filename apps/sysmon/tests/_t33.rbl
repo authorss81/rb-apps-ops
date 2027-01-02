@@ -1,0 +1,55 @@
+test "sysmon hardening: checkpoint key files fail closed on corruption, symlinks and missing parents"
+    import sysmon_core
+    set isor10_state to ""
+    set isor10_state_tp to ""
+    set kf_path to ""
+    set kf_path_tp to ""
+    try
+        set isor10_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r10-state", "t")
+        set isor10_state_tp to text.slice(isor10_state, 5, length(isor10_state) - 5)
+        set isor10_key to isor10_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor10_state, isor10_key).ok to be yes
+        set kf_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-keyfile.key", "t")
+        set kf_path_tp to text.slice(kf_path, 5, length(kf_path) - 5)
+        if files.exists(kf_path) is yes then
+            files.delete(kf_path)
+        end
+        set kf_created to sysmon_core.checkpoint_integrity_key_from(kf_path)
+        expect length(kf_created) to be 64
+        expect sysmon_core.is_lower_hex_64(kf_created) to be yes
+        expect files.exists(kf_path) to be yes
+        expect sysmon_core.checkpoint_integrity_key_from(kf_path) to be kf_created
+        files.write(kf_path, "not-a-hex-key\n")
+        expect sysmon_core.checkpoint_integrity_key_from(kf_path) to be ""
+        files.write(kf_path, "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789\n")
+        expect sysmon_core.checkpoint_integrity_key_from(kf_path) to be ""
+        files.write(kf_path, text.slice(kf_created, 0, 63) + "\n")
+        expect sysmon_core.checkpoint_integrity_key_from(kf_path) to be ""
+        files.write(kf_path, kf_created + "\nextra\n")
+        expect sysmon_core.checkpoint_integrity_key_from(kf_path) to be ""
+        files.write(kf_path, kf_created + "\r\n")
+        expect sysmon_core.checkpoint_integrity_key_from(kf_path) to be kf_created
+        files.delete(kf_path)
+        expect sysmon_core.checkpoint_integrity_key_from("modules/sysmon_core.rb") to be ""
+        expect sysmon_core.checkpoint_integrity_key_from("tests/fixtures") to be ""
+        expect sysmon_core.checkpoint_integrity_key_from("tests/fixtures/../fixtures/key") to be ""
+        expect sysmon_core.checkpoint_integrity_key_from("tests/fixtures/no-such-sysmon-dir/key") to be ""
+        expect sysmon_core.checkpoint_integrity_key_from("") to be ""
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor10_state_tp is not "" or kf_path_tp is not "" then
+            for each tpc34_clean_name in path.list("/tmp")
+                set tpc34_delete to no
+                if isor10_state_tp is not "" and text.starts_with(tpc34_clean_name, isor10_state_tp) then
+                    set tpc34_delete to yes
+                end
+                if kf_path_tp is not "" and text.starts_with(tpc34_clean_name, kf_path_tp) then
+                    set tpc34_delete to yes
+                end
+                if tpc34_delete is yes then
+                    files.delete("/tmp/" + tpc34_clean_name)
+                end
+            end
+        end
+    end
+end

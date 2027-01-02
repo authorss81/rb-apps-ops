@@ -1,0 +1,10 @@
+test "px"
+    import sysmon_core
+    set m to "\u0301"
+    set i to 0
+    while i < 13
+        set m to m + m
+        set i to i + 1
+    end
+    expect sysmon_core.slice_display_width(m, 1) is not nothing to be yes
+end

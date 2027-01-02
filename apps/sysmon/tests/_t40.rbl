@@ -1,0 +1,37 @@
+test "sysmon hardening: directory anchors and path checks fail closed on unsafe targets"
+    import sysmon_core
+    set da_caps to sysmon_core.path_race_capabilities()
+    expect da_caps.ok to be yes
+    expect da_caps.blocked_by_core to be yes
+    expect da_caps.blocker to be "SYS-010"
+    expect da_caps.descriptor_anchored_validation to be yes
+    expect da_caps.descriptor_anchored_listing to be yes
+    expect da_caps.descriptor_anchored_read to be yes
+    expect da_caps.o_nonblock to be no
+    expect da_caps.path_based_open to be yes
+    expect da_caps.swapped_fifo_can_block to be yes
+    expect da_caps.fifo_swap_gated to be yes
+    expect da_caps.fifo_swap_availability_risk to be yes
+    expect da_caps.final_component_open_gate to be yes
+    expect da_caps.release_blocker to be yes
+    expect da_caps.release_blocked to be yes
+    expect da_caps.release_ready to be no
+    expect da_caps.race_free to be no
+    set da_stat_meta to sysmon_core.path_lstat_record("tests/fixtures/proc/stat")
+    set da_gate_ok to sysmon_core.path_final_component_open_gate("tests/fixtures/proc/stat", sysmon_core.realpath_text_safe("tests/fixtures/proc/stat"), da_stat_meta.stat.size)
+    expect da_gate_ok.ok to be yes
+    set da_gate_dir to sysmon_core.path_final_component_open_gate("tests/fixtures/proc", sysmon_core.realpath_text_safe("tests/fixtures/proc"), nothing)
+    expect da_gate_dir.ok to be no
+    set da_gate_dev to sysmon_core.path_final_component_open_gate("/dev/null", sysmon_core.realpath_text_safe("/dev/null"), nothing)
+    expect da_gate_dev.ok to be no
+    expect sysmon_core.read_text_limited("/dev/null", 100, "device").ok to be no
+    set da_missing to sysmon_core.path_refuses_symlink("tests/fixtures/no-such-dir/state.ckpt")
+    expect da_missing.ok to be yes
+    expect da_missing.exists to be no
+    set da_list to sysmon_core.list_directory_bounded_with("tests/fixtures/proc", 20, no)
+    expect da_list.ok to be yes
+    expect da_list.count > 0 to be yes
+    expect sysmon_core.list_directory_bounded_with("tests/fixtures/proc/stat", 20, no).ok to be no
+    expect sysmon_core.list_directory_bounded_with("modules/sysmon_core.rb", 20, no).ok to be no
+    expect sysmon_core.path_refuses_symlink("modules/sysmon_core.rb").ok to be no
+end

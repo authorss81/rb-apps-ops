@@ -1,0 +1,10 @@
+test "ph3"
+    import _head_core
+    set m to "\u0301"
+    set i to 0
+    while i < 13
+        set m to m + m
+        set i to i + 1
+    end
+    expect length(_head_core.sanitize_display(m, 0)) <= 8192 to be yes
+end

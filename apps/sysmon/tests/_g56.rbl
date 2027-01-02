@@ -1,0 +1,374 @@
+test "sysmon hardening: key metadata rejects weak modes and foreign owners when exposed"
+    import sysmon_core
+    set isor16_state to ""
+    set isor16_state_tp to ""
+    try
+        set isor16_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r16-state", "t")
+        set isor16_state_tp to text.slice(isor16_state, 5, length(isor16_state) - 5)
+        set isor16_key to isor16_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor16_state, isor16_key).ok to be yes
+        set km_status to sysmon_core.checkpoint_key_trust_status()
+        expect km_status.blocked_by_core to be yes
+        expect km_status.blocker to be "SYS-012"
+        expect km_status.weak_metadata_fails_closed to be yes
+        set km_base to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65}}
+        expect sysmon_core.checkpoint_key_file_info_valid(km_base) to be no
+        expect sysmon_core.checkpoint_key_file_structure_valid(km_base) to be yes
+        expect km_status.preexisting_unverifiable_key_fails_closed to be yes
+        expect sysmon_core.checkpoint_key_stat_trustable(km_base) to be yes
+        set km_partial_uid to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65, uid: sysmon_core.current_effective_uid()}}
+        set km_partial_mode to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65, mode: 384}}
+        expect sysmon_core.checkpoint_key_file_info_valid(km_partial_uid) to be no
+        expect sysmon_core.checkpoint_key_file_info_valid(km_partial_mode) to be no
+        expect sysmon_core.checkpoint_key_stat_trustable(km_partial_uid) to be no
+        expect sysmon_core.checkpoint_key_stat_trustable(km_partial_mode) to be no
+        set km_euid to sysmon_core.current_effective_uid()
+        expect km_euid >= 0 to be yes
+        set km_owner600 to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65, uid: km_euid, mode: 384}}
+        expect sysmon_core.checkpoint_key_file_info_valid(km_owner600) to be yes
+        set km_owner400 to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65, uid: km_euid, mode: 256}}
+        expect sysmon_core.checkpoint_key_file_info_valid(km_owner400) to be yes
+        set km_world to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65, uid: km_euid, mode: 420}}
+        expect sysmon_core.checkpoint_key_file_info_valid(km_world) to be no
+        set km_group to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65, uid: km_euid, mode: 416}}
+        expect sysmon_core.checkpoint_key_file_info_valid(km_group) to be no
+        set km_setuid to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65, uid: km_euid, mode: 2432}}
+        expect sysmon_core.checkpoint_key_file_info_valid(km_setuid) to be no
+        set km_bad_mode to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65, uid: km_euid, mode: "600"}}
+        expect sysmon_core.checkpoint_key_file_info_valid(km_bad_mode) to be no
+        set km_foreign to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65, uid: km_euid + 1, mode: 384}}
+        expect sysmon_core.checkpoint_key_file_info_valid(km_foreign) to be no
+        set km_bad_uid to {ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65, uid: "0", mode: 384}}
+        expect sysmon_core.checkpoint_key_file_info_valid(km_bad_uid) to be no
+        expect sysmon_core.checkpoint_key_file_info_valid({ok: yes, exists: yes, symlink: no, stat: nothing}) to be no
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor16_state_tp is not "" then
+            for each tpc57_clean_name in path.list("/tmp")
+                set tpc57_delete to no
+                if isor16_state_tp is not "" and text.starts_with(tpc57_clean_name, isor16_state_tp) then
+                    set tpc57_delete to yes
+                end
+                if tpc57_delete is yes then
+                    files.delete("/tmp/" + tpc57_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: directory listing enforces entry limits and rejects invalid caps"
+    import sysmon_core
+    set dl_base to ""
+    set dl_base_tp to ""
+    try
+        set dl_base to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-large-dir", "t")
+        set dl_base_tp to text.slice(dl_base, 5, length(dl_base) - 5)
+        set dl_prefix to text.slice(dl_base, 5, length(dl_base) - 5)
+        for each dl_name in path.list("/tmp")
+            if text.starts_with(dl_name, dl_prefix) then
+                files.delete("/tmp/" + dl_name)
+            end
+        end
+        set dl_i to 0
+        while dl_i < 64
+            files.write(dl_base + "." + to_text(dl_i), "x")
+            set dl_i to dl_i + 1
+        end
+        set dl_listing to sysmon_core.list_directory_bounded_with("/tmp", 7, no)
+        expect dl_listing.ok to be yes
+        expect dl_listing.truncated to be yes
+        expect length(dl_listing.names) to be 7
+        expect dl_listing.count >= 64 to be yes
+        expect sysmon_core.list_directory_bounded_with("/tmp", 0, no).ok to be no
+        expect sysmon_core.list_directory_bounded_with("/tmp", -1, no).ok to be no
+        expect sysmon_core.list_directory_bounded_with("/tmp", 1.5, no).ok to be no
+        expect sysmon_core.list_directory_bounded_with("/tmp", "5", no).ok to be no
+        expect sysmon_core.list_directory_bounded_with("/tmp", nothing, no).ok to be no
+        for each dl_name in path.list("/tmp")
+            if text.starts_with(dl_name, dl_prefix) then
+                files.delete("/tmp/" + dl_name)
+            end
+        end
+    finally
+        if dl_base_tp is not "" then
+            for each tpc58_clean_name in path.list("/tmp")
+                set tpc58_delete to no
+                if dl_base_tp is not "" and text.starts_with(tpc58_clean_name, dl_base_tp) then
+                    set tpc58_delete to yes
+                end
+                if tpc58_delete is yes then
+                    files.delete("/tmp/" + tpc58_clean_name)
+                end
+            end
+        end
+    end
+end
+
+test "sysmon hardening: guard fencing tokens, monotonic expiry and live paused holders resist wall-clock jumps"
+    import sysmon_core
+    set gf_path to ""
+    set gf_path_tp to ""
+    try
+        set gf_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-guard-fence.lock", "t")
+        set gf_path_tp to text.slice(gf_path, 5, length(gf_path) - 5)
+        set gf_guard to gf_path + ".reclaim"
+        for each gf_old in [gf_path, gf_guard]
+            if files.exists(gf_old) is yes then
+                files.delete(gf_old)
+            end
+        end
+        set gf_owner to sysmon_core.lock_payload(1, "guard-owner")
+        set gf_owner.proc_root to "tests/fixtures/proc"
+        set gf_owner.starttime to sysmon_core.process_starttime_for("tests/fixtures/proc", 1)
+        files.write(gf_path, json.stringify(gf_owner) + "\n")
+        // A live guard holder that has been paused (very old monotonic stamp) must
+        // never be reclaimed while its process is alive.
+        set gf_created to sysmon_core.lock_guard_create(gf_path)
+        expect gf_created.ok to be yes
+        expect length(gf_created.token) to be 64
+        set gf_guard_obj to json.parse(files.read(gf_guard))
+        expect gf_guard_obj.guard to be "sysmon-lock-guard"
+        expect gf_guard_obj.fencing_token to be gf_created.token
+        expect gf_guard_obj.owner_pid to be gf_created.owner_pid
+        expect gf_guard_obj.owner_session to be gf_created.owner_session
+        expect text.starts_with(gf_created.owner_session, "guard-") to be yes
+        expect gf_guard_obj.heartbeat_uptime >= 0 to be yes
+        expect sysmon_core.lock_guard_verify(gf_created) to be yes
+        set gf_guard_obj.heartbeat_uptime to 0
+        set gf_guard_obj.epoch to time.now().seconds - 100000
+        files.write(gf_guard, json.stringify(gf_guard_obj) + "\n")
+        set gf_blocked to sysmon_core.acquire_lock(gf_path, 2, "two", "tests/fixtures/proc")
+        expect gf_blocked.ok to be no
+        expect text.contains(gf_blocked.message, "reclaimed") to be yes
+        // Forward wall-clock jumps cannot make a live guard stale either.
+        files.delete(gf_guard)
+        set gf_wall to {guard: "sysmon-lock-guard", epoch: time.now().seconds - 100000, heartbeat_uptime: sysmon_core.monotonic_uptime_seconds(), fencing_token: gf_created.token}
+        files.write(gf_guard, json.stringify(gf_wall) + "\n")
+        set gf_wall_blocked to sysmon_core.acquire_lock(gf_path, 2, "two", "tests/fixtures/proc")
+        expect gf_wall_blocked.ok to be no
+        // A guard without a valid monotonic stamp is never removed.
+        files.write(gf_guard, json.stringify({guard: "sysmon-lock-guard", epoch: time.now().seconds - 100000, fencing_token: gf_created.token}) + "\n")
+        set gf_invalid_blocked to sysmon_core.acquire_lock(gf_path, 2, "two", "tests/fixtures/proc")
+        expect gf_invalid_blocked.ok to be no
+        // Tampering with the fencing token or owner/session makes verification and release fail.
+        files.write(gf_guard, json.stringify({guard: "sysmon-lock-guard", epoch: time.now().seconds, heartbeat_uptime: sysmon_core.monotonic_uptime_seconds(), owner_pid: gf_created.owner_pid, owner_session: gf_created.owner_session, fencing_token: "0000000000000000000000000000000000000000000000000000000000000000"}) + "\n")
+        expect sysmon_core.lock_guard_verify(gf_created) to be no
+        expect sysmon_core.lock_guard_release(gf_created) to be no
+        expect files.exists(gf_guard) to be yes
+        files.write(gf_guard, json.stringify({guard: "sysmon-lock-guard", epoch: time.now().seconds, heartbeat_uptime: sysmon_core.monotonic_uptime_seconds(), owner_pid: gf_created.owner_pid, owner_session: "foreign-session", fencing_token: gf_created.token}) + "\n")
+        expect sysmon_core.lock_guard_verify(gf_created) to be no
+        expect sysmon_core.lock_guard_release(gf_created) to be no
+        expect files.exists(gf_guard) to be yes
+        files.delete(gf_guard)
+        // Unknown/zero monotonic stamps fail closed for both guard and lock.
+        set gf_zero_uptime to 0
+        files.write(gf_guard, json.stringify({guard: "sysmon-lock-guard", epoch: time.now().seconds - 100000, heartbeat_uptime: gf_zero_uptime, fencing_token: gf_created.token}) + "\n")
+        set gf_owner.heartbeat_uptime to gf_zero_uptime
+        files.write(gf_path, json.stringify(gf_owner) + "\n")
+        set gf_zero_blocked to sysmon_core.acquire_lock_aged(gf_path, 2, "two", "tests/fixtures/proc", 60)
+        expect gf_zero_blocked.ok to be no
+        expect text.contains(gf_zero_blocked.message, "reclaimed") to be yes
+        // A truly stale orphan guard (positive old monotonic stamp) and stale
+        // lock can still be reclaimed and acquisition recovers.
+        set gf_stale_uptime to sysmon_core.monotonic_uptime_seconds() - 120
+        if gf_stale_uptime < 1 then
+            set gf_stale_uptime to 1
+        end
+        files.write(gf_guard, json.stringify({guard: "sysmon-lock-guard", epoch: time.now().seconds - 100000, heartbeat_uptime: gf_stale_uptime, fencing_token: gf_created.token}) + "\n")
+        set gf_owner.heartbeat_uptime to gf_stale_uptime
+        files.write(gf_path, json.stringify(gf_owner) + "\n")
+        set gf_recovered to sysmon_core.acquire_lock_aged(gf_path, 2, "two", "tests/fixtures/proc", 60)
+        expect gf_recovered.ok to be yes
+        expect sysmon_core.release_lock_session(gf_path, 2, "two").released to be yes
+    finally
+        if gf_path_tp is not "" then
+            for each tpc59_clean_name in path.list("/tmp")
+                set tpc59_delete to no
+                if gf_path_tp is not "" and text.starts_with(tpc59_clean_name, gf_path_tp) then
+                    set tpc59_delete to yes
+                end
+                if tpc59_delete is yes then
+                    files.delete("/tmp/" + tpc59_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: lock timestamps are bounded and far-future stamps cannot block stale takeover"
+    import sysmon_core
+    set ft_path to ""
+    set ft_path_tp to ""
+    try
+        expect sysmon_core.lock_valid({pid: 1, session: "s", heartbeat: 9007199254740993}) to be no
+        expect sysmon_core.lock_valid({pid: 1, session: "s", heartbeat: -1}) to be no
+        expect sysmon_core.lock_valid({pid: 1, session: "s", heartbeat_uptime: -1}) to be no
+        expect sysmon_core.lock_valid({pid: 1, session: "s", heartbeat_uptime: 9007199254740993}) to be no
+        expect sysmon_core.lock_valid({pid: 1, session: "s", beats: 9007199254740993}) to be no
+        set ft_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-future-stamp.lock", "t")
+        set ft_path_tp to text.slice(ft_path, 5, length(ft_path) - 5)
+        set ft_root to "tests/fixtures/proc"
+        set ft_start to sysmon_core.process_starttime_for(ft_root, 1)
+        set ft_legacy to sysmon_core.lock_payload(1, "legacy-future")
+        set ft_legacy.heartbeat to time.now().seconds + 100000
+        files.write(ft_path, json.stringify(ft_legacy) + "\n")
+        expect sysmon_core.lock_stale_aged(ft_path, ft_root, 60) to be yes
+        set ft_modern to sysmon_core.lock_payload(1, "modern-future")
+        set ft_modern.proc_root to ft_root
+        set ft_modern.starttime to ft_start
+        set ft_modern.heartbeat_uptime to sysmon_core.monotonic_uptime_seconds() + 100000
+        files.write(ft_path, json.stringify(ft_modern) + "\n")
+        expect sysmon_core.lock_stale_aged(ft_path, ft_root, 60) to be yes
+        set ft_taken to sysmon_core.acquire_lock_aged(ft_path, 2, "two", ft_root, 60)
+        expect ft_taken.ok to be yes
+        expect ft_taken.stale to be yes
+        expect sysmon_core.release_lock_session(ft_path, 2, "two").released to be yes
+    finally
+        if ft_path_tp is not "" then
+            for each tpc60_clean_name in path.list("/tmp")
+                set tpc60_delete to no
+                if ft_path_tp is not "" and text.starts_with(tpc60_clean_name, ft_path_tp) then
+                    set tpc60_delete to yes
+                end
+                if tpc60_delete is yes then
+                    files.delete("/tmp/" + tpc60_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: whitespace splitter validates caps and rejects oversized input"
+    import sysmon_core
+    expect sysmon_core.split_whitespace_bounded("a b", 2, 10) to be ["a", "b"]
+    expect sysmon_core.split_whitespace_bounded("a b", -1, 10) to be []
+    expect sysmon_core.split_whitespace_bounded("a b", 0, 10) to be []
+    expect sysmon_core.split_whitespace_bounded("a b", "2", 10) to be []
+    expect sysmon_core.split_whitespace_bounded("a b", 1.5, 10) to be []
+    expect sysmon_core.split_whitespace_bounded("a b", 2, -1) to be []
+    expect sysmon_core.split_whitespace_bounded("a b", 2, "10") to be []
+    expect sysmon_core.split_whitespace_bounded("a b", 2, 1.5) to be []
+    expect sysmon_core.split_whitespace_bounded("ab cd", 2, 1) to be []
+    expect sysmon_core.split_whitespace_bounded("a b", 1, 10) to be []
+    set sw_oversize to text.pad("x", 1000000, "x") + text.pad("x", 1000000, "x") + text.pad("x", 1000000, "x") + text.pad("x", 1000000, "x") + text.pad("x", 1000000, "x") + "x"
+    expect sysmon_core.split_whitespace_bounded(sw_oversize, 8, 131072) to be []
+    expect sysmon_core.split_whitespace_bounded("x", 9007199254740993, 10) to be []
+end
+test "sysmon hardening: pre-existing key files fail closed when owner and mode are unverifiable"
+    import sysmon_core
+    set isor17_state to ""
+    set isor17_state_tp to ""
+    set pk_path to ""
+    set pk_path_tp to ""
+    try
+        set isor17_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r17-state", "t")
+        set isor17_state_tp to text.slice(isor17_state, 5, length(isor17_state) - 5)
+        set isor17_key to isor17_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor17_state, isor17_key).ok to be yes
+        set pk_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-preexisting.key", "t")
+        set pk_path_tp to text.slice(pk_path, 5, length(pk_path) - 5)
+        if files.exists(pk_path) is yes then
+            files.delete(pk_path)
+        end
+        files.write(pk_path, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n")
+        expect sysmon_core.checkpoint_integrity_key_from(pk_path) to be ""
+        expect sysmon_core.checkpoint_key_file_info_valid({ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65}}) to be no
+        files.delete(pk_path)
+        set pk_created to sysmon_core.checkpoint_integrity_key_from(pk_path)
+        expect length(pk_created) to be 64
+        expect sysmon_core.checkpoint_integrity_key_from(pk_path) to be pk_created
+        files.delete(pk_path)
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor17_state_tp is not "" or pk_path_tp is not "" then
+            for each tpc62_clean_name in path.list("/tmp")
+                set tpc62_delete to no
+                if isor17_state_tp is not "" and text.starts_with(tpc62_clean_name, isor17_state_tp) then
+                    set tpc62_delete to yes
+                end
+                if pk_path_tp is not "" and text.starts_with(tpc62_clean_name, pk_path_tp) then
+                    set tpc62_delete to yes
+                end
+                if tpc62_delete is yes then
+                    files.delete("/tmp/" + tpc62_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: path validation rejects format controls and sanitizes labels"
+    import sysmon_core
+    set pf_bidi to sysmon_core.path_text_valid("/tmp/ho\u202eme", "fixture")
+    expect pf_bidi.ok to be no
+    expect text.contains(pf_bidi.message, "control") to be yes
+    expect text.contains(pf_bidi.message, "\u202e") to be no
+    set pf_zero to sysmon_core.path_text_valid("/tmp/a\u200bb", "fixture")
+    expect pf_zero.ok to be no
+    expect text.contains(pf_zero.message, "control") to be yes
+    set pf_iso to sysmon_core.path_text_valid("/tmp/a\u2066b", "fixture")
+    expect pf_iso.ok to be no
+    expect text.contains(pf_iso.message, "control") to be yes
+    for each pf_iso_char in ["\u2066", "\u2067", "\u2068", "\u2069"]
+        set pf_iso_path to "/tmp/a" + pf_iso_char + "b"
+        set pf_iso_case to sysmon_core.path_text_valid(pf_iso_path, "fixture")
+        expect pf_iso_case.ok to be no
+        expect text.contains(pf_iso_case.message, "control") to be yes
+        expect text.contains(pf_iso_case.message, pf_iso_char) to be no
+        set pf_iso_raw to sysmon_core.path_raw_bytes_valid(bytes.from_text(pf_iso_path), "fixture")
+        expect pf_iso_raw.ok to be no
+        expect text.contains(pf_iso_raw.message, "control") to be yes
+        expect text.contains(pf_iso_raw.message, pf_iso_char) to be no
+        set pf_iso_read to sysmon_core.read_text_limited(pf_iso_path, 100, "stat")
+        expect pf_iso_read.ok to be no
+        expect text.contains(pf_iso_read.message, "control") to be yes
+        expect text.contains(pf_iso_read.message, pf_iso_char) to be no
+    end
+    set pf_raw to sysmon_core.path_raw_bytes_valid(bytes.from_text("/tmp/ho\u202eme"), "fixture")
+    expect pf_raw.ok to be no
+    expect text.contains(pf_raw.message, "control") to be yes
+    set pf_label_empty to sysmon_core.path_text_valid("", "\u202efixture")
+    expect pf_label_empty.ok to be no
+    expect text.contains(pf_label_empty.message, "\u202e") to be no
+    expect text.contains(pf_label_empty.message, "path given") to be yes
+    set pf_label_read to sysmon_core.read_text_limited("/tmp/a\u202eb", 100, "\u202estat")
+    expect pf_label_read.ok to be no
+    expect text.contains(pf_label_read.message, "control") to be yes
+    expect text.contains(pf_label_read.message, "\u202e") to be no
+    set pf_read to sysmon_core.read_text_limited("/tmp/a\u202eb", 100, "stat")
+    expect pf_read.ok to be no
+    expect text.contains(pf_read.message, "control") to be yes
+    expect text.contains(pf_read.message, "\u202e") to be no
+    expect sysmon_core.path_text_valid("/tmp/é/ckpt", "fixture").ok to be yes
+end
+test "sysmon hardening: bounded reads clamp huge limits and aggregates saturate"
+    import sysmon_core
+    expect sysmon_core.read_byte_limit_clamped(9007199254740991) to be 5000000
+    expect sysmon_core.read_byte_limit_clamped(4096) to be 4096
+    expect sysmon_core.read_byte_limit_clamped(0) to be 0
+    expect sysmon_core.read_byte_limit_clamped(-5) to be 0
+    expect sysmon_core.read_byte_limit_clamped(1.5) to be 0
+    expect sysmon_core.read_byte_limit_clamped("10") to be 0
+    expect sysmon_core.read_text_limited("tests/fixtures/proc/stat", 9007199254740991, "stat").ok to be yes
+    expect sysmon_core.read_proc_byte_limit_clamped(9007199254740991) to be 1048576
+    expect sysmon_core.read_proc_byte_limit_clamped(4096) to be 4096
+    expect sysmon_core.read_proc_byte_limit_clamped(0) to be 0
+    expect sysmon_core.read_proc_byte_limit_clamped(-5) to be 0
+    expect sysmon_core.read_proc_byte_limit_clamped(1.5) to be 0
+    expect sysmon_core.read_proc_text_limited("tests/fixtures/proc/stat", 9007199254740991, "stat", nothing, 0).ok to be yes
+    set agg_max_line to "cpu 9007199254740991 9007199254740991 9007199254740991 9007199254740991 9007199254740991 9007199254740991 9007199254740991 9007199254740991 0 0"
+    set agg_cpu to sysmon_core.parse_cpu_line(agg_max_line)
+    expect agg_cpu.total to be 9007199254740991
+    expect agg_cpu.busy to be 9007199254740991
+    set agg_prev to {total: 9007199254740981, idle: 9007199254740971, iowait: 10}
+    set agg_cur to {total: 9007199254740991, idle: 9007199254740986, iowait: 10}
+    expect sysmon_core.cpu_usage(agg_prev, agg_cur) to be 0
+    set agg_meminfo to "MemTotal: 9007199254740991 kB\nMemAvailable: 0 kB\nBuffers: 9007199254740991 kB\nCached: 9007199254740991 kB\nSReclaimable: 9007199254740991 kB\nShmem: 0 kB\nSwapTotal: 9007199254740991 kB\nSwapFree: 0 kB\n"
+    set agg_mem to sysmon_core.parse_meminfo(agg_meminfo)
+    expect agg_mem.used to be 9007199254740991
+    expect agg_mem.cache to be 9007199254740991
+    expect agg_mem.used_percent to be 100
+    expect agg_mem.swap_percent to be 100
+    set agg_stat_line to "1 (init) S 1 1 1 0 0 0 0 0 0 0 9007199254740991 9007199254740991 0 0 20 0 1 0 0 0 9007199254740991"
+    set agg_stat to sysmon_core.parse_process_stat("1", agg_stat_line)
+    expect agg_stat is not nothing to be yes
+    expect agg_stat.cpu_ticks to be 9007199254740991
+    expect agg_stat.rss_kb to be 9007199254740991
+end

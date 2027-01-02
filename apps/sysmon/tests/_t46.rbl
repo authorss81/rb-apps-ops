@@ -1,0 +1,27 @@
+test "sysmon hardening: pure parser and display helpers bound oversized inputs"
+    import sysmon_core
+    expect length(sysmon_core.parser_text_bounded("abcdefghij", 4)) to be 4
+    expect sysmon_core.bounded_text_prefix("abcdef", 999999999, 4) to be "abcd"
+    expect sysmon_core.bounded_text_prefix("漢漢漢", 10, 4) to be "漢"
+    expect sysmon_core.bounded_text_prefix("a漢a", 3, 4) to be "a漢"
+    expect sysmon_core.parser_text_bounded("a漢a", 2) to be "a漢"
+    set od_source to files.read("modules/sysmon_core.rb")
+    set od_big to text.slice(od_source, 0, 12000)
+    expect sysmon_core.text_display_width(od_big) to be 10000
+    expect length(sysmon_core.sanitize_display(od_big, 0)) to be 10000
+    expect length(sysmon_core.slice_display_width(od_big, 10001)) <= 10000 to be yes
+    expect sysmon_core.parse_loadavg(od_big + "\n").one to be 0
+    set od_line to "1 (init) S " + od_source
+    expect sysmon_core.parse_process_stat(1, od_line) to be nothing
+    expect sysmon_core.parse_meminfo(od_big).total to be 0
+    set od_args to []
+    set od_k to 0
+    while od_k < 1200
+        set od_args to push(od_args, "--once")
+        set od_k to od_k + 1
+    end
+    set od_parsed to sysmon_core.parse_args(od_args)
+    expect text.contains(text.join(od_parsed.errors, ";"), "too many arguments") to be yes
+    set od_long_arg to sysmon_core.parse_args(["--filter=" + od_source])
+    expect length(od_long_arg.errors) > 0 to be yes
+end

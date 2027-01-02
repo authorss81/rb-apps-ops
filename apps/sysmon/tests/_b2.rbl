@@ -1,0 +1,16 @@
+test "b2"
+    import sysmon_core
+    set m to "\u0301"
+    set i to 0
+    while i < 13
+        set m to m + m
+        set i to i + 1
+    end
+    set j to 0
+    set acc to 0
+    while j < 8192
+        set c to text.slice(m, j, 1)
+        set acc to acc + sysmon_core.utf8_codepoint_char(c)
+        set j to j + 1
+    end
+end

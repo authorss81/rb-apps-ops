@@ -1,0 +1,45 @@
+test "sysmon hardening: descriptor pinning detects deleted paths and rejects ambiguous fd probes"
+    import sysmon_core
+    set df_path to ""
+    set df_path_tp to ""
+    try
+        set df_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-fd-pin.txt", "t")
+        set df_path_tp to text.slice(df_path, 5, length(df_path) - 5)
+        if files.exists(df_path) is yes then
+            files.delete(df_path)
+        end
+        files.write(df_path, "pinned\n")
+        set df_real to sysmon_core.realpath_text_safe(df_path)
+        expect length(df_real) > 0 to be yes
+        set df_before to sysmon_core.live_fd_names_quiet()
+        set df_handle to files.open_lines(df_real)
+        set df_after to sysmon_core.live_fd_names_quiet()
+        set df_fd to sysmon_core.new_fd_for_target(df_before, df_after, df_real)
+        expect length(df_fd) > 0 to be yes
+        set df_fd_path to "/proc/self/fd/" + df_fd
+        expect length(sysmon_core.fd_identity_quiet(df_fd_path)) > 0 to be yes
+        expect sysmon_core.same_file_safe(df_fd_path, df_path) to be yes
+        set df_line to files.next_line(df_handle)
+        expect df_line to be "pinned"
+        files.delete(df_path)
+        expect sysmon_core.path_lstat_record(df_path).exists to be no
+        expect sysmon_core.same_file_safe(df_fd_path, df_path) to be no
+        expect length(sysmon_core.fd_identity_quiet(df_fd_path)) > 0 to be yes
+        sysmon_core.close_handle_quiet(df_handle)
+        expect sysmon_core.path_parent_chain_check("modules/sysmon_core.rb").ok to be no
+        expect text.contains(sysmon_core.path_parent_chain_check("modules/sysmon_core.rb").message, "symbolic link") to be yes
+        expect sysmon_core.read_text_limited("modules/sysmon_core.rb", 100, "source").ok to be no
+    finally
+        if df_path_tp is not "" then
+            for each tpc38_clean_name in path.list("/tmp")
+                set tpc38_delete to no
+                if df_path_tp is not "" and text.starts_with(tpc38_clean_name, df_path_tp) then
+                    set tpc38_delete to yes
+                end
+                if tpc38_delete is yes then
+                    files.delete("/tmp/" + tpc38_clean_name)
+                end
+            end
+        end
+    end
+end

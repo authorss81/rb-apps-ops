@@ -1,0 +1,10 @@
+test "sysmon hardening: whitespace-padded path identities never alias"
+    import sysmon_core
+    set wp_path to "tests/fixtures/proc/stat"
+    expect sysmon_core.path_text_valid(" " + wp_path, "fixture").ok to be no
+    expect sysmon_core.path_text_valid(wp_path + " ", "fixture").ok to be no
+    expect sysmon_core.path_text_valid(wp_path + "\t", "fixture").ok to be no
+    expect sysmon_core.canonical_path_key(" " + wp_path) to be ""
+    expect sysmon_core.path_identity_equal(wp_path, wp_path) to be yes
+    expect sysmon_core.read_text_limited(" " + wp_path, 100, "stat").ok to be no
+end

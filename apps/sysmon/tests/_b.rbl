@@ -1,0 +1,9 @@
+test "b"
+    import sysmon_core
+    set m to "́"
+    set i to 0
+    while i < 1000
+        set v to bytes.text([204, 129])
+        set i to i + 1
+    end
+end

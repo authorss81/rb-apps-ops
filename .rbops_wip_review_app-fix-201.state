@@ -1,0 +1,61 @@
+ROUND=1
+[0m✱ [0mGlob "**/sysmon/**/*" [90m54 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/sysmon/src/sysmon.rbl 
+[0m→ [0mRead apps/sysmon/src/modules/sysmon_core.rbl 
+[0m→ [0mRead apps/sysmon/src/sysmon.rb 
+[0m→ [0mRead apps/sysmon/src/modules/sysmon_core.rb 
+> reviewer · deepseek-v4.1-flash-free
+[0m✱ [0mGrep "^to " [90min apps/sysmon/src/modules/sysmon_core.rbl · 338 matches[0m
+[0m✱ [0mGrep "^to |assert|check|expect|skip|TODO|FIXME|placeholder|stub" [90min apps/sysmon/tests/sysmon_slice3_edge_test.rbl · 200 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/sysmon/src/modules/sysmon_core.rbl [90m[offset=4490, limit=2000][0m
+[0m→ [0mRead apps/sysmon/src/modules/sysmon_core.rbl [90m[offset=6490, limit=2000][0m
+> reviewer · deepseek-v4.1-flash-free
+- [BLOCKER] Crash window in checkpoint publication bricks valid checkpoints: `publish_staged_file_with_generation()` durably writes the advanced replay generation at `src/modules/sysmon_core.rbl:6547` **before** renaming the staged file at `src/modules/sysmon_core.rbl:6556`. A crash/exception between those two steps leaves the existing primary checkpoint at `generation = g-1` while replay state records `g`; `checkpoint_generation_verify_state()` rejects it as stale at `src/modules/sysmon_core.rbl:5713-5714`, and `load_or_recover_checkpoint()` returns a hard error instead of recovering at `src/modules/sysmon_core.rbl:7139-7140`. Same pattern in restore/recover at `src/modules/sysmon_core.rbl:7045` and `src/modules/sysmon_core.rbl:7076`. Needs journaled/pending publication or startup reconciliation accepting the previous generation while staged publication is unresolved; add a crash-injection test around `tests/sysmon_slice3_edge_test.rbl:16` / `:379`.
+
+- [BLOCKER] Checkpoint key bootstrap/cache is non-atomic and drops cache-write failure: `checkpoint_integrity_key_from_with_state()` creates the key file at `src/modules/sysmon_core.rbl:4898-4905`, then calls `checkpoint_key_cache_put()` and **ignores its return value** at `src/modules/sysmon_core.rbl:4922-4923`. If that state write fails, or the process crashes between key creation and cache commit, the key file exists but has no authenticated fingerprint; the next process rejects it at `src/modules/sysmon_core.rbl:4884-4889` because runtime metadata is absent, permanently breaking checkpoint integrity. The auth-key bootstrap has the same stuck-state risk: a truncated/partial pre-existing `.sysmon_core_auth` is refused forever at `src/modules/sysmon_core.rbl:196-200`. Needs atomic/bootstrap-with-recovery/rollback semantics and tests for failed cache commit + crash between key creation and state commit.
+
+- [BLOCKER] Auth/state root-of-trust files lack owner/mode/private-permission enforcement and are vulnerable to same-size/content TOCTOU: `module_state_read_small_file()` only checks symlink/kind/size at `src/modules/sysmon_core.rbl:139-172`, compares only size before/after at `src/modules/sysmon_core.rbl:169`, and `module_state_auth_key()` trusts any valid pre-existing `.sysmon_core_auth` at `src/modules/sysmon_core.rbl:185-220`. Unlike the checkpoint key path (`src/modules/sysmon_core.rbl:4758-4800`), an attacker able to pre-create/replace `.sysmon_core_auth` or `.sysmon_core_state` in HOME controls the module-state HMAC key and can forge authenticated state overrides/key-cache entries (`src/modules/sysmon_core.rbl:4819-4844`, `src/modules/sysmon_core.rbl:5230-5256`). Needs ownership/mode validation or pinned-fd read plus inode/metadata and content revalidation, and adversarial tests for world/group-readable or swapped auth/state files.
+
+- [MAJOR] Check-then-use path races on writes: `checkpoint_state_write_raw_at()` validates by path at `src/modules/sysmon_core.rbl:5446-5451`, creates/checks temp by path at `src/modules/sysmon_core.rbl:5466-5482`, then renames by path at `src/modules/sysmon_core.rbl:5484`; `module_state_write()` similarly checks then renames at `src/modules/sysmon_core.rbl:356-364`; `publish_staged_file_with_generation()` renames without pinned parent verification at `src/modules/sysmon_core.rbl:6504-6573`. An ancestor directory component swapped to a symlink between check and create/rename redirects the write. Use the existing pinned-directory anchor or document/[BLOCKED_BY_CORE] if no dirfd-relative write/rename primitive exists.
+
+- [MAJOR] Weak key validation falsely claims entropy rejection: `checkpoint_key_text_valid()` only requires 64 lowercase hex chars with at least 8 distinct byte values at `src/modules/sysmon_core.rbl:4655-4691`; a predictable repeating/patterned key such as `0123456789abcdef` repeated passes. This gates `SYSMON_HISTORY_KEY` at `src/modules/sysmon_core.rbl:4963-4973`. Restrict keys to CSPRNG-generated files or use a real KDF/password policy; add predictable-key tests.
+
+- [MAJOR] Concurrency/race gaps around replay state and module state: `read_checkpoint()` reads checkpoint bytes at `src/modules/sysmon_core.rbl:6767-6776` and verifies replay generation separately at `src/modules/sysmon_core.rbl:6793` with no shared/read lock; a concurrent publisher advancing state at `src/modules/sysmon_core.rbl:6547-6556` makes a valid read report false "stale". `checkpoint_key_cache_put()` does an unlocked read-modify-write of module state at `src/modules/sysmon_core.rbl:4819-4844`, so concurrent writers can lose the key fingerprint and trigger the unrecoverable key rejection above. Needs locking or retry/snapshot protocol for reads and atomic/locked module-state updates.
+
+- [MAJOR] Invalid generation silently normalized to `0` instead of failing closed: `checkpoint_state_set_generation()` coerces invalid/negative/NaN generation to `0` at `src/modules/sysmon_core.rbl:5602-5603`, and `checkpoint_generation_record()` accepts/persists `0` at `src/modules/sysmon_core.rbl:5740-5741`, even though verification requires `>= 1` at `src/modules/sysmon_core.rbl:5702-5704`. Reject malformed/zero generations with an explicit error rather than sanitizing, especially on the `allow_rewind` path.
+
+- [MAJOR] Tests contain brittle source-string assertions and miss critical fault/permission paths: `tests/sysmon_slice3_edge_test.rbl:881-889` inspects source text for implementation strings instead of behaviorally proving randomness/private key creation; the checkpoint tests at `tests/sysmon_slice3_edge_test.rbl:16` do not inject a crash/failure between replay-state write (`src/modules/sysmon_core.rbl:6547`) and rename (`src/modules/sysmon_core.rbl:6556`), nor cover cache-commit failure (`src/modules/sysmon_core.rbl:4922`), bad-permission auth/state files, or concurrent read/write races. Add deterministic fault-injection and adversarial filesystem tests.
+
+- [MAJOR] Inconsistent exit construct in auth-key error branch: `src/modules/sysmon_core.rbl:216` uses `return ""` while the module otherwise uses `give back`; if `return` is not a supported Redblue keyword this is a parse blocker, and the concurrent-tamper branch appears untested. Replace with `give back` and test the branch.
+
+NEEDS_MORE_SLICES: Make replay-state publication and key/auth-state bootstrap crash-safe and race-free, enforce owner/mode/private-file trust on module auth/state, reject weak/predictable keys and invalid generations, and add deterministic crash/TOCTOU/permission fault-injection tests.
+timestamp=2027-01-01T15:54:17.258Z level=INFO run=affbbe03 message="Sent HTTP response" http.span=170435 role=server http.method=GET http.url=/api/event http.status=200
+timestamp=2027-01-01T15:54:17.271Z level=INFO run=affbbe03 message="shutdown started" signal=SIGTERM role=cli
+timestamp=2027-01-01T15:54:17.271Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/.git/HEAD type=file http.span=170601 role=server
+timestamp=2027-01-01T15:54:17.278Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/CLAUDE.md type=file role=server
+timestamp=2027-01-01T15:54:17.278Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/AGENTS.md type=file role=server
+timestamp=2027-01-01T15:54:17.279Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/CLAUDE.md type=file role=server
+timestamp=2027-01-01T15:54:17.279Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/AGENTS.md type=file role=server
+timestamp=2027-01-01T15:54:17.279Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2027-01-01T15:54:17.279Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2027-01-01T15:54:17.280Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2027-01-01T15:54:17.280Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2027-01-01T15:54:17.280Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/CLAUDE.md type=file role=server
+timestamp=2027-01-01T15:54:17.280Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/AGENTS.md type=file role=server
+timestamp=2027-01-01T15:54:17.281Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/.config/opencode/AGENTS.md type=file role=server
+timestamp=2027-01-01T15:54:17.282Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/.config/opencode/skill type=file role=server
+timestamp=2027-01-01T15:54:17.282Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/.config/opencode/skills type=file role=server
+timestamp=2027-01-01T15:54:17.282Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/.opencode/skill type=file role=server
+timestamp=2027-01-01T15:54:17.282Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/.opencode/skills type=file role=server
+timestamp=2027-01-01T15:54:17.295Z level=INFO run=affbbe03 message="watcher stopped" path=/etc type=entries http.span=170625 role=server
+timestamp=2027-01-01T15:54:17.295Z level=INFO run=affbbe03 message="watcher stopped" path=/ type=entries http.span=170625 role=server
+timestamp=2027-01-01T15:54:17.295Z level=INFO run=affbbe03 message="watcher stopped" path=/home type=entries http.span=170625 role=server
+timestamp=2027-01-01T15:54:17.296Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner type=entries http.span=170626 role=server
+timestamp=2027-01-01T15:54:17.296Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work type=entries http.span=170626 role=server
+timestamp=2027-01-01T15:54:17.296Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/rb-apps-ops type=entries http.span=170626 role=server
+timestamp=2027-01-01T15:54:17.296Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops type=entries http.span=170626 role=server
+timestamp=2027-01-01T15:54:17.296Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo type=entries http.span=170626 role=server
+timestamp=2027-01-01T15:54:17.296Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/.config/opencode type=directory http.span=170626 role=server
+timestamp=2027-01-01T15:54:17.296Z level=INFO run=affbbe03 message="watcher stopped" path=/home/runner/.opencode type=directory http.span=170626 role=server

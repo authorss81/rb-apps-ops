@@ -1,0 +1,277 @@
+test "sysmon hardening: every path helper rejects control bytes, long paths and traversal"
+    import sysmon_core
+    set isor8_state to ""
+    set isor8_state_tp to ""
+    set ph_base to ""
+    set ph_base_tp to ""
+    try
+        set isor8_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r8-state", "t")
+        set isor8_state_tp to text.slice(isor8_state, 5, length(isor8_state) - 5)
+        set isor8_key to isor8_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor8_state, isor8_key).ok to be yes
+        // Use a per-run temp spelling under /tmp (never a live fixture file)
+        // so concurrent test processes cannot collide or pollute fixtures.
+        set ph_tag to to_text(sysmon_core.current_pid("/proc")) + "-" + to_text(time.now().nanoseconds) + "-" + text.slice(hash.sha256(to_text(random())), 0, 8)
+        set ph_base to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-control-", "t") + ph_tag
+        set ph_base_tp to text.slice(ph_base, 5, length(ph_base) - 5)
+        set ph_ctrl to ph_base + bytes.text([7]) + "stat"
+        set ph_read to sysmon_core.read_text_limited(ph_ctrl, 100, "stat")
+        expect ph_read.ok to be no
+        expect text.contains(ph_read.message, "control") to be yes
+        set ph_long to ph_base + "/"
+        while length(ph_long) <= 4100
+            set ph_long to ph_long + "aaaaaaaaaa"
+        end
+        set ph_long_read to sysmon_core.read_text_limited(ph_long, 100, "stat")
+        expect ph_long_read.ok to be no
+        expect text.contains(ph_long_read.message, "too long") to be yes
+        expect sysmon_core.path_parent_chain_check("tests/fixtures/..").ok to be no
+        expect sysmon_core.path_parent_chain_check("tests/fixtures/../fixtures/proc").ok to be no
+        set ph_split_trav to sysmon_core.path_parent_and_base("tests/fixtures/../fixtures/proc/stat")
+        expect ph_split_trav.ok to be no
+        expect text.contains(ph_split_trav.message, "parent traversal") to be yes
+        expect sysmon_core.path_parent_and_base("tests/fixtures/proc/stat").parent to be "tests/fixtures/proc"
+        expect sysmon_core.path_lstat_record("tests/fixtures/../fixtures/proc/stat").ok to be no
+        expect sysmon_core.path_within_root("tests/fixtures/../fixtures/proc/stat", "tests/fixtures/proc") to be no
+        set ph_options to {interval: 1, sort_field: "cpu", sort_desc: yes, page_size: 15}
+        set ph_payload to sysmon_core.checkpoint_payload(sysmon_core.initial_history(3), ph_options)
+        set ph_write to sysmon_core.write_checkpoint(ph_ctrl, ph_payload)
+        expect ph_write.ok to be no
+        expect text.contains(ph_write.message, "control") to be yes
+        if files.exists(ph_base) is yes then
+            files.delete(ph_base)
+        end
+        if files.exists(ph_ctrl) is yes then
+            files.delete(ph_ctrl)
+        end
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor8_state_tp is not "" or ph_base_tp is not "" then
+            for each tpc25_clean_name in path.list("/tmp")
+                set tpc25_delete to no
+                if isor8_state_tp is not "" and text.starts_with(tpc25_clean_name, isor8_state_tp) then
+                    set tpc25_delete to yes
+                end
+                if ph_base_tp is not "" and text.starts_with(tpc25_clean_name, ph_base_tp) then
+                    set tpc25_delete to yes
+                end
+                if tpc25_delete is yes then
+                    files.delete("/tmp/" + tpc25_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: process collection errors and budget limits degrade the snapshot"
+    import sysmon_core
+    set pg_root_file to sysmon_core.collect_snapshot_from("tests/fixtures/proc/stat")
+    expect pg_root_file.degraded to be yes
+    expect length(pg_root_file.processes) to be 0
+    set pg_budget to {remaining_bytes: 1024, remaining_entries: 0, used_bytes: 0, used_entries: 0}
+    set pg_list to sysmon_core.list_processes_checked_budget("tests/fixtures/proc", pg_budget)
+    expect pg_list.degraded to be yes
+    expect pg_list.budget_hit to be yes
+    expect pg_list.ok to be yes
+    set pg_fixture to sysmon_core.collect_snapshot_from("tests/fixtures/proc")
+    expect pg_fixture.degraded to be yes
+    expect text.contains(text.join(pg_fixture.errors, "; "), "cannot read process") to be yes
+end
+test "sysmon hardening: fd discovery is bounded and rejects ambiguous probes"
+    import sysmon_core
+    expect length(sysmon_core.live_fd_names_quiet()) <= 1024 to be yes
+    expect sysmon_core.new_fd_for_target([], [], "") to be ""
+    expect sysmon_core.new_fd_for_target(["0"], ["0"], "/tmp") to be ""
+    expect sysmon_core.new_fd_for_target(nothing, ["0"], "/tmp") to be ""
+    set fd_read to sysmon_core.read_text_limited("tests/fixtures/proc/stat", 4096, "stat")
+    expect fd_read.ok to be yes
+end
+test "sysmon hardening: bounded reads reject invalid limits and enforce byte, line and budget caps"
+    import sysmon_core
+    set br_path to ""
+    set br_path_tp to ""
+    try
+        expect sysmon_core.read_text_limited("tests/fixtures/proc/stat", 0, "stat").ok to be no
+        expect sysmon_core.read_text_limited("tests/fixtures/proc/stat", -1, "stat").ok to be no
+        expect sysmon_core.read_text_limited("tests/fixtures/proc/stat", 1.5, "stat").ok to be no
+        expect sysmon_core.read_text_limited("tests/fixtures/proc/stat", "4096", "stat").ok to be no
+        set br_bad_budget to sysmon_core.read_proc_text_limited("tests/fixtures/proc/stat", 4096, "stat", "budget", 0)
+        expect br_bad_budget.ok to be no
+        expect text.contains(br_bad_budget.message, "invalid snapshot read budget") to be yes
+        set br_empty_budget to {remaining_bytes: 0, remaining_entries: 1}
+        expect sysmon_core.read_proc_text_limited("tests/fixtures/proc/stat", 4096, "stat", br_empty_budget, 0).ok to be no
+        set br_bad_entries to {remaining_bytes: 4096, remaining_entries: 1.5}
+        expect sysmon_core.read_proc_text_limited("tests/fixtures/proc/stat", 4096, "stat", br_bad_entries, 0).ok to be no
+        set br_bad_line to sysmon_core.read_proc_text_limited("tests/fixtures/proc/stat", 4096, "stat", nothing, 1)
+        expect br_bad_line.ok to be no
+        expect text.contains(br_bad_line.message, "line is too large") to be yes
+        expect sysmon_core.read_proc_text_limited("tests/fixtures/proc/stat", 4096, "stat", nothing, -1).ok to be no
+        expect sysmon_core.read_proc_text_limited("tests/fixtures/proc/stat", 4096, "stat", nothing, 1.5).ok to be no
+        set br_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-read-limit.txt", "t")
+        set br_path_tp to text.slice(br_path, 5, length(br_path) - 5)
+        if files.exists(br_path) is yes then
+            files.delete(br_path)
+        end
+        files.write(br_path, "alpha\nbeta\n")
+        set br_byte_budget to {remaining_bytes: 10, remaining_entries: 4}
+        set br_byte_read to sysmon_core.read_proc_text_limited(br_path, 100, "fixture", br_byte_budget, 0)
+        expect br_byte_read.ok to be no
+        expect text.contains(br_byte_read.message, "snapshot read budget exceeded") to be yes
+        set br_entry_budget to {remaining_bytes: 100, remaining_entries: 1}
+        set br_entry_read to sysmon_core.read_proc_text_limited(br_path, 100, "fixture", br_entry_budget, 0)
+        expect br_entry_read.ok to be no
+        expect text.contains(br_entry_read.message, "snapshot entry budget exceeded") to be yes
+        files.delete(br_path)
+        // /proc pseudo-files report size 0; runtime line/byte caps must still reject.
+        set br_proc_stat to sysmon_core.read_proc_text_limited("/proc/self/stat", 32, "proc stat", nothing, 0)
+        expect br_proc_stat.ok to be no
+        expect text.contains(br_proc_stat.message, "too large") to be yes
+    finally
+        if br_path_tp is not "" then
+            for each tpc28_clean_name in path.list("/tmp")
+                set tpc28_delete to no
+                if br_path_tp is not "" and text.starts_with(tpc28_clean_name, br_path_tp) then
+                    set tpc28_delete to yes
+                end
+                if tpc28_delete is yes then
+                    files.delete("/tmp/" + tpc28_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: cmdline parsing validates limits and display widths fail closed"
+    import sysmon_core
+    expect sysmon_core.parse_cmdline_limited("alpha" + bytes.text([0]) + "beta", 20) to be "alpha beta"
+    expect sysmon_core.parse_cmdline_limited("alpha", nothing) to be ""
+    expect sysmon_core.parse_cmdline_limited("alpha", "10") to be ""
+    expect sysmon_core.parse_cmdline_limited("alpha", 0) to be ""
+    expect sysmon_core.parse_cmdline_limited("alpha", -1) to be ""
+    expect sysmon_core.parse_cmdline_limited("alpha", 1.5) to be ""
+    expect sysmon_core.parse_cmdline_limited(123, 10) to be ""
+    expect sysmon_core.sanitize_display("abc", 0) to be "abc"
+    expect sysmon_core.sanitize_display("abc", 2.9) to be "ab"
+    expect sysmon_core.sanitize_display("abc", 20) to be "abc"
+    expect sysmon_core.sanitize_display("abc", -1) to be ""
+    expect sysmon_core.sanitize_display("abc", nothing) to be ""
+    expect sysmon_core.sanitize_display("abc", "2") to be ""
+    expect sysmon_core.sanitize_display(12345, 3) to be "123"
+end
+test "sysmon hardening: strict ASCII digits and PID validation reject smuggling forms"
+    import sysmon_core
+    expect sysmon_core.is_digits("123") to be yes
+    expect sysmon_core.is_digits("0") to be yes
+    expect sysmon_core.is_digits("") to be no
+    expect sysmon_core.is_digits("123\n") to be no
+    expect sysmon_core.is_digits("123\r") to be no
+    expect sysmon_core.is_digits("12a") to be no
+    expect sysmon_core.is_digits("１２３") to be no
+    expect sysmon_core.is_digits(123) to be no
+    expect sysmon_core.pid_text_valid("1") to be yes
+    expect sysmon_core.pid_text_valid(1) to be yes
+    expect sysmon_core.pid_text_valid("4294967295") to be yes
+    expect sysmon_core.pid_text_valid("4294967296") to be no
+    expect sysmon_core.pid_text_valid("0") to be no
+    expect sysmon_core.pid_text_valid("01") to be no
+    expect sysmon_core.pid_text_valid("123\n") to be no
+    expect sysmon_core.pid_text_valid("１２３") to be no
+    set strict_stat to "1 (init) S 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 25 0"
+    set strict_parsed to sysmon_core.parse_process_stat("1", strict_stat)
+    expect strict_parsed is not nothing to be yes
+    expect strict_parsed.pid to be 1
+    expect sysmon_core.parse_process_stat("01", strict_stat) is nothing to be yes
+    set strict_bad_line to "01 (init) S 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 25 0"
+    expect sysmon_core.parse_process_stat("1", strict_bad_line) is nothing to be yes
+    expect sysmon_core.fd_identity_quiet("/proc/self/fd/1\n") to be ""
+    expect sysmon_core.fd_identity_quiet("/proc/self/fd/１２") to be ""
+    expect sysmon_core.fd_identity_quiet("/proc/self/fd/../1") to be ""
+end
+test "sysmon hardening: missing-file classification requires typed ENOENT and not generic text"
+    import sysmon_core
+    expect sysmon_core.is_missing_io_error({kind: "Io", message: "Failed to inspect '/x': No such file or directory (os error 2)"}) to be yes
+    expect sysmon_core.is_missing_io_error({kind: "Io", message: "no such file or directory"}) to be yes
+    expect sysmon_core.is_missing_io_error({kind: "Io", message: "resource not found"}) to be no
+    expect sysmon_core.is_missing_io_error({kind: "Io", message: "Permission denied (os error 13)"}) to be no
+    expect sysmon_core.is_missing_io_error({kind: "Parse", message: "No such file or directory (os error 2)"}) to be no
+    expect sysmon_core.is_missing_io_error(nothing) to be no
+    expect sysmon_core.is_missing_io_error({kind: "Io", message: "localized failure (os error 2)"}) to be no
+    expect sysmon_core.is_missing_io_error({kind: "Io", message: "Datei oder Verzeichnis nicht gefunden"}) to be no
+    expect sysmon_core.is_missing_io_error({kind: "Io", os_error: 2, message: "localized failure"}) to be yes
+    expect sysmon_core.is_missing_io_error({kind: "Io", errno: 13, message: "No such file or directory (os error 2)"}) to be no
+    expect sysmon_core.is_missing_io_error({kind: "Io", code: "ENOENT", message: "localized failure"}) to be yes
+    expect sysmon_core.is_missing_io_error({kind: "Io", message: "Permission denied: '/tmp/x: no such file or directory'"}) to be no
+    expect sysmon_core.is_missing_io_error({kind: "Io", message: "Failed to open '/x: no such file or directory': Permission denied (os error 13)"}) to be no
+    set miss_info to sysmon_core.path_lstat_record(sysmon_core.unique_temp_path("/tmp/tmp-sysmon-never-exists", "t"))
+    expect miss_info.ok to be yes
+    expect miss_info.exists to be no
+    expect miss_info.message to be ""
+    set miss_long to "tests/fixtures/"
+    while length(miss_long) < 310
+        set miss_long to miss_long + "a"
+    end
+    set miss_error to sysmon_core.path_lstat_record(miss_long)
+    expect miss_error.ok to be no
+    expect miss_error.exists to be no
+end
+test "sysmon hardening: malformed UTF-8 sequences and expanded format controls are rejected"
+    import sysmon_core
+    expect sysmon_core.utf8_sequence_codepoint([]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([65]) to be 65
+    expect sysmon_core.utf8_sequence_codepoint([194]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([194, 65]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([192, 128]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([193, 191]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([224, 128, 128]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([237, 159, 191]) to be 55295
+    expect sysmon_core.utf8_sequence_codepoint([237, 160, 128]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([240, 143, 191, 191]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([244, 143, 191, 191]) to be 1114111
+    expect sysmon_core.utf8_sequence_codepoint([244, 144, 128, 128]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([245, 128, 128, 128]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([240, 144, 128, 128]) to be 65536
+    expect sysmon_core.utf8_sequence_codepoint([226, 130, 172]) to be 8364
+    expect sysmon_core.utf8_sequence_codepoint([240, 144, 128, 128, 128]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint(["65"]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([65.5]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint(["194", "128"]) to be -1
+    expect sysmon_core.utf8_sequence_codepoint([194, 128.5]) to be -1
+    expect sysmon_core.path_raw_bytes_valid(["65"], "test").ok to be no
+    expect sysmon_core.path_raw_bytes_valid([65.5], "test").ok to be no
+    expect sysmon_core.path_raw_bytes_valid([65], "test").ok to be yes
+    expect sysmon_core.utf8_codepoint_char("漢") to be 28450
+    expect sysmon_core.utf8_codepoint_char("ab") to be -1
+    expect sysmon_core.utf8_codepoint_char("") to be -1
+    expect sysmon_core.display_codepoint_safe(0) to be no
+    expect sysmon_core.display_codepoint_safe(31) to be no
+    expect sysmon_core.display_codepoint_safe(127) to be no
+    expect sysmon_core.display_codepoint_safe(159) to be no
+    expect sysmon_core.display_codepoint_safe(55296) to be no
+    expect sysmon_core.display_codepoint_safe(57343) to be no
+    expect sysmon_core.display_codepoint_safe(1114112) to be no
+    expect sysmon_core.display_codepoint_safe(65.5) to be no
+    expect sysmon_core.display_codepoint_safe("65") to be no
+    expect sysmon_core.display_codepoint_safe(69821) to be no
+    expect sysmon_core.display_codepoint_safe(69837) to be no
+    expect sysmon_core.display_codepoint_safe(78896) to be no
+    expect sysmon_core.display_codepoint_safe(78911) to be no
+    expect sysmon_core.display_codepoint_safe(113824) to be no
+    expect sysmon_core.display_codepoint_safe(113827) to be no
+    expect sysmon_core.display_codepoint_safe(119155) to be no
+    expect sysmon_core.display_codepoint_safe(119162) to be no
+    expect sysmon_core.display_codepoint_safe(917504) to be no
+    expect sysmon_core.display_codepoint_safe(917631) to be no
+    expect sysmon_core.display_codepoint_safe(917760) to be no
+    expect sysmon_core.display_codepoint_safe(917999) to be no
+    expect sysmon_core.display_codepoint_safe(69820) to be yes
+    expect sysmon_core.display_codepoint_safe(78912) to be yes
+    expect sysmon_core.sanitize_display("\u0600", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u061c", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u06dd", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u070f", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u08e2", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u180e", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u200d", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u2060", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u206f", 10) to be "?"
+    expect sysmon_core.sanitize_display("\ufff9", 10) to be "?"
+    expect sysmon_core.sanitize_display("\ufffb", 10) to be "?"
+end

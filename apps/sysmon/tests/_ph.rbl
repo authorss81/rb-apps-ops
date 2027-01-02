@@ -1,0 +1,10 @@
+test "ph"
+    import _head_core
+    set m to "\u0301"
+    set i to 0
+    while i < 13
+        set m to m + m
+        set i to i + 1
+    end
+    expect _head_core.text_display_width(m) is not nothing to be yes
+end

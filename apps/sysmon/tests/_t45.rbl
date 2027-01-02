@@ -1,0 +1,60 @@
+test "sysmon hardening: exact max_bytes and unterminated line accounting"
+    import sysmon_core
+    set em_a to ""
+    set em_a_tp to ""
+    set em_b to ""
+    set em_b_tp to ""
+    set em_c to ""
+    set em_c_tp to ""
+    try
+        set em_a to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-exact-a.txt", "t")
+        set em_a_tp to text.slice(em_a, 5, length(em_a) - 5)
+        set em_b to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-exact-b.txt", "t")
+        set em_b_tp to text.slice(em_b, 5, length(em_b) - 5)
+        set em_c to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-exact-c.txt", "t")
+        set em_c_tp to text.slice(em_c, 5, length(em_c) - 5)
+        files.write(em_a, "abc")
+        set em_read_a to sysmon_core.read_text_limited(em_a, 3, "line")
+        expect em_read_a.ok to be yes
+        expect em_read_a.text to be "abc"
+        expect sysmon_core.read_text_limited(em_a, 2, "line").ok to be no
+        files.write(em_b, "abc\n")
+        expect sysmon_core.read_text_limited(em_b, 3, "line").ok to be no
+        set em_read_b to sysmon_core.read_text_limited(em_b, 4, "line")
+        expect em_read_b.ok to be yes
+        expect em_read_b.text to be "abc"
+        files.write(em_c, "漢")
+        set em_read_c to sysmon_core.read_text_limited(em_c, 3, "line")
+        expect em_read_c.ok to be yes
+        expect em_read_c.text to be "漢"
+        expect sysmon_core.read_text_limited(em_c, 2, "line").ok to be no
+        files.write(em_c, "漢\n")
+        expect sysmon_core.read_text_limited(em_c, 3, "line").ok to be no
+        expect sysmon_core.read_text_limited(em_c, 4, "line").ok to be yes
+        files.write(em_a, "abc")
+        set em_proc to sysmon_core.read_proc_text_limited(em_a, 3, "line", nothing, 3)
+        expect em_proc.ok to be yes
+        expect em_proc.text to be "abc"
+        files.delete(em_a)
+        files.delete(em_b)
+        files.delete(em_c)
+    finally
+        if em_a_tp is not "" or em_b_tp is not "" or em_c_tp is not "" then
+            for each tpc46_clean_name in path.list("/tmp")
+                set tpc46_delete to no
+                if em_a_tp is not "" and text.starts_with(tpc46_clean_name, em_a_tp) then
+                    set tpc46_delete to yes
+                end
+                if em_b_tp is not "" and text.starts_with(tpc46_clean_name, em_b_tp) then
+                    set tpc46_delete to yes
+                end
+                if em_c_tp is not "" and text.starts_with(tpc46_clean_name, em_c_tp) then
+                    set tpc46_delete to yes
+                end
+                if tpc46_delete is yes then
+                    files.delete("/tmp/" + tpc46_clean_name)
+                end
+            end
+        end
+    end
+end

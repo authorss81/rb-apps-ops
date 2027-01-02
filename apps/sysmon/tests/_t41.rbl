@@ -1,0 +1,56 @@
+test "sysmon hardening: lock payloads reject oversize and deep nesting before parsing"
+    import sysmon_core
+    set lb_path to ""
+    set lb_path_tp to ""
+    try
+        set lb_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-lock-bounds.lock", "t")
+        set lb_path_tp to text.slice(lb_path, 5, length(lb_path) - 5)
+        if files.exists(lb_path) is yes then
+            files.delete(lb_path)
+        end
+        set lb_big to ""
+        set lb_round to 0
+        while lb_round < 5000
+            set lb_big to lb_big + "x"
+            set lb_round to lb_round + 1
+        end
+        files.write(lb_path, lb_big)
+        set lb_big_read to sysmon_core.read_lock(lb_path)
+        expect lb_big_read.ok to be no
+        expect text.contains(lb_big_read.message, "too large") to be yes
+        set lb_deep to "{\"a\":"
+        set lb_round to 0
+        while lb_round < 20
+            set lb_deep to lb_deep + "["
+            set lb_round to lb_round + 1
+        end
+        set lb_deep to lb_deep + "0"
+        set lb_round to 0
+        while lb_round < 20
+            set lb_deep to lb_deep + "]"
+            set lb_round to lb_round + 1
+        end
+        set lb_deep to lb_deep + "}"
+        files.write(lb_path, lb_deep)
+        set lb_deep_read to sysmon_core.read_lock(lb_path)
+        expect lb_deep_read.ok to be no
+        expect text.contains(lb_deep_read.message, "deeply nested") to be yes
+        files.delete(lb_path)
+        set lb_moderate to "{\"pid\":1,\"session\":\"s\",\"nested\":[[1]]}"
+        expect sysmon_core.json_nesting_bounded(lb_moderate, 16) to be yes
+        expect sysmon_core.json_nesting_bounded("{\"x\":\"]\"}", 2) to be yes
+        expect sysmon_core.json_nesting_bounded("{\"x\":\"unterminated}", 10) to be no
+    finally
+        if lb_path_tp is not "" then
+            for each tpc42_clean_name in path.list("/tmp")
+                set tpc42_delete to no
+                if lb_path_tp is not "" and text.starts_with(tpc42_clean_name, lb_path_tp) then
+                    set tpc42_delete to yes
+                end
+                if tpc42_delete is yes then
+                    files.delete("/tmp/" + tpc42_clean_name)
+                end
+            end
+        end
+    end
+end

@@ -1,0 +1,59 @@
+test "sysmon hardening: capacity trim is linear for large checkpoints"
+    import sysmon_core
+    set isor13_state to ""
+    set isor13_state_tp to ""
+    set ct_path to ""
+    set ct_path_tp to ""
+    try
+        set isor13_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r13-state", "t")
+        set isor13_state_tp to text.slice(isor13_state, 5, length(isor13_state) - 5)
+        set isor13_key to isor13_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor13_state, isor13_key).ok to be yes
+        set ct_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-capacity.ckpt", "t")
+        set ct_path_tp to text.slice(ct_path, 5, length(ct_path) - 5)
+        set ct_prefix to text.slice(ct_path, 5, length(ct_path) - 5)
+        for each ct_name in path.list("/tmp")
+            if text.starts_with(ct_name, ct_prefix) then
+                files.delete("/tmp/" + ct_name)
+            end
+        end
+        set ct_history to sysmon_core.initial_history(10000)
+        set ct_samples to []
+        set ct_round to 1
+        while ct_round <= 10000
+            set ct_samples to push(ct_samples, {epoch: ct_round, time_text: "12:00:00", cpu_usage: 1, mem_percent: 2, used: 3, total: 4, processes: 5, degraded: no})
+            set ct_round to ct_round + 1
+        end
+        set ct_history.samples to ct_samples
+        set ct_save_options to {interval: 1, sort_field: "cpu", sort_desc: yes, page_size: 15, capacity: 10000}
+        expect sysmon_core.save_checkpoint(ct_path, ct_history, ct_save_options).ok to be yes
+        set ct_options to {interval: 1, sort_field: "cpu", sort_desc: yes, page_size: 15, history: ct_path, capacity: 1, capacity_explicit: yes, proc_root: "tests/fixtures/proc"}
+        set ct_start to time.now().nanoseconds
+        set ct_opened to sysmon_core.open_history(ct_options)
+        set ct_elapsed_ms to (time.now().nanoseconds - ct_start) / 1000000
+        expect length(ct_opened.history.samples) to be 1
+        expect ct_opened.history.samples[0].epoch to be 10000
+        expect ct_elapsed_ms < 5000 to be yes
+        for each ct_name in path.list("/tmp")
+            if text.starts_with(ct_name, ct_prefix) then
+                files.delete("/tmp/" + ct_name)
+            end
+        end
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor13_state_tp is not "" or ct_path_tp is not "" then
+            for each tpc45_clean_name in path.list("/tmp")
+                set tpc45_delete to no
+                if isor13_state_tp is not "" and text.starts_with(tpc45_clean_name, isor13_state_tp) then
+                    set tpc45_delete to yes
+                end
+                if ct_path_tp is not "" and text.starts_with(tpc45_clean_name, ct_path_tp) then
+                    set tpc45_delete to yes
+                end
+                if tpc45_delete is yes then
+                    files.delete("/tmp/" + tpc45_clean_name)
+                end
+            end
+        end
+    end
+end

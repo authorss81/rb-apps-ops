@@ -1,0 +1,34 @@
+test "sysmon hardening: display slicing bounds combining-mark floods and hostile widths"
+    import sysmon_core
+    set sm_marks to "\u0301"
+    set sm_round to 0
+    while sm_round < 13
+        set sm_marks to sm_marks + sm_marks
+        set sm_round to sm_round + 1
+    end
+    expect length(sm_marks) to be 8192
+    set sm_one to sysmon_core.sanitize_display(sm_marks, 1)
+    expect length(sm_one) <= 1 to be yes
+    expect sysmon_core.text_display_width(sm_one) <= 1 to be yes
+    set sm_five to sysmon_core.sanitize_display(sm_marks, 5)
+    expect length(sm_five) <= 5 to be yes
+    expect sysmon_core.text_display_width(sm_five) <= 5 to be yes
+    set sm_unlimited to sysmon_core.sanitize_display(sm_marks, 0)
+    expect length(sm_unlimited) <= 8192 to be yes
+    expect sysmon_core.sanitize_display("e\u0301", 2) to be "e\u0301"
+    expect sysmon_core.slice_display_width("abc", 2.9) to be "ab"
+    expect sysmon_core.slice_display_width("abc", 0) to be ""
+    expect sysmon_core.slice_display_width("abc", -1) to be ""
+    expect sysmon_core.slice_display_width("abc", nothing) to be ""
+    expect sysmon_core.slice_display_width("abc", "2") to be ""
+    expect sysmon_core.slice_display_width("abc", [2]) to be ""
+    expect sysmon_core.slice_display_width(nothing, 2) to be ""
+    expect sysmon_core.slice_display_width("漢字", 3) to be "漢"
+    set sm_slice_one to sysmon_core.slice_display_width(sm_marks, 1)
+    expect length(sm_slice_one) <= 1 to be yes
+    set sm_slice_many to sysmon_core.slice_display_width(sm_marks, 50)
+    expect length(sm_slice_many) <= 4 to be yes
+    set sm_slice_mixed to sysmon_core.slice_display_width("a" + sm_marks, 10)
+    expect length(sm_slice_mixed) <= 5 to be yes
+    expect text.starts_with(sm_slice_mixed, "a") to be yes
+end

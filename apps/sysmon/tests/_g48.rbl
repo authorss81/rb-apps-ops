@@ -1,0 +1,333 @@
+test "sysmon hardening: HMAC SHA-256 matches RFC 4231 vectors including long keys"
+    import sysmon_core
+    // Fixed RFC 4231 section 4 test cases (not self-comparison): the expected
+    // digests below anchor the pure-Redblue HMAC implementation in
+    // src/modules/sysmon_core.rb against standard HMAC-SHA-256.
+    set rf_key20 to []
+    set rf_i to 0
+    while rf_i < 20
+        set rf_key20 to push(rf_key20, 11)
+        set rf_i to rf_i + 1
+    end
+    expect sysmon_core.hmac_sha256_bytes(rf_key20, bytes.from_text("Hi There")) to be "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+    expect sysmon_core.hmac_sha256_text("Jefe", "what do ya want for nothing?") to be "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+    set rf_aa20 to []
+    set rf_i to 0
+    while rf_i < 20
+        set rf_aa20 to push(rf_aa20, 170)
+        set rf_i to rf_i + 1
+    end
+    set rf_dd50 to []
+    set rf_i to 0
+    while rf_i < 50
+        set rf_dd50 to push(rf_dd50, 221)
+        set rf_i to rf_i + 1
+    end
+    expect sysmon_core.hmac_sha256_bytes(rf_aa20, rf_dd50) to be "773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe"
+    set rf_25 to []
+    set rf_i to 1
+    while rf_i <= 25
+        set rf_25 to push(rf_25, rf_i)
+        set rf_i to rf_i + 1
+    end
+    set rf_cd50 to []
+    set rf_i to 0
+    while rf_i < 50
+        set rf_cd50 to push(rf_cd50, 205)
+        set rf_i to rf_i + 1
+    end
+    expect sysmon_core.hmac_sha256_bytes(rf_25, rf_cd50) to be "82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b"
+    set rf_aa131 to []
+    set rf_i to 0
+    while rf_i < 131
+        set rf_aa131 to push(rf_aa131, 170)
+        set rf_i to rf_i + 1
+    end
+    expect sysmon_core.hmac_sha256_bytes(rf_aa131, bytes.from_text("Test Using Larger Than Block-Size Key - Hash Key First")) to be "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+    expect sysmon_core.hmac_sha256_bytes(rf_aa131, bytes.from_text("This is a test using a larger than block-size key and a larger than block-size data. The key needs to be hashed before being used by the HMAC algorithm.")) to be "9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2"
+    expect sysmon_core.hmac_sha256_bytes([], bytes.from_text("x")) to be ""
+    expect sysmon_core.hmac_sha256_bytes([256], bytes.from_text("x")) to be ""
+    expect sysmon_core.hmac_sha256_text("", "x") to be ""
+end
+test "sysmon hardening: checkpoint numeric bounds reject zero-total overflow and huge loads"
+    import sysmon_core
+    set nb_base to {epoch: 1, time_text: "12:00:00", cpu_usage: 0, mem_percent: 0, used: 0, total: 0, processes: 0, degraded: no}
+    expect sysmon_core.sample_valid(nb_base) to be yes
+    set nb_zero_used to {epoch: 1, time_text: "12:00:00", cpu_usage: 0, mem_percent: 0, used: 9007199254740991, total: 0, processes: 0, degraded: no}
+    expect sysmon_core.sample_valid(nb_zero_used) to be no
+    set nb_zero_used_one to {epoch: 1, time_text: "12:00:00", cpu_usage: 0, mem_percent: 0, used: 1, total: 0, processes: 0, degraded: no}
+    expect sysmon_core.sample_valid(nb_zero_used_one) to be no
+    set nb_huge_load to {epoch: 1, time_text: "12:00:00", cpu_usage: 0, mem_percent: 0, used: 0, total: 0, processes: 0, degraded: no, load_one: 9007199254740992}
+    expect sysmon_core.sample_valid(nb_huge_load) to be no
+    set nb_max_load to {epoch: 1, time_text: "12:00:00", cpu_usage: 0, mem_percent: 0, used: 0, total: 0, processes: 0, degraded: no, load_one: 9007199254740991}
+    expect sysmon_core.sample_valid(nb_max_load) to be yes
+    set nb_huge_uptime to {epoch: 1, time_text: "12:00:00", cpu_usage: 0, mem_percent: 0, used: 0, total: 0, processes: 0, degraded: no, uptime_seconds: 9007199254740992}
+    expect sysmon_core.sample_valid(nb_huge_uptime) to be no
+    set nb_max_uptime to {epoch: 1, time_text: "12:00:00", cpu_usage: 0, mem_percent: 0, used: 0, total: 0, processes: 0, degraded: no, uptime_seconds: 9007199254740991}
+    expect sysmon_core.sample_valid(nb_max_uptime) to be yes
+    set nb_uid_ok to {cpu: {total: 1, idle: 1, iowait: 0}, processes: [{pid: 1, cpu_ticks: 0, starttime: 1, uid: 4294967295}]}
+    expect sysmon_core.baseline_valid(nb_uid_ok) to be yes
+    set nb_uid_neg to {cpu: {total: 1, idle: 1, iowait: 0}, processes: [{pid: 1, cpu_ticks: 0, starttime: 1, uid: -1}]}
+    expect sysmon_core.baseline_valid(nb_uid_neg) to be yes
+    set nb_uid_high to {cpu: {total: 1, idle: 1, iowait: 0}, processes: [{pid: 1, cpu_ticks: 0, starttime: 1, uid: 4294967296}]}
+    expect sysmon_core.baseline_valid(nb_uid_high) to be no
+    set nb_uid_low to {cpu: {total: 1, idle: 1, iowait: 0}, processes: [{pid: 1, cpu_ticks: 0, starttime: 1, uid: -2}]}
+    expect sysmon_core.baseline_valid(nb_uid_low) to be no
+end
+test "sysmon hardening: replay metadata and malformed state entries fail closed"
+    import sysmon_core
+    set isor14_state to ""
+    set isor14_state_tp to ""
+    try
+        set isor14_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r14-state", "t")
+        set isor14_state_tp to text.slice(isor14_state, 5, length(isor14_state) - 5)
+        set isor14_key to isor14_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor14_state, isor14_key).ok to be yes
+        set rm_nonce to "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        set rm_history to sysmon_core.initial_history(3)
+        set rm_options to {interval: 1, sort_field: "cpu", sort_desc: yes, page_size: 15}
+        set rm_good to sysmon_core.checkpoint_payload(rm_history, rm_options)
+        expect sysmon_core.checkpoint_valid(rm_good) to be yes
+        set rm_no_gen to sysmon_core.checkpoint_payload(rm_history, rm_options)
+        set rm_no_gen.generation to nothing
+        expect sysmon_core.checkpoint_valid(rm_no_gen) to be no
+        set rm_zero_gen to sysmon_core.checkpoint_payload(rm_history, rm_options)
+        set rm_zero_gen.generation to 0
+        expect sysmon_core.checkpoint_valid(rm_zero_gen) to be no
+        set rm_frac_gen to sysmon_core.checkpoint_payload(rm_history, rm_options)
+        set rm_frac_gen.generation to 1.5
+        expect sysmon_core.checkpoint_valid(rm_frac_gen) to be no
+        set rm_no_nonce to sysmon_core.checkpoint_payload(rm_history, rm_options)
+        set rm_no_nonce.nonce to nothing
+        expect sysmon_core.checkpoint_valid(rm_no_nonce) to be no
+        set rm_short_nonce to sysmon_core.checkpoint_payload(rm_history, rm_options)
+        set rm_short_nonce.nonce to text.slice(rm_nonce, 0, 63)
+        expect sysmon_core.checkpoint_valid(rm_short_nonce) to be no
+        set rm_upper_nonce to sysmon_core.checkpoint_payload(rm_history, rm_options)
+        set rm_upper_nonce.nonce to "ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        expect sysmon_core.checkpoint_valid(rm_upper_nonce) to be no
+        expect sysmon_core.history_from_payload(rm_no_nonce) is nothing to be yes
+        set rm_bad_paths to {ok: yes, missing: no, next_generation: 2, paths: [{path: 7, generation: 1}], message: ""}
+        expect sysmon_core.checkpoint_state_serialize(rm_bad_paths) to be ""
+        set rm_bad_gen to {ok: yes, missing: no, next_generation: 2, paths: [{path: "/tmp/sysmon-state", generation: -1}], message: ""}
+        expect sysmon_core.checkpoint_state_serialize(rm_bad_gen) to be ""
+        set rm_bad_empty to {ok: yes, missing: no, next_generation: 2, paths: [{path: "", generation: 1}], message: ""}
+        expect sysmon_core.checkpoint_state_serialize(rm_bad_empty) to be ""
+        set rm_orig to {ok: yes, missing: no, next_generation: 5, paths: [{path: "/tmp/sysmon-state", generation: 3}], message: ""}
+        set rm_updated to sysmon_core.checkpoint_state_set_generation(rm_orig, "/tmp/sysmon-state", 7, no)
+        expect rm_updated.paths[0].generation to be 7
+        expect rm_orig.paths[0].generation to be 3
+        expect rm_orig.next_generation to be 5
+        set rm_rewound to sysmon_core.checkpoint_state_set_generation(rm_updated, "/tmp/sysmon-state", 2, yes)
+        expect rm_rewound.paths[0].generation to be 2
+        expect rm_updated.paths[0].generation to be 7
+        set rm_no_rewind to sysmon_core.checkpoint_state_set_generation(rm_updated, "/tmp/sysmon-state", 2, no)
+        expect rm_no_rewind.paths[0].generation to be 7
+        set rm_bad_state to {ok: yes, missing: no, next_generation: 5, paths: [{path: "/tmp/sysmon-state", generation: 1}, "junk"], message: ""}
+        set rm_bad_updated to sysmon_core.checkpoint_state_set_generation(rm_bad_state, "/tmp/sysmon-state2", 1, no)
+        expect rm_bad_updated.ok to be no
+        expect length(rm_bad_updated.paths) to be 0
+        set rm_verify_state to {ok: yes, missing: no, next_generation: 5, paths: [{path: "/tmp/sysmon-state", generation: 3}], message: ""}
+        expect sysmon_core.checkpoint_generation_verify_state(rm_verify_state, "/tmp/sysmon-state", 2, no).ok to be no
+        expect sysmon_core.checkpoint_generation_verify_state(rm_verify_state, "/tmp/sysmon-state", 2, yes).ok to be yes
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor14_state_tp is not "" then
+            for each tpc51_clean_name in path.list("/tmp")
+                set tpc51_delete to no
+                if isor14_state_tp is not "" and text.starts_with(tpc51_clean_name, isor14_state_tp) then
+                    set tpc51_delete to yes
+                end
+                if tpc51_delete is yes then
+                    files.delete("/tmp/" + tpc51_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: untrusted inputs fail size bounds before trimming or regex"
+    import sysmon_core
+    set do_key to "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    set do_chunks to [text.pad("x", 1000000, "x"), text.pad("x", 1000000, "x"), text.pad("x", 1000000, "x"), text.pad("x", 1000000, "x"), text.pad("x", 1000000, "x"), text.pad("x", 1000000, "x")]
+    set do_huge to text.join(do_chunks, "")
+    set do_huge_bom to "\ufeff" + do_huge + "\r\n"
+    set do_result to sysmon_core.decode_checkpoint_line_with_key(do_huge_bom, yes, do_key)
+    expect do_result.ok to be no
+    expect text.contains(do_result.message, "too large") to be yes
+    set do_huge_error to {kind: "Io", message: text.pad("x", 5000, "x") + "': no such file or directory (os error 2)"}
+    expect sysmon_core.is_missing_io_error(do_huge_error) to be no
+    set do_huge_code to {kind: "Io", code: text.pad("e", 500, "e"), message: "localized"}
+    expect sysmon_core.is_missing_io_error(do_huge_code) to be no
+    set do_strip_huge to sysmon_core.strip_encoding_noise(do_huge_bom)
+    expect do_strip_huge to be ""
+end
+test "sysmon hardening: key loading is fd-bound and replay lock release is guarded"
+    import sysmon_core
+    set isor15_state to ""
+    set isor15_state_tp to ""
+    set kl_key_path to ""
+    set kl_key_path_tp to ""
+    set kl_lock_path to ""
+    set kl_lock_path_tp to ""
+    try
+        set isor15_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r15-state", "t")
+        set isor15_state_tp to text.slice(isor15_state, 5, length(isor15_state) - 5)
+        set isor15_key to isor15_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor15_state, isor15_key).ok to be yes
+        expect sysmon_core.checkpoint_key_file_info_valid({ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65}}) to be no
+        expect sysmon_core.checkpoint_key_file_structure_valid({ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 65}}) to be yes
+        expect sysmon_core.checkpoint_key_file_info_valid({ok: yes, exists: yes, symlink: yes, stat: {kind: "file", size: 65}}) to be no
+        expect sysmon_core.checkpoint_key_file_info_valid({ok: yes, exists: yes, symlink: no, stat: {kind: "directory", size: 65}}) to be no
+        expect sysmon_core.checkpoint_key_file_info_valid({ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 0}}) to be no
+        expect sysmon_core.checkpoint_key_file_info_valid({ok: yes, exists: yes, symlink: no, stat: {kind: "file", size: 257}}) to be no
+        set kl_key_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-key-bounds.key", "t")
+        set kl_key_path_tp to text.slice(kl_key_path, 5, length(kl_key_path) - 5)
+        if files.exists(kl_key_path) is yes then
+            files.delete(kl_key_path)
+        end
+        files.write(kl_key_path, text.pad("a", 257, "a"))
+        expect sysmon_core.checkpoint_integrity_key_from(kl_key_path) to be ""
+        files.write(kl_key_path, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n")
+        expect sysmon_core.checkpoint_integrity_key_from(kl_key_path) to be ""
+        files.delete(kl_key_path)
+        set kl_generated_key to sysmon_core.checkpoint_integrity_key_from(kl_key_path)
+        expect length(kl_generated_key) to be 64
+        expect sysmon_core.checkpoint_integrity_key_from(kl_key_path) to be kl_generated_key
+        expect sysmon_core.checkpoint_integrity_key_from(" " + kl_key_path) to be ""
+        files.delete(kl_key_path)
+        set kl_lock_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-replay-release.lock", "t")
+        set kl_lock_path_tp to text.slice(kl_lock_path, 5, length(kl_lock_path) - 5)
+        set kl_prefix to text.slice(kl_lock_path, 5, length(kl_lock_path) - 5)
+        for each kl_name in path.list("/tmp")
+            if text.starts_with(kl_name, kl_prefix) then
+                files.delete("/tmp/" + kl_name)
+            end
+        end
+        set kl_acquired to sysmon_core.checkpoint_state_lock_acquire_at(kl_lock_path)
+        expect kl_acquired.ok to be yes
+        files.write(kl_lock_path + ".reclaim", "guard\n")
+        sysmon_core.checkpoint_state_lock_release(kl_lock_path)
+        expect files.exists(kl_lock_path) to be yes
+        files.delete(kl_lock_path + ".reclaim")
+        sysmon_core.checkpoint_state_lock_release(kl_lock_path)
+        expect files.exists(kl_lock_path) to be no
+        set kl_acquired2 to sysmon_core.checkpoint_state_lock_acquire_at(kl_lock_path)
+        expect kl_acquired2.ok to be yes
+        set kl_foreign to {pid: 1, session: "other", started_at: "", started_epoch: 1, heartbeat: time.now().seconds, heartbeat_uptime: sysmon_core.monotonic_uptime_seconds(), beats: 0, app: "sysmon", version: "0.2.0"}
+        files.write(kl_lock_path, json.stringify(kl_foreign) + "\n")
+        sysmon_core.checkpoint_state_lock_release(kl_lock_path)
+        expect files.exists(kl_lock_path) to be yes
+        files.write(kl_lock_path, "not json\n")
+        sysmon_core.checkpoint_state_lock_release(kl_lock_path)
+        expect files.exists(kl_lock_path) to be yes
+        for each kl_name in path.list("/tmp")
+            if text.starts_with(kl_name, kl_prefix) then
+                files.delete("/tmp/" + kl_name)
+            end
+        end
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor15_state_tp is not "" or kl_key_path_tp is not "" or kl_lock_path_tp is not "" then
+            for each tpc53_clean_name in path.list("/tmp")
+                set tpc53_delete to no
+                if isor15_state_tp is not "" and text.starts_with(tpc53_clean_name, isor15_state_tp) then
+                    set tpc53_delete to yes
+                end
+                if kl_key_path_tp is not "" and text.starts_with(tpc53_clean_name, kl_key_path_tp) then
+                    set tpc53_delete to yes
+                end
+                if kl_lock_path_tp is not "" and text.starts_with(tpc53_clean_name, kl_lock_path_tp) then
+                    set tpc53_delete to yes
+                end
+                if tpc53_delete is yes then
+                    files.delete("/tmp/" + tpc53_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: bounded delimiter splitter handles separators across chunk boundaries"
+    import sysmon_core
+    set sd_left to text.pad("x", 8191, "x")
+    set sd_value to sd_left + "::tail::next"
+    set sd_parts to sysmon_core.split_delimited_bounded(sd_value, "::", 8, 131072, no)
+    expect length(sd_parts) to be 3
+    expect length(sd_parts[0]) to be 8191
+    expect sd_parts[1] to be "tail"
+    expect sd_parts[2] to be "next"
+    set sd_long_tail to text.pad("z", 8193, "z")
+    set sd_b2 to text.pad("y", 8190, "y") + "::" + sd_long_tail
+    set sd_parts2 to sysmon_core.split_delimited_bounded(sd_b2, "::", 8, 131072, no)
+    expect length(sd_parts2) to be 2
+    expect length(sd_parts2[0]) to be 8190
+    expect sd_parts2[1] to be sd_long_tail
+    expect sysmon_core.split_delimited_bounded("a,,b", ",", 8, 10, no) to be ["a", "", "b"]
+    expect sysmon_core.split_delimited_bounded("a,,b", ",", 8, 10, yes) to be ["a", "b"]
+    expect sysmon_core.split_delimited_bounded("a,b", ",", -1, 10, no) to be []
+    expect sysmon_core.split_delimited_bounded("a,b", ",", 0, 10, no) to be []
+    expect sysmon_core.split_delimited_bounded("a,b", ",", "2", 10, no) to be []
+    expect sysmon_core.split_delimited_bounded("a,b", ",", 2, -1, no) to be []
+    expect sysmon_core.split_delimited_bounded("a,b", ",", 2, "10", no) to be []
+    expect sysmon_core.split_delimited_bounded("a,b", ",", 2, 10, "no") to be []
+    expect sysmon_core.split_delimited_bounded("a,b", "", 2, 10, no) to be []
+end
+test "sysmon hardening: environ parser is chunked and bounded"
+    import sysmon_core
+    set pe_nul to bytes.text([0])
+    set pe_raw to text.pad("x", 6000, "x") + pe_nul + "HOME=/tmp/ok" + pe_nul + "TAIL=1"
+    expect sysmon_core.proc_environ_value_from_text(pe_raw, "HOME") to be "/tmp/ok"
+    expect sysmon_core.proc_environ_value_from_text(pe_raw, "MISSING") to be ""
+    set pe_cross to text.pad("a", 8190, "a") + pe_nul + "HOME=/tmp/cross" + pe_nul
+    expect sysmon_core.proc_environ_value_from_text(pe_cross, "HOME") to be "/tmp/cross"
+    set pe_many to ""
+    set pe_i to 0
+    while pe_i < 4096
+        set pe_many to pe_many + "K" + to_text(pe_i) + "=v" + pe_nul
+        set pe_i to pe_i + 1
+    end
+    set pe_many to pe_many + "HOME=/late" + pe_nul
+    expect sysmon_core.proc_environ_value_from_text(pe_many, "HOME") to be ""
+    set pe_bigval to "HOME=" + text.pad("v", 4097, "v") + pe_nul
+    expect sysmon_core.proc_environ_value_from_text(pe_bigval, "HOME") to be ""
+    expect sysmon_core.proc_environ_value_from_text(pe_raw, 7) to be ""
+end
+test "sysmon hardening: record copies are independent and uncloneable values fail closed"
+    import sysmon_core
+    set cc_orig to {epoch: 5, nested: {a: 1}, list: [1, {b: 2}]}
+    set cc_orig_json to json.stringify(cc_orig)
+    set cc_copy to sysmon_core.copy_record(cc_orig)
+    expect json.stringify(cc_copy) to be cc_orig_json
+    expect is_record(cc_copy) to be yes
+    expect is_record(cc_copy.nested) to be yes
+    set cc_copy.epoch to 99
+    expect cc_copy.epoch to be 99
+    expect cc_orig.epoch to be 5
+    expect json.stringify(cc_orig) to be cc_orig_json
+    set cc_sample to {epoch: 5, nested: {a: 1}}
+    set cc_sample_json to json.stringify(cc_sample)
+    set cc_ms to sysmon_core.monotonic_sample([{epoch: 100}], cc_sample)
+    expect cc_ms.epoch to be 100
+    expect cc_ms.nested.a to be 1
+    expect cc_sample.epoch to be 5
+    expect json.stringify(cc_sample) to be cc_sample_json
+    expect json.stringify(cc_ms) is not cc_sample_json to be yes
+    expect sysmon_core.copy_record(5) to be 5
+    set cc_scalars to sysmon_core.copy_record({a: yes, b: no, c: nothing})
+    expect cc_scalars.a to be yes
+    expect cc_scalars.b to be no
+    expect cc_scalars.c is nothing to be yes
+    set cc_deep to [1]
+    set cc_i to 0
+    while cc_i < 70
+        set cc_deep to [cc_deep]
+        set cc_i to cc_i + 1
+    end
+    set cc_deep_copy to sysmon_core.copy_record({deep: cc_deep})
+    expect is_record(cc_deep_copy) to be yes
+    expect json.stringify(cc_deep_copy) to be json.stringify({deep: cc_deep})
+    set cc_deep_sample to {epoch: 5, deep: cc_deep}
+    set cc_deep_ms to sysmon_core.monotonic_sample([{epoch: 100}], cc_deep_sample)
+    expect cc_deep_ms.epoch to be 100
+    expect cc_deep_sample.epoch to be 5
+    expect json.stringify(cc_deep_ms) is not json.stringify(cc_deep_sample) to be yes
+end

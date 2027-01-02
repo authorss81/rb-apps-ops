@@ -1,0 +1,311 @@
+test "sysmon hardening: locks fail closed on invalid release, reclaim guard and PID reuse"
+    import sysmon_core
+    set lk_path to ""
+    set lk_path_tp to ""
+    try
+        set lk_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-hard-lock.lock", "t")
+        set lk_path_tp to text.slice(lk_path, 5, length(lk_path) - 5)
+        set lk_guard to lk_path + ".reclaim"
+        for each lk_old in [lk_path, lk_guard, lk_path + ".tmp"]
+            if files.exists(lk_old) is yes then
+                files.delete(lk_old)
+            end
+        end
+        files.write(lk_path, "not json\n")
+        set lk_bad_release to sysmon_core.release_lock(lk_path, 1, "ghost")
+        expect lk_bad_release.ok to be no
+        expect text.contains(lk_bad_release.message, "not valid") to be yes
+        expect files.exists(lk_path) to be yes
+        files.delete(lk_path)
+        files.write(lk_guard, "reclaim\n")
+        set lk_guarded to sysmon_core.acquire_lock(lk_path, 1, "guarded", "tests/fixtures/proc")
+        expect lk_guarded.ok to be no
+        expect text.contains(lk_guarded.message, "reclaimed") to be yes
+        expect files.exists(lk_path) to be no
+        files.delete(lk_guard)
+        set lk_reuse_payload to {pid: 1, session: "ghost", started_at: "", started_epoch: 1, heartbeat: time.now().seconds, beats: 0, app: "sysmon", version: "0.2.0", starttime: 999999}
+        files.write(lk_path, json.stringify(lk_reuse_payload) + "\n")
+        set lk_reclaim to sysmon_core.acquire_lock(lk_path, 2, "two", "tests/fixtures/proc")
+        expect lk_reclaim.ok to be yes
+        expect lk_reclaim.stale to be yes
+        expect lk_reclaim.owner.pid to be 2
+        set lk_legacy_release to sysmon_core.release_lock(lk_path, 2, "two")
+        expect lk_legacy_release.ok to be yes
+        expect files.exists(lk_path) to be no
+        set lk_reacquire to sysmon_core.acquire_lock(lk_path, 2, "two", "tests/fixtures/proc")
+        expect lk_reacquire.ok to be yes
+        set lk_no_session to sysmon_core.release_lock_owned(lk_path, 2, "", no)
+        expect lk_no_session.released to be no
+        set lk_wrong_session to sysmon_core.release_lock_session(lk_path, 2, "not-two")
+        expect lk_wrong_session.released to be no
+        expect files.exists(lk_path) to be yes
+        expect sysmon_core.release_lock_session(lk_path, 2, "two").released to be yes
+        expect files.exists(lk_path) to be no
+        // A reused PID with a different recorded starttime cannot be released
+        // even if a stale session string happens to match.
+        set lk_reuse_owner to {pid: 1, session: "ghost", started_at: "", started_epoch: 1, heartbeat: time.now().seconds, heartbeat_uptime: sysmon_core.monotonic_uptime_seconds(), beats: 0, app: "sysmon", version: "0.2.0", starttime: 999999}
+        files.write(lk_path, json.stringify(lk_reuse_owner) + "\n")
+        set lk_reuse_release to sysmon_core.release_lock_session(lk_path, 1, "ghost")
+        expect lk_reuse_release.released to be no
+        expect text.contains(lk_reuse_release.message, "starttime") to be yes
+        expect files.exists(lk_path) to be yes
+        files.delete(lk_path)
+        expect sysmon_core.lock_valid({pid: 1, session: "s", beats: 1.5}) to be no
+        expect sysmon_core.lock_valid({pid: 1, session: "s", heartbeat: "nan"}) to be no
+        expect sysmon_core.lock_valid({pid: 1, session: "s", starttime: -1}) to be no
+        expect sysmon_core.lock_valid({pid: 1.5, session: "s"}) to be no
+    finally
+        if lk_path_tp is not "" then
+            for each tpc17_clean_name in path.list("/tmp")
+                set tpc17_delete to no
+                if lk_path_tp is not "" and text.starts_with(tpc17_clean_name, lk_path_tp) then
+                    set tpc17_delete to yes
+                end
+                if tpc17_delete is yes then
+                    files.delete("/tmp/" + tpc17_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: checkpoint authentication rejects unkeyed forgeries and body tampering"
+    import sysmon_core
+    set isor6_state to ""
+    set isor6_state_tp to ""
+    set cg_path to ""
+    set cg_path_tp to ""
+    try
+        set isor6_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r6-state", "t")
+        set isor6_state_tp to text.slice(isor6_state, 5, length(isor6_state) - 5)
+        set isor6_key to isor6_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor6_state, isor6_key).ok to be yes
+        set cg_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-forgery.ckpt", "t")
+        set cg_path_tp to text.slice(cg_path, 5, length(cg_path) - 5)
+        if files.exists(cg_path) is yes then
+            files.delete(cg_path)
+        end
+        set cg_options to {interval: 1, sort_field: "cpu", sort_desc: yes, page_size: 15}
+        set cg_history to sysmon_core.initial_history(3)
+        set cg_history.session to "original-session"
+        set cg_payload to sysmon_core.checkpoint_payload(cg_history, cg_options)
+        set cg_body to json.stringify(cg_payload)
+        files.write(cg_path, hash_sha256(cg_body) + " " + cg_body + "\n")
+        set cg_legacy to sysmon_core.read_checkpoint(cg_path)
+        expect cg_legacy.ok to be no
+        expect text.contains(cg_legacy.message, "checksum") to be yes
+        set cg_v2 to sysmon_core.format_checkpoint(cg_payload)
+        expect text.starts_with(cg_v2, "sysmon-ckpt-v2 ") to be yes
+        files.write(cg_path, text.replace(cg_v2, "original-session", "forged-session"))
+        set cg_tampered to sysmon_core.read_checkpoint(cg_path)
+        expect cg_tampered.ok to be no
+        expect text.contains(cg_tampered.message, "checksum") to be yes
+        files.delete(cg_path)
+        set cg_good_sample to {epoch: 1, time_text: "12:00:00", cpu_usage: 1, mem_percent: 2, used: 3, total: 4, processes: 5, degraded: no}
+        expect sysmon_core.sample_valid(cg_good_sample) to be yes
+        set cg_frac_sample to cg_good_sample
+        set cg_frac_sample.epoch to 1.5
+        expect sysmon_core.sample_valid(cg_frac_sample) to be no
+        set cg_high_sample to cg_good_sample
+        set cg_high_sample.cpu_usage to 101
+        expect sysmon_core.sample_valid(cg_high_sample) to be no
+        set cg_neg_sample to cg_good_sample
+        set cg_neg_sample.used to -1
+        expect sysmon_core.sample_valid(cg_neg_sample) to be no
+        set cg_over_sample to cg_good_sample
+        set cg_over_sample.used to 5
+        expect sysmon_core.sample_valid(cg_over_sample) to be no
+        expect sysmon_core.baseline_valid({cpu: {total: -1, idle: 0, iowait: 0}, processes: []}) to be no
+        expect sysmon_core.baseline_valid({cpu: {total: 1.5, idle: 0, iowait: 0}, processes: []}) to be no
+        expect sysmon_core.baseline_valid({cpu: {total: 1, idle: 0, iowait: 0}, processes: [{pid: 1, cpu_ticks: 0, starttime: -1}]}) to be no
+        set cg_bad_history to sysmon_core.initial_history(3)
+        set cg_bad_history.samples to [{epoch: 2, time_text: "12:00:00", cpu_usage: 1, mem_percent: 2, used: 3, total: 4, processes: 5, degraded: no}, cg_good_sample]
+        set cg_unordered to sysmon_core.checkpoint_payload(cg_bad_history, cg_options)
+        expect sysmon_core.checkpoint_valid(cg_unordered) to be no
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor6_state_tp is not "" or cg_path_tp is not "" then
+            for each tpc18_clean_name in path.list("/tmp")
+                set tpc18_delete to no
+                if isor6_state_tp is not "" and text.starts_with(tpc18_clean_name, isor6_state_tp) then
+                    set tpc18_delete to yes
+                end
+                if cg_path_tp is not "" and text.starts_with(tpc18_clean_name, cg_path_tp) then
+                    set tpc18_delete to yes
+                end
+                if tpc18_delete is yes then
+                    files.delete("/tmp/" + tpc18_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: Unicode controls are replaced and width-aware layout holds"
+    import sysmon_core
+    expect sysmon_core.sanitize_display("a\u202eb", 20) to be "a?b"
+    expect sysmon_core.sanitize_display("\u0085", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u2028", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u2029", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u200b", 10) to be "?"
+    expect sysmon_core.sanitize_display("\u2066", 10) to be "?"
+    expect sysmon_core.sanitize_display("\ufeff", 10) to be "?"
+    expect sysmon_core.sanitize_display("漢字", 3) to be "漢"
+    expect sysmon_core.text_display_width("漢字") to be 4
+    expect sysmon_core.fit("漢字", 3) to be "漢 "
+    expect length(sysmon_core.fit("漢字", 3)) to be 2
+    expect sysmon_core.text_display_width(sysmon_core.fit("漢字", 3)) to be 3
+    set uni_combining to "e\u0301"
+    expect sysmon_core.text_display_width(uni_combining) to be 1
+    expect sysmon_core.fit(uni_combining, 2) to be "e\u0301 "
+    set uni_sort_state to sysmon_core.initial_state(5)
+    set uni_sort_state.color to no
+    set uni_sort_state.sort_field to "cpu\u202e=evil"
+    set uni_view to {cpu_usage: 0, cpu_count: 1, memory: {total: 0, used: 0, used_percent: 0}, processes: [], total_processes: 0, time_text: "00:00:00"}
+    set uni_screen to sysmon_core.render_screen(uni_view, uni_sort_state)
+    expect text.contains(uni_screen, "cpu?=evil") to be yes
+    expect text.contains(uni_screen, "\u202e") to be no
+    set uni_esc to sysmon_core.slice_display_width("a\u001b[31mb", 20)
+    expect uni_esc to be "a?[31mb"
+    expect text.contains(uni_esc, "\u001b") to be no
+    expect sysmon_core.slice_display_width("x\u202ey", 10) to be "x?y"
+    expect sysmon_core.slice_display_width("\u0085", 10) to be "?"
+    expect sysmon_core.slice_display_width("\u001b[31m", 2) to be "?["
+end
+test "sysmon hardening: CSV fields neutralize spreadsheet formulas"
+    import sysmon_core
+    expect sysmon_core.csv_field("=cmd") to be "'=cmd"
+    expect sysmon_core.csv_field("+1") to be "'+1"
+    expect sysmon_core.csv_field("-x") to be "'-x"
+    expect sysmon_core.csv_field("@x") to be "'@x"
+    expect sysmon_core.csv_field(" =x") to be "' =x"
+    expect sysmon_core.csv_field("\t=cmd") to be "?=cmd"
+    expect sysmon_core.csv_field("\n=cmd") to be "?=cmd"
+    expect sysmon_core.csv_field("\r=cmd") to be "?=cmd"
+    expect sysmon_core.csv_field(bytes.text([0]) + "=cmd") to be "?=cmd"
+    expect sysmon_core.csv_field("a,\"b\"") to be "\"a,\"\"b\"\"\""
+    set csv_proc to {pid: 1, name: "=evil", command: "+cmd,arg", state: "R", uid: 0, threads: 1, cpu: 1, mem_percent: 2, rss_kb: 3}
+    set csv_view to {processes: [csv_proc], total_processes: 1}
+    set csv_options to sysmon_core.parse_args(["--csv"])
+    set csv_output to sysmon_core.render_csv(csv_view, csv_options)
+    expect text.contains(csv_output, "'=evil") to be yes
+    expect text.contains(csv_output, "'+cmd,arg") to be yes
+end
+test "sysmon hardening: sort-only options reorder processes and JSON output"
+    import sysmon_core
+    set so_view to {processes: [{pid: 2, name: "beta", command: "beta", state: "S", cpu: 20, mem_percent: 10, rss_kb: 200}, {pid: 1, name: "alpha", command: "alpha", state: "R", cpu: 10, mem_percent: 5, rss_kb: 100}], total_processes: 2}
+    set so_options to sysmon_core.parse_args(["--sort=pid", "--asc", "--json", "--proc-root", "tests/fixtures/proc"])
+    set so_sorted to sysmon_core.apply_process_options(so_view, so_options)
+    expect so_sorted.processes[0].pid to be 1
+    expect so_sorted.processes[1].pid to be 2
+    set so_json to json.parse(json.stringify(so_sorted))
+    expect so_json.processes[0].pid to be 1
+    expect so_json.processes[1].pid to be 2
+end
+test "sysmon hardening: failed saves and monotonic samples never mutate caller records"
+    import sysmon_core
+    set isor7_state to ""
+    set isor7_state_tp to ""
+    set mu_path to ""
+    set mu_path_tp to ""
+    try
+        set isor7_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r7-state", "t")
+        set isor7_state_tp to text.slice(isor7_state, 5, length(isor7_state) - 5)
+        set isor7_key to isor7_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor7_state, isor7_key).ok to be yes
+        set mu_sample to {epoch: 50, cpu_usage: 5}
+        set mu_result to sysmon_core.monotonic_sample([{epoch: 100}], mu_sample)
+        expect mu_result.epoch to be 100
+        expect mu_sample.epoch to be 50
+        set mu_history to sysmon_core.initial_history(3)
+        set mu_history.samples to [{epoch: 1}]
+        set mu_options to {interval: 1, sort_field: "cpu", sort_desc: yes, page_size: 15}
+        set mu_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-no-write.ckpt", "t")
+        set mu_path_tp to text.slice(mu_path, 5, length(mu_path) - 5)
+        set mu_first to sysmon_core.save_checkpoint(mu_path, mu_history, mu_options)
+        expect mu_first.ok to be no
+        expect mu_first.history.errors to be 1
+        expect mu_history.errors to be 0
+        expect mu_history.saves to be 0
+        set mu_second to sysmon_core.save_checkpoint(mu_path, mu_history, mu_options)
+        expect mu_second.history.errors to be 1
+        expect mu_history.errors to be 0
+        expect files.exists(mu_path) to be no
+        set mu_valid to sysmon_core.initial_history(3)
+        set mu_bad_target to "tests/fixtures/no-such-dir/state.ckpt"
+        set mu_write to sysmon_core.save_checkpoint(mu_bad_target, mu_valid, mu_options)
+        expect mu_write.ok to be no
+        expect mu_write.history.errors to be 1
+        expect mu_valid.errors to be 0
+        expect sysmon_core.format_size("bogus") to be "0 kB"
+        expect sysmon_core.format_size(nothing) to be "0 kB"
+        expect sysmon_core.format_size(-5) to be "0 kB"
+        expect sysmon_core.append_sample([1, 2, 3, 4], 5, 2) to be [4, 5]
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor7_state_tp is not "" or mu_path_tp is not "" then
+            for each tpc22_clean_name in path.list("/tmp")
+                set tpc22_delete to no
+                if isor7_state_tp is not "" and text.starts_with(tpc22_clean_name, isor7_state_tp) then
+                    set tpc22_delete to yes
+                end
+                if mu_path_tp is not "" and text.starts_with(tpc22_clean_name, mu_path_tp) then
+                    set tpc22_delete to yes
+                end
+                if tpc22_delete is yes then
+                    files.delete("/tmp/" + tpc22_clean_name)
+                end
+            end
+        end
+    end
+end
+test "sysmon hardening: bundles and test mirrors stay in parity with their sources"
+    import sysmon_core
+    set bp_core to files.read("src/modules/sysmon_core.rb")
+    set bp_rbl to files.read("src/sysmon.rbl")
+    set bp_rb to files.read("src/sysmon.rb")
+    set bp_tail to "    export all\nend\n\nsysmon_core.main()\n"
+    set bp_suffix to bp_core + bp_tail
+    set bp_rbl_ok to text.ends_with(bp_rbl, bp_suffix)
+    set bp_rb_ok to text.ends_with(bp_rb, bp_suffix)
+    expect bp_rbl_ok to be yes
+    expect bp_rb_ok to be yes
+    set bp_rbl_head to ""
+    if bp_rbl_ok is yes then
+        set bp_rbl_head to text.slice(bp_rbl, 0, length(bp_rbl) - length(bp_suffix))
+    end
+    set bp_rb_head to ""
+    if bp_rb_ok is yes then
+        set bp_rb_head to text.slice(bp_rb, 0, length(bp_rb) - length(bp_suffix))
+    end
+    // Pin the entire generated header and body bytes so no executable
+    // shadowing code, extra import, or drifted comment can pass parity.
+    set bp_rbl_head_expected to ("// Sysmon self-contained rbl entry point.\n//\n// Generated from src/modules/sysmon_core.rb with `rb bundle` and no bare\n// module import, so an earlier module search path cannot shadow the core and\n// execute arbitrary code. Edit src/modules/sysmon_core.rb, then regenerate.\n// Sysmon canonical-Redblue entry point.\n//\n// The production implementation lives in src/modules/sysmon_core.rb, which\n// remains the importable module used by both entries and the test harness.\n// src/sysmon.rb is kept for older tooling; this .rbl entry is the canonical\n// path for new runs.\nmodule sysmon_core\n")
+    set bp_rb_head_expected to ("// Sysmon self-contained rb entry point.\n//\n// Generated from src/modules/sysmon_core.rb with `rb bundle` and no bare\n// module import, so an earlier module search path cannot shadow the core and\n// execute arbitrary code. Edit src/modules/sysmon_core.rb, then regenerate.\n// Sysmon entry point. The implementation lives in src/modules/sysmon_core.rb.\nmodule sysmon_core\n")
+    expect bp_rbl_head to be bp_rbl_head_expected
+    expect bp_rb_head to be bp_rb_head_expected
+    expect bp_rbl to be bp_rbl_head_expected + bp_core + bp_tail
+    expect bp_rb to be bp_rb_head_expected + bp_core + bp_tail
+    expect text.contains(bp_rbl, "import sysmon_core") to be no
+    expect text.contains(bp_rb, "import sysmon_core") to be no
+    set bp_rbl_count to 0
+    for each bp_name in path.list("tests")
+        if text.ends_with(bp_name, "_test.rbl") then
+            set bp_rbl_count to bp_rbl_count + 1
+            set bp_mirror to text.slice(bp_name, 0, length(bp_name) - 4) + ".rb"
+            expect files.exists("tests/" + bp_mirror) to be yes
+            expect files.read("tests/" + bp_name) to be files.read("tests/" + bp_mirror)
+        end
+    end
+    expect bp_rbl_count >= 2 to be yes
+end
+test "sysmon hardening: numeric inputs are bounded to safe integers"
+    import sysmon_core
+    expect sysmon_core.number_or("9007199254740992", 7) to be 7
+    expect sysmon_core.number_or(9007199254740992, 7) to be 7
+    expect sysmon_core.number_or("-9007199254740992", 7) to be 7
+    expect sysmon_core.nonnegative(9007199254740992) to be 9007199254740991
+    expect sysmon_core.parse_loadavg("9007199254740992 0 0 1/1 1").one <= 9007199254740991 to be yes
+    set nu_uptime to sysmon_core.parse_uptime("9007199254740992 1")
+    expect nu_uptime.seconds <= 9007199254740991 to be yes
+    expect nu_uptime.days >= 0 to be yes
+    expect sysmon_core.format_duration(9007199254740992) to be sysmon_core.format_duration(9007199254740991)
+end

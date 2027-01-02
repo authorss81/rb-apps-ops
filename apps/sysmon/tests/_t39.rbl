@@ -1,0 +1,58 @@
+test "sysmon hardening: non-ASCII keys, paths and trailing control bytes slice safely"
+    import sysmon_core
+    set isor11_state to ""
+    set isor11_state_tp to ""
+    try
+        set isor11_state to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-r11-state", "t")
+        set isor11_state_tp to text.slice(isor11_state, 5, length(isor11_state) - 5)
+        set isor11_key to isor11_state + ".key"
+        expect sysmon_core.checkpoint_set_path_overrides(isor11_state, isor11_key).ok to be yes
+        set ua_kv to sysmon_core.split_key_value("é:x")
+        expect ua_kv.key to be "é"
+        expect ua_kv.value to be "x"
+        set ua_kv_space to sysmon_core.split_key_value("é: x ")
+        expect ua_kv_space.key to be "é"
+        expect ua_kv_space.value to be "x"
+        set ua_kv_multi to sysmon_core.split_key_value("ékey: valué: more")
+        expect ua_kv_multi.key to be "ékey"
+        expect ua_kv_multi.value to be "valué: more"
+        set ua_path to "/tmp/é/ckpt"
+        set ua_padded to sysmon_core.path_text_valid(" " + ua_path + " ", "fixture")
+        expect ua_padded.ok to be no
+        expect sysmon_core.path_text_valid(ua_path, "fixture").path to be ua_path
+        expect sysmon_core.canonical_path_key(ua_path) to be ua_path
+        expect sysmon_core.path_identity_equal(ua_path, "/tmp/é/./ckpt") to be yes
+        set ua_read to sysmon_core.read_text_limited(ua_path, 100, "checkpoint")
+        expect ua_read.ok to be no
+        set ua_ctrl_tail to "tests/fixtures/proc/stat" + bytes.text([7])
+        set ua_tail_read to sysmon_core.read_text_limited(ua_ctrl_tail, 100, "stat")
+        expect ua_tail_read.ok to be no
+        expect text.contains(ua_tail_read.message, "control") to be yes
+        set ua_options to {interval: 1, sort_field: "cpu", sort_desc: yes, page_size: 15}
+        set ua_payload to sysmon_core.checkpoint_payload(sysmon_core.initial_history(3), ua_options)
+        set ua_tail_write to sysmon_core.write_checkpoint(ua_ctrl_tail, ua_payload)
+        expect ua_tail_write.ok to be no
+        expect text.contains(ua_tail_write.message, "control") to be yes
+        set ua_c1_path to "tests/fixtures/" + "\u0085" + "x"
+        set ua_c1 to sysmon_core.path_text_valid(ua_c1_path, "fixture")
+        expect ua_c1.ok to be no
+        expect text.contains(ua_c1.message, "control") to be yes
+        set ua_nontext to sysmon_core.path_text_valid({bad: "path"}, "fixture")
+        expect ua_nontext.ok to be no
+        expect text.contains(ua_nontext.message, "no fixture path given") to be yes
+        expect sysmon_core.read_text_limited("tests/fixtures/proc/stat" + bytes.text([10]), 100, "stat").ok to be no
+    finally
+        sysmon_core.checkpoint_clear_path_overrides()
+        if isor11_state_tp is not "" then
+            for each tpc40_clean_name in path.list("/tmp")
+                set tpc40_delete to no
+                if isor11_state_tp is not "" and text.starts_with(tpc40_clean_name, isor11_state_tp) then
+                    set tpc40_delete to yes
+                end
+                if tpc40_delete is yes then
+                    files.delete("/tmp/" + tpc40_clean_name)
+                end
+            end
+        end
+    end
+end

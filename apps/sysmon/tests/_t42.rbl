@@ -1,0 +1,49 @@
+test "sysmon hardening: monotonic lock liveness resists forward wall-clock jumps"
+    import sysmon_core
+    set mw_path to ""
+    set mw_path_tp to ""
+    try
+        set mw_path to sysmon_core.unique_temp_path("/tmp/tmp-sysmon-monotonic-lock.lock", "t")
+        set mw_path_tp to text.slice(mw_path, 5, length(mw_path) - 5)
+        if files.exists(mw_path) is yes then
+            files.delete(mw_path)
+        end
+        set mw_root to "tests/fixtures/proc"
+        set mw_first to sysmon_core.acquire_lock(mw_path, 1, "clock", mw_root)
+        expect mw_first.ok to be yes
+        set mw_owner to sysmon_core.read_lock(mw_path).owner
+        set mw_fresh_uptime to mw_owner.heartbeat_uptime
+        set mw_owner.heartbeat to time.now().seconds - 100000
+        files.write(mw_path, json.stringify(mw_owner) + "\n")
+        set mw_after_jump to sysmon_core.acquire_lock_aged(mw_path, 2, "two", mw_root, 500)
+        expect mw_after_jump.ok to be no
+        expect text.contains(mw_after_jump.message, "already running") to be yes
+        set mw_owner.heartbeat_uptime to mw_fresh_uptime + 100000
+        files.write(mw_path, json.stringify(mw_owner) + "\n")
+        set mw_future to sysmon_core.acquire_lock_aged(mw_path, 2, "two", mw_root, 500)
+        expect mw_future.ok to be yes
+        expect sysmon_core.release_lock_session(mw_path, 2, "two").released to be yes
+        set mw_owner.heartbeat_uptime to 0
+        files.write(mw_path, json.stringify(mw_owner) + "\n")
+        set mw_reclaimed to sysmon_core.acquire_lock_aged(mw_path, 2, "two", mw_root, 500)
+        expect mw_reclaimed.ok to be no
+        expect text.contains(mw_reclaimed.message, "already running") to be yes
+        set mw_owner.heartbeat_uptime to nothing
+        files.write(mw_path, json.stringify(mw_owner) + "\n")
+        set mw_unknown to sysmon_core.acquire_lock_aged(mw_path, 2, "two", mw_root, 500)
+        expect mw_unknown.ok to be no
+        expect text.contains(mw_unknown.message, "already running") to be yes
+    finally
+        if mw_path_tp is not "" then
+            for each tpc43_clean_name in path.list("/tmp")
+                set tpc43_delete to no
+                if mw_path_tp is not "" and text.starts_with(tpc43_clean_name, mw_path_tp) then
+                    set tpc43_delete to yes
+                end
+                if tpc43_delete is yes then
+                    files.delete("/tmp/" + tpc43_clean_name)
+                end
+            end
+        end
+    end
+end

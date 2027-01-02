@@ -1,0 +1,21 @@
+test "sysmon hardening: constant-time helper and HMAC match known vectors"
+    import sysmon_core
+    // Known-answer vectors for pure-Redblue hmac_sha256_bytes/hmac_sha256_text
+    // (src/modules/sysmon_core.rb) from RFC 4231 section 4 and independent SHA-256.
+    expect sysmon_core.hmac_xor_byte(0, 0) to be 0
+    expect sysmon_core.hmac_xor_byte(255, 255) to be 0
+    expect sysmon_core.hmac_xor_byte(0, 255) to be 255
+    expect sysmon_core.hmac_xor_byte(170, 85) to be 255
+    expect sysmon_core.hmac_xor_byte(15, 240) to be 255
+    set hv_key to bytes.text([11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11])
+    expect sysmon_core.hmac_sha256_text(hv_key, "Hi There") to be "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+    set hv_long to ""
+    while length(hv_long) < 100
+        set hv_long to hv_long + "a"
+    end
+    expect sysmon_core.hmac_sha256_text(hv_long, "test") to be "f749a6fcf4e5c29689f1b46f079bd2385e17f4e5c1495837ed03308dfa4a5d7f"
+    expect sysmon_core.secure_text_equal("same", "same") to be yes
+    expect sysmon_core.secure_text_equal("same", "sane") to be no
+    expect sysmon_core.secure_text_equal("same", "same!") to be no
+    expect sysmon_core.secure_text_equal("same", nothing) to be no
+end
