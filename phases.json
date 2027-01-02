@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -2616,11 +2616,13 @@
       "accept": [
         "ops-core/verify.sh app-k9s exits 0"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 61,
       "attempts": 0,
       "deferred_attempts": 31,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-2",
+      "claimed_at": "2027-01-02T12:52:53Z"
     },
     {
       "id": "app-160",
