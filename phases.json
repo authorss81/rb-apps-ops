@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 202,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -7813,11 +7813,13 @@
         "Interrupting a query returns control to the prompt and leaves the session usable.",
         "NULL and empty-string cells render distinctly, and paged output restores the terminal after exit."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 54,
       "attempts": 0,
       "deferred_attempts": 11,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T07:33:29Z"
     },
     {
       "id": "app-437",
