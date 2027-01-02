@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -3090,13 +3090,11 @@
         "Honors ignore globs and only watches requested paths",
         "Exposes change metadata via environment variables to the child"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 40,
       "attempts": 0,
-      "deferred_attempts": 19,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-02T06:57:59Z"
+      "deferred_attempts": 20,
+      "reopened_count": 0
     },
     {
       "id": "app-fix-189",
