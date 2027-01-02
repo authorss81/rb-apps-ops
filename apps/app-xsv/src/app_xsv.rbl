@@ -1,0 +1,2072 @@
+// app_xsv: a columnar CSV toolkit for select, slice, search, join and
+// frequency queries. Parsing and writing live in xsv_csv; durable query
+// indexes live in xsv_index. Every command returns a result record so the
+// deterministic tests can drive it directly, while main turns a failed result
+// into a line-numbered, non-zero process exit.
+module app_xsv
+    import xsv_csv
+    import xsv_index
+
+    constant APP_NAME to "app-xsv"
+    constant APP_VERSION to "0.1.0"
+    constant AX_WRITE_CHUNK to 500000
+    constant AX_JOIN_CHUNK to 400000
+    constant AX_MAX_NUMERIC_CHARS to 256
+    constant AX_MAX_SEARCH_PATTERN_CHARS to 1024
+    constant AX_MAX_REGEX_QUANTIFIERS to 4
+    constant AX_MAX_REGEX_FIELD_CHARS to 65536
+    constant AX_MAX_REGEX_WORK_STEPS to 8388608
+    constant AX_MAX_SEARCH_CELLS to 1000000
+    constant AX_MAX_SEARCH_CHARS to 32000000
+    constant AX_MAX_SELECT_SPEC_CHARS to 65536
+    constant AX_MAX_SELECT_TOKENS to 4096
+    constant AX_MAX_SELECTED_COLUMNS to 4096
+    constant AX_MAX_OUTPUT_ROWS to 250000
+    constant AX_MAX_OUTPUT_CELLS to 2000000
+    constant AX_MAX_OUTPUT_CHARS to 67108864
+    constant AX_MAX_JOIN_INPUT_ROWS to 200000
+    constant AX_MAX_JOIN_ROWS to 50000
+    constant AX_MAX_JOIN_CELLS to 2000000
+    constant AX_MAX_JOIN_CHARS to 32000000
+
+    // ---- generic helpers -------------------------------------------------
+    to list_contains(lc_list, lc_value)
+        for each lc_item in lc_list
+            if lc_item is lc_value then
+                give back yes
+            end
+        end
+        give back no
+    end
+
+    to with_newline(wn_text)
+        if wn_text is "" then
+            give back ""
+        end
+        give back wn_text + "\n"
+    end
+
+    to parse_integer_text(pit_value)
+        set pit_text to to_text(pit_value)
+        // Bound the token before any regex or conversion work: a multi-megabyte
+        // numeric or leading-zero argument is rejected in O(1) time.
+        if length(pit_text) > AX_MAX_NUMERIC_CHARS then
+            give back {ok: no, value: 0, overflow: yes}
+        end
+        set pit_negative to no
+        if starts_with(pit_text, "-") then
+            set pit_negative to yes
+            set pit_text to text.slice(pit_text, 1, length(pit_text) - 1)
+        end
+        if pit_text is "" then
+            give back {ok: no, value: 0, overflow: no}
+        end
+        if regex.is_match(pit_text, "^[0-9]+$") is no then
+            give back {ok: no, value: 0, overflow: no}
+        end
+        // Strip leading zeros with one bounded scan and a single slice.
+        set pit_start to 0
+        set pit_len to length(pit_text)
+        while pit_start < pit_len - 1 and text.slice(pit_text, pit_start, 1) is "0"
+            set pit_start to pit_start + 1
+        end
+        if pit_start > 0 then
+            set pit_text to text.slice(pit_text, pit_start, pit_len - pit_start)
+        end
+        if length(pit_text) > 15 then
+            give back {ok: no, value: 0, overflow: yes}
+        end
+        set pit_number to 0
+        try
+            set pit_number to math.floor(to_number(pit_text))
+        catch pit_error
+            give back {ok: no, value: 0, overflow: yes}
+        end
+        if pit_negative is yes then
+            set pit_number to 0 - pit_number
+        end
+        give back {ok: yes, value: pit_number, overflow: no}
+    end
+
+    to int_option(io_value)
+        set io_parsed to parse_integer_text(io_value)
+        if io_parsed.ok is no then
+            if io_parsed.overflow is yes then
+                give back {ok: no, value: 0, message: "number out of range '" + to_text(io_value) + "'"}
+            end
+            give back {ok: no, value: 0, message: "invalid number '" + to_text(io_value) + "'"}
+        end
+        give back {ok: yes, value: io_parsed.value, message: ""}
+    end
+
+    to option_value(ov_args, ov_index, ov_inline, ov_had_equals)
+        if ov_had_equals is yes then
+            give back {ok: yes, value: ov_inline, next: ov_index + 1, message: ""}
+        end
+        if ov_index + 1 < length(ov_args) then
+            give back {ok: yes, value: ov_args[ov_index + 1], next: ov_index + 2, message: ""}
+        end
+        give back {ok: no, value: "", next: ov_index + 1, message: "missing value for " + ov_args[ov_index]}
+    end
+
+    to usage()
+        set us_lines to [
+            "app-xsv - a columnar CSV toolkit",
+            "",
+            "Usage:",
+            "  rb run src/app-xsv.rbl select <columns> <input.csv> [options]",
+            "  rb run src/app-xsv.rbl slice <input.csv> [--start N] [--length N] [--index N|--row N] [options]",
+            "  rb run src/app-xsv.rbl search <pattern> <input.csv> [--column NAME] [options]",
+            "  rb run src/app-xsv.rbl join <key1> <left.csv> <key2> <right.csv> [--left] [options]",
+            "  rb run src/app-xsv.rbl join <left.csv> <right.csv> --left-key K1 --right-key K2 [options]",
+            "  rb run src/app-xsv.rbl frequency <input.csv> [--column NAME|--select NAME] [--limit N] [options]",
+            "  rb run src/app-xsv.rbl index <input.csv> [--index PATH] [options]",
+            "  rb run src/app-xsv.rbl headers <input.csv> [options]",
+            "  rb run src/app-xsv.rbl count <input.csv> [options]",
+            "",
+            "Global options:",
+            "  -d, --delimiter CHAR   input delimiter (default comma)",
+            "  --no-headers           treat the first row as data",
+            "  -o, --output PATH      write the result to PATH instead of stdout",
+            "  --index PATH           sidecar index path (default INPUT.xsvidx)",
+            "  --no-index             ignore any existing index",
+            "  --cap N                maximum indexed distinct values per column",
+            "",
+            "Select columns may be names, 1-based numbers, ranges (2-4), open",
+            "ranges (2-), or exclusions (!name). Search patterns are regular",
+            "expressions unless --exact is given. Join defaults to an inner join;",
+            "use --left for a left outer join."
+        ]
+        give back text.join(us_lines, "\n")
+    end
+
+    to version()
+        give back APP_NAME + " " + APP_VERSION
+    end
+
+    to make_options()
+        give back {
+            delimiter: ",",
+            has_headers: yes,
+            index_path: "",
+            no_index: no,
+            input: "",
+            output: "",
+            column: "",
+            start: 0,
+            length: -1,
+            row: -1,
+            limit: 0,
+            ignore_case: no,
+            exact: no,
+            invert: no,
+            join_type: "inner",
+            left_key: "",
+            right_key: "",
+            force: no,
+            ascending: no,
+            cap: 200000,
+            help: no,
+            error: "",
+            positionals: []
+        }
+    end
+
+    // ---- argument parsing ------------------------------------------------
+    to parse_args(pa_args, pa_command)
+        set pa_opts to make_options()
+        set pa_positionals to []
+        set pa_i to 0
+        set pa_end to no
+        while pa_i < length(pa_args)
+            set pa_token to pa_args[pa_i]
+            set pa_name to pa_token
+            set pa_inline to ""
+            set pa_had_equals to no
+            if pa_end is no and starts_with(pa_token, "--") and text.contains(pa_token, "=") then
+                set pa_eq to text.index_of(pa_token, "=")
+                set pa_name to text.slice(pa_token, 0, pa_eq)
+                set pa_inline to text.slice(pa_token, pa_eq + 1, length(pa_token) - pa_eq - 1)
+                set pa_had_equals to yes
+            end
+            if pa_end is yes then
+                append("pa_positionals", pa_token)
+                set pa_i to pa_i + 1
+            else if pa_token is "--" then
+                set pa_end to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "-h" or pa_name is "--help" then
+                set pa_opts.help to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "-d" or pa_name is "--delimiter" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_opts.delimiter to pa_got.value
+                set pa_i to pa_got.next
+            else if pa_name is "--no-headers" then
+                set pa_opts.has_headers to no
+                set pa_i to pa_i + 1
+            else if pa_name is "--headers" then
+                set pa_opts.has_headers to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "--input" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_opts.input to pa_got.value
+                set pa_i to pa_got.next
+            else if pa_name is "-o" or pa_name is "--output" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_opts.output to pa_got.value
+                set pa_i to pa_got.next
+            else if pa_name is "-c" or pa_name is "--column" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_opts.column to pa_got.value
+                set pa_i to pa_got.next
+            else if pa_name is "--columns" or pa_name is "--select" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_opts.column to pa_got.value
+                set pa_i to pa_got.next
+            else if pa_name is "--start" or (pa_name is "-s" and pa_command is "slice") then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_num to int_option(pa_got.value)
+                if pa_num.ok is no then
+                    set pa_opts.error to pa_num.message
+                    give back pa_opts
+                end
+                set pa_opts.start to pa_num.value
+                set pa_i to pa_got.next
+            else if pa_name is "--length" or (pa_name is "-l" and pa_command is "slice") then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_num to int_option(pa_got.value)
+                if pa_num.ok is no then
+                    set pa_opts.error to pa_num.message
+                    give back pa_opts
+                end
+                set pa_opts.length to pa_num.value
+                set pa_i to pa_got.next
+            else if pa_name is "--row" or (pa_name is "-i" and pa_command is "slice") then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_num to int_option(pa_got.value)
+                if pa_num.ok is no then
+                    set pa_opts.error to pa_num.message
+                    give back pa_opts
+                end
+                set pa_opts.row to pa_num.value
+                set pa_i to pa_got.next
+            else if pa_name is "--limit" or (pa_name is "-l" and pa_command is "frequency") then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_num to int_option(pa_got.value)
+                if pa_num.ok is no then
+                    set pa_opts.error to pa_num.message
+                    give back pa_opts
+                end
+                set pa_opts.limit to pa_num.value
+                set pa_i to pa_got.next
+            else if pa_name is "-a" or pa_name is "--asc" then
+                set pa_opts.ascending to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "-s" and (pa_command is "frequency" or pa_command is "search") then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_opts.column to pa_got.value
+                set pa_i to pa_got.next
+            else if pa_name is "-i" and pa_command is "search" then
+                set pa_opts.ignore_case to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "--ignore-case" then
+                set pa_opts.ignore_case to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "--exact" then
+                set pa_opts.exact to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "-v" or pa_name is "--invert-match" then
+                set pa_opts.invert to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "--index" and pa_command is "slice" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_num to int_option(pa_got.value)
+                if pa_num.ok is no then
+                    set pa_opts.error to pa_num.message
+                    give back pa_opts
+                end
+                set pa_opts.row to pa_num.value
+                set pa_i to pa_got.next
+            else if pa_name is "--index" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_opts.index_path to pa_got.value
+                set pa_i to pa_got.next
+            else if pa_name is "--no-index" then
+                set pa_opts.no_index to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "--force" then
+                set pa_opts.force to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "--cap" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_num to int_option(pa_got.value)
+                if pa_num.ok is no then
+                    set pa_opts.error to pa_num.message
+                    give back pa_opts
+                end
+                set pa_opts.cap to pa_num.value
+                set pa_i to pa_got.next
+            else if pa_name is "--type" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_opts.join_type to lowercase(pa_got.value)
+                set pa_i to pa_got.next
+            else if pa_name is "--left" then
+                set pa_opts.join_type to "left"
+                set pa_i to pa_i + 1
+            else if pa_name is "--inner" then
+                set pa_opts.join_type to "inner"
+                set pa_i to pa_i + 1
+            else if pa_name is "--right" then
+                set pa_opts.join_type to "right"
+                set pa_i to pa_i + 1
+            else if pa_name is "--full" then
+                set pa_opts.join_type to "full"
+                set pa_i to pa_i + 1
+            else if pa_name is "--left-key" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_opts.left_key to pa_got.value
+                set pa_i to pa_got.next
+            else if pa_name is "--right-key" then
+                set pa_got to option_value(pa_args, pa_i, pa_inline, pa_had_equals)
+                if pa_got.ok is no then
+                    set pa_opts.error to pa_got.message
+                    give back pa_opts
+                end
+                set pa_opts.right_key to pa_got.value
+                set pa_i to pa_got.next
+            else if pa_name is "--no-case" then
+                set pa_opts.ignore_case to yes
+                set pa_i to pa_i + 1
+            else if pa_name is "--nulls" then
+                set pa_i to pa_i + 1
+            else if starts_with(pa_token, "-") then
+                set pa_opts.error to "unknown option " + pa_token
+                give back pa_opts
+            else
+                append("pa_positionals", pa_token)
+                set pa_i to pa_i + 1
+            end
+        end
+        if length(pa_opts.delimiter) is not 1 then
+            set pa_opts.error to "delimiter must be exactly one character"
+            give back pa_opts
+        end
+        if pa_opts.delimiter is "\"" or pa_opts.delimiter is "\n" or pa_opts.delimiter is "\r" then
+            set pa_opts.error to "delimiter must not be a quote, line break or NUL"
+            give back pa_opts
+        end
+        if pa_opts.delimiter is bytes.text([0]) then
+            set pa_opts.error to "delimiter must not be a quote, line break or NUL"
+            give back pa_opts
+        end
+        if pa_opts.error is "" and pa_opts.start < 0 then
+            set pa_opts.error to "start must not be negative"
+        end
+        if pa_opts.error is "" and pa_opts.length < -1 then
+            set pa_opts.error to "length must not be negative"
+        end
+        if pa_opts.error is "" and pa_opts.row < -1 then
+            set pa_opts.error to "row must not be negative"
+        end
+        if pa_opts.error is "" and pa_opts.limit < 0 then
+            set pa_opts.error to "limit must not be negative"
+        end
+        if pa_opts.error is "" and pa_opts.cap < 0 then
+            set pa_opts.error to "cap must not be negative"
+        end
+        if pa_opts.error is "" and pa_opts.join_type is not "inner" and pa_opts.join_type is not "left" and pa_opts.join_type is not "right" then
+            set pa_opts.error to "join type must be inner, left or right"
+        end
+        set pa_opts.positionals to pa_positionals
+        give back pa_opts
+    end
+
+    // ---- column resolution ----------------------------------------------
+    to zero_pad_index(zpi_value, zpi_width)
+        set zpi_out to to_text(zpi_value)
+        while length(zpi_out) < zpi_width
+            set zpi_out to "0" + zpi_out
+        end
+        give back zpi_out
+    end
+
+    to resolve_token_core(rtc_headers_len, rtc_token, rtc_found)
+        if rtc_token is "" then
+            give back {ok: no, indexes: [], message: "empty column"}
+        end
+        // Exact header names win over numeric and range interpretations, so a
+        // column literally named "1" remains selectable by name.
+        if rtc_found is not nothing then
+            give back {ok: yes, indexes: [rtc_found], message: ""}
+        end
+        set rtc_first to text.slice(rtc_token, 0, 1)
+        if regex.is_match(rtc_first, "^[0-9]$") then
+            set rtc_parsed to parse_integer_text(rtc_token)
+            if rtc_parsed.ok is yes then
+                set rtc_index to rtc_parsed.value - 1
+                if rtc_index < 0 or rtc_index >= rtc_headers_len then
+                    give back {ok: no, indexes: [], message: "column " + rtc_token + " is out of range"}
+                end
+                give back {ok: yes, indexes: [rtc_index], message: ""}
+            end
+            if rtc_parsed.overflow is yes then
+                give back {ok: no, indexes: [], message: "column " + rtc_token + " is out of range"}
+            end
+        end
+        set rtc_dash to text.index_of(rtc_token, "-")
+        if rtc_dash is not nothing then
+            set rtc_left to text.slice(rtc_token, 0, rtc_dash)
+            set rtc_right to text.slice(rtc_token, rtc_dash + 1, length(rtc_token) - rtc_dash - 1)
+            set rtc_left_ok to rtc_left is ""
+            set rtc_right_ok to rtc_right is ""
+            set rtc_from to 1
+            set rtc_to to rtc_headers_len
+            if rtc_left is not "" then
+                set rtc_left_parsed to parse_integer_text(rtc_left)
+                if rtc_left_parsed.overflow is yes then
+                    give back {ok: no, indexes: [], message: "column range " + rtc_token + " is out of range"}
+                end
+                if rtc_left_parsed.ok is yes and starts_with(rtc_left, "-") is no then
+                    set rtc_left_ok to yes
+                    set rtc_from to rtc_left_parsed.value
+                end
+            end
+            if rtc_right is not "" then
+                set rtc_right_parsed to parse_integer_text(rtc_right)
+                if rtc_right_parsed.overflow is yes then
+                    give back {ok: no, indexes: [], message: "column range " + rtc_token + " is out of range"}
+                end
+                if rtc_right_parsed.ok is yes and starts_with(rtc_right, "-") is no then
+                    set rtc_right_ok to yes
+                    set rtc_to to rtc_right_parsed.value
+                end
+            end
+            if rtc_left_ok is yes and rtc_right_ok is yes and (rtc_left is not "" or rtc_right is not "") then
+                if rtc_from < 1 or rtc_to < 1 or rtc_from > rtc_headers_len or rtc_to > rtc_headers_len then
+                    give back {ok: no, indexes: [], message: "column range " + rtc_token + " is out of range"}
+                end
+                set rtc_span to rtc_to - rtc_from
+                if rtc_span < 0 then
+                    set rtc_span to 0 - rtc_span
+                end
+                if rtc_span + 1 > AX_MAX_SELECTED_COLUMNS then
+                    give back {ok: no, indexes: [], message: "column range selects too many columns (max " + to_text(AX_MAX_SELECTED_COLUMNS) + ")"}
+                end
+                set rtc_out to []
+                if rtc_from <= rtc_to then
+                    set rtc_step to rtc_from
+                    while rtc_step <= rtc_to
+                        append("rtc_out", rtc_step - 1)
+                        set rtc_step to rtc_step + 1
+                    end
+                else
+                    set rtc_step to rtc_from
+                    while rtc_step >= rtc_to
+                        append("rtc_out", rtc_step - 1)
+                        set rtc_step to rtc_step - 1
+                    end
+                end
+                give back {ok: yes, indexes: rtc_out, message: ""}
+            end
+        end
+        give back {ok: no, indexes: [], message: "unknown column '" + rtc_token + "'"}
+    end
+
+    to resolve_token(rt_headers, rt_token)
+        set rt_found to nothing
+        set rt_i to 0
+        while rt_i < length(rt_headers)
+            if rt_headers[rt_i] is rt_token then
+                set rt_found to rt_i
+                break
+            end
+            set rt_i to rt_i + 1
+        end
+        give back resolve_token_core(length(rt_headers), rt_token, rt_found)
+    end
+
+    // Resolve tokens with a single header-name map. Equal header names keep
+    // the lowest column index, each token is resolved in O(1), and exclusion
+    // membership uses a set-like map instead of scanning every excluded
+    // column. Total work is linear in headers plus tokens.
+    to resolve_columns(rc_headers, rc_spec)
+        if trim(rc_spec) is "" then
+            give back {ok: no, indexes: [], message: "no columns selected"}
+        end
+        if length(rc_spec) > AX_MAX_SELECT_SPEC_CHARS then
+            give back {ok: no, indexes: [], message: "column specification is too long (max " + to_text(AX_MAX_SELECT_SPEC_CHARS) + " chars)"}
+        end
+        if text.index_of(rc_spec, bytes.text([0])) is not nothing then
+            give back {ok: no, indexes: [], message: "column specification contains a NUL byte"}
+        end
+        set rc_tokens to text.split(rc_spec, ",")
+        if length(rc_tokens) > AX_MAX_SELECT_TOKENS then
+            give back {ok: no, indexes: [], message: "too many column tokens (max " + to_text(AX_MAX_SELECT_TOKENS) + ")"}
+        end
+        set rc_header_index to collections.defaultdict(nothing)
+        set rc_hlen to length(rc_headers)
+        set rc_i to 0
+        while rc_i < rc_hlen
+            set rc_hname to to_text(rc_headers[rc_i])
+            set rc_existing to collections.get(rc_header_index, rc_hname)
+            if rc_existing.value is nothing then
+                set rc_header_index to collections.put(rc_header_index, rc_hname, rc_i)
+            end
+            set rc_i to rc_i + 1
+        end
+        set rc_include to []
+        set rc_exclude to []
+        set rc_has_exclude to no
+        set rc_has_include to no
+        set rc_pos to 0
+        while rc_pos < length(rc_tokens)
+            set rc_token to trim(rc_tokens[rc_pos])
+            set rc_exclude_flag to no
+            if starts_with(rc_token, "!") then
+                set rc_exclude_flag to yes
+                set rc_token to text.slice(rc_token, 1, length(rc_token) - 1)
+            end
+            set rc_found to collections.get(rc_header_index, rc_token).value
+            set rc_resolved to resolve_token_core(rc_hlen, rc_token, rc_found)
+            if rc_resolved.ok is no then
+                give back rc_resolved
+            end
+            if rc_exclude_flag is yes then
+                set rc_has_exclude to yes
+                for each rc_index in rc_resolved.indexes
+                    if length(rc_exclude) >= AX_MAX_SELECTED_COLUMNS then
+                        give back {ok: no, indexes: [], message: "too many columns selected (max " + to_text(AX_MAX_SELECTED_COLUMNS) + ")"}
+                    end
+                    append("rc_exclude", rc_index)
+                end
+            else
+                set rc_has_include to yes
+                for each rc_index in rc_resolved.indexes
+                    if length(rc_include) >= AX_MAX_SELECTED_COLUMNS then
+                        give back {ok: no, indexes: [], message: "too many columns selected (max " + to_text(AX_MAX_SELECTED_COLUMNS) + ")"}
+                    end
+                    append("rc_include", rc_index)
+                end
+            end
+            set rc_pos to rc_pos + 1
+        end
+        if rc_has_exclude is yes then
+            if rc_has_include is yes then
+                give back {ok: no, indexes: [], message: "cannot mix included and excluded columns"}
+            end
+            set rc_excluded to collections.defaultdict(no)
+            for each rc_ex in rc_exclude
+                set rc_excluded to collections.put(rc_excluded, rc_ex, yes)
+            end
+            set rc_out to []
+            set rc_i to 0
+            while rc_i < rc_hlen
+                if collections.get(rc_excluded, rc_i).value is no then
+                    append("rc_out", rc_i)
+                end
+                set rc_i to rc_i + 1
+            end
+            if length(rc_out) is 0 then
+                give back {ok: no, indexes: [], message: "no columns selected"}
+            end
+            give back {ok: yes, indexes: rc_out, message: ""}
+        end
+        give back {ok: yes, indexes: rc_include, message: ""}
+    end
+
+    // ---- table loading and output ---------------------------------------
+    to load_input(li_opts, li_path)
+        import xsv_csv
+        give back xsv_csv.parse_file(li_path, li_opts.delimiter, li_opts.has_headers)
+    end
+
+    to output_path_check(op_path, op_inputs)
+        import xsv_index
+        set op_list to op_inputs
+        if is_list(op_inputs) is no then
+            set op_list to [op_inputs]
+        end
+        for each op_input in op_list
+            if is_text(op_input) is no then
+                set op_input to ""
+            end
+            if op_input is not "" and xsv_index.paths_alias(op_input, op_path) is yes then
+                give back {ok: no, message: "output path aliases '" + to_text(op_input) + "' and must not overwrite it"}
+            end
+        end
+        set op_check to xsv_index.check_write_path(op_path, "output path")
+        if op_check.ok is no then
+            give back {ok: no, message: op_check.message}
+        end
+        give back {ok: yes, message: ""}
+    end
+
+    to write_output_atomic(wa_path, wa_inputs, wa_payload)
+        import xsv_index
+        set wa_check to output_path_check(wa_path, wa_inputs)
+        if wa_check.ok is no then
+            give back {ok: no, message: "cannot write " + to_text(wa_path) + ": " + wa_check.message}
+        end
+        set wa_written to xsv_index.write_atomic_file(wa_path, wa_payload, "output path")
+        if wa_written.ok is no then
+            give back {ok: no, message: "cannot write " + to_text(wa_path) + ": " + wa_written.message}
+        end
+        give back {ok: yes, message: ""}
+    end
+
+    to finish_output(fo_opts, fo_text, fo_inputs)
+        set fo_payload to fo_text
+        if fo_opts.output is not "" then
+            set fo_payload to with_newline(fo_text)
+        end
+        if length(bytes.from_text(fo_payload)) > AX_MAX_OUTPUT_CHARS then
+            give back {ok: no, output: "", message: "output is too large (max " + to_text(AX_MAX_OUTPUT_CHARS) + " bytes)"}
+        end
+        if fo_opts.output is not "" then
+            set fo_written to write_output_atomic(fo_opts.output, fo_inputs, fo_payload)
+            if fo_written.ok is no then
+                give back {ok: no, output: "", message: fo_written.message}
+            end
+            give back {ok: yes, output: "", message: ""}
+        end
+        give back {ok: yes, output: fo_text, message: ""}
+    end
+
+    to check_output_rows(cor_rows, cor_delimiter, cor_max_rows, cor_max_cells, cor_max_chars, cor_label)
+        import xsv_csv
+        if length(cor_rows) > cor_max_rows then
+            give back cor_label + " has too many rows (max " + to_text(cor_max_rows) + ")"
+        end
+        set cor_cells to 0
+        set cor_chars to 0
+        for each cor_row in cor_rows
+            set cor_cells to cor_cells + length(cor_row)
+            if cor_cells > cor_max_cells then
+                give back cor_label + " is too large (max " + to_text(cor_max_cells) + " cells)"
+            end
+            set cor_chars to cor_chars + xsv_csv.encoded_row_length(cor_row, cor_delimiter) + 1
+            if cor_chars > cor_max_chars then
+                give back cor_label + " is too large (max " + to_text(cor_max_chars) + " chars)"
+            end
+        end
+        give back ""
+    end
+
+    to select_output_problem(sop_rows, sop_headers, sop_indexes, sop_delimiter, sop_include_header)
+        import xsv_csv
+        set sop_cols to length(sop_indexes)
+        set sop_out_rows to length(sop_rows)
+        if sop_include_header is yes then
+            set sop_out_rows to sop_out_rows + 1
+        end
+        if sop_out_rows > AX_MAX_OUTPUT_ROWS then
+            give back "select result has too many rows (max " + to_text(AX_MAX_OUTPUT_ROWS) + ")"
+        end
+        if sop_out_rows * sop_cols > AX_MAX_OUTPUT_CELLS then
+            give back "select result is too large (max " + to_text(AX_MAX_OUTPUT_CELLS) + " cells)"
+        end
+        set sop_delim_bytes to length(bytes.from_text(sop_delimiter))
+        set sop_chars to 0
+        if sop_include_header is yes then
+            set sop_first to yes
+            for each sop_idx in sop_indexes
+                if sop_first is yes then
+                    set sop_first to no
+                else
+                    set sop_chars to sop_chars + sop_delim_bytes
+                end
+                set sop_chars to sop_chars + xsv_csv.encoded_field_length(xsv_csv.cell(sop_headers, sop_idx), sop_delimiter)
+                if sop_chars > AX_MAX_OUTPUT_CHARS then
+                    give back "select result is too large (max " + to_text(AX_MAX_OUTPUT_CHARS) + " chars)"
+                end
+            end
+            set sop_chars to sop_chars + 1
+            if sop_chars > AX_MAX_OUTPUT_CHARS then
+                give back "select result is too large (max " + to_text(AX_MAX_OUTPUT_CHARS) + " chars)"
+            end
+        end
+        for each sop_row in sop_rows
+            set sop_first to yes
+            for each sop_idx in sop_indexes
+                if sop_first is yes then
+                    set sop_first to no
+                else
+                    set sop_chars to sop_chars + sop_delim_bytes
+                end
+                set sop_chars to sop_chars + xsv_csv.encoded_field_length(xsv_csv.cell(sop_row, sop_idx), sop_delimiter)
+                if sop_chars > AX_MAX_OUTPUT_CHARS then
+                    give back "select result is too large (max " + to_text(AX_MAX_OUTPUT_CHARS) + " chars)"
+                end
+            end
+            set sop_chars to sop_chars + 1
+            if sop_chars > AX_MAX_OUTPUT_CHARS then
+                give back "select result is too large (max " + to_text(AX_MAX_OUTPUT_CHARS) + " chars)"
+            end
+        end
+        give back ""
+    end
+
+    to build_selected_rows(bsr_rows, bsr_indexes)
+        import xsv_csv
+        set bsr_out to []
+        set bsr_total to length(bsr_rows)
+        set bsr_start to 0
+        while bsr_start < bsr_total
+            set bsr_stop to bsr_start + AX_WRITE_CHUNK
+            if bsr_stop > bsr_total then
+                set bsr_stop to bsr_total
+            end
+            set bsr_chunk to skip(bsr_rows, bsr_start)
+            set bsr_chunk to take(bsr_chunk, bsr_stop - bsr_start)
+            for each bsr_row in bsr_chunk
+                append("bsr_out", xsv_csv.row_with_indexes(bsr_row, bsr_indexes))
+            end
+            set bsr_start to bsr_stop
+        end
+        give back bsr_out
+    end
+
+    to selected_header(sh_table, sh_indexes)
+        import xsv_csv
+        set sh_out to []
+        for each sh_index in sh_indexes
+            append("sh_out", xsv_csv.cell(sh_table.headers, sh_index))
+        end
+        give back sh_out
+    end
+
+    // ---- select ----------------------------------------------------------
+    to run_select(rs_args)
+        import xsv_csv
+        set rs_opts to parse_args(skip(rs_args, 1), "select")
+        if rs_opts.error is not "" then
+            give back {ok: no, output: "", message: rs_opts.error}
+        end
+        if rs_opts.help is yes then
+            give back {ok: yes, output: usage(), message: ""}
+        end
+        set rs_pos to rs_opts.positionals
+        set rs_spec to ""
+        set rs_path to rs_opts.input
+        if length(rs_pos) > 0 then
+            set rs_spec to rs_pos[0]
+        end
+        if length(rs_pos) > 1 then
+            if rs_path is not "" then
+                give back {ok: no, output: "", message: "input supplied twice"}
+            end
+            set rs_path to rs_pos[1]
+        end
+        if length(rs_pos) > 2 then
+            give back {ok: no, output: "", message: "too many select arguments"}
+        end
+        if rs_path is "" then
+            give back {ok: no, output: "", message: "select needs an input file"}
+        end
+        set rs_loaded to load_input(rs_opts, rs_path)
+        if rs_loaded.ok is no then
+            give back {ok: no, output: "", message: rs_loaded.message}
+        end
+        set rs_table to rs_loaded.table
+        set rs_resolved to resolve_columns(rs_table.headers, rs_spec)
+        if rs_resolved.ok is no then
+            give back {ok: no, output: "", message: rs_resolved.message}
+        end
+        set rs_include_header to no
+        if rs_table.has_headers is yes and rs_opts.has_headers is yes then
+            set rs_include_header to yes
+        end
+        set rs_problem to select_output_problem(rs_table.rows, rs_table.headers, rs_resolved.indexes, rs_opts.delimiter, rs_include_header)
+        if rs_problem is not "" then
+            give back {ok: no, output: "", message: rs_problem}
+        end
+        set rs_rows to build_selected_rows(rs_table.rows, rs_resolved.indexes)
+        set rs_out_rows to []
+        if rs_include_header is yes then
+            append("rs_out_rows", selected_header(rs_table, rs_resolved.indexes))
+        end
+        for each rs_row in rs_rows
+            append("rs_out_rows", rs_row)
+        end
+        give back finish_output(rs_opts, xsv_csv.encode_rows(rs_out_rows, rs_opts.delimiter), [rs_path])
+    end
+
+    // ---- slice -----------------------------------------------------------
+    to run_slice(rs2_args)
+        import xsv_csv
+        set rs2_opts to parse_args(skip(rs2_args, 1), "slice")
+        if rs2_opts.error is not "" then
+            give back {ok: no, output: "", message: rs2_opts.error}
+        end
+        if rs2_opts.help is yes then
+            give back {ok: yes, output: usage(), message: ""}
+        end
+        set rs2_path to rs2_opts.input
+        if length(rs2_opts.positionals) > 0 then
+            if rs2_path is not "" then
+                give back {ok: no, output: "", message: "input supplied twice"}
+            end
+            set rs2_path to rs2_opts.positionals[0]
+        end
+        if length(rs2_opts.positionals) > 1 then
+            give back {ok: no, output: "", message: "too many slice arguments"}
+        end
+        if rs2_path is "" then
+            give back {ok: no, output: "", message: "slice needs an input file"}
+        end
+        set rs2_loaded to load_input(rs2_opts, rs2_path)
+        if rs2_loaded.ok is no then
+            give back {ok: no, output: "", message: rs2_loaded.message}
+        end
+        set rs2_table to rs2_loaded.table
+        set rs2_total to length(rs2_table.rows)
+        set rs2_rows to []
+        if rs2_opts.row >= 0 then
+            if rs2_opts.row < rs2_total then
+                set rs2_rows to take(skip(rs2_table.rows, rs2_opts.row), 1)
+            end
+        else if rs2_opts.start < rs2_total then
+            set rs2_rows to skip(rs2_table.rows, rs2_opts.start)
+            if rs2_opts.length >= 0 then
+                set rs2_rows to take(rs2_rows, rs2_opts.length)
+            end
+        end
+        set rs2_out_rows to []
+        if rs2_table.has_headers is yes and rs2_opts.has_headers is yes then
+            append("rs2_out_rows", rs2_table.headers)
+        end
+        for each rs2_row in rs2_rows
+            append("rs2_out_rows", rs2_row)
+        end
+        set rs2_budget to check_output_rows(rs2_out_rows, rs2_opts.delimiter, AX_MAX_OUTPUT_ROWS, AX_MAX_OUTPUT_CELLS, AX_MAX_OUTPUT_CHARS, "slice result")
+        if rs2_budget is not "" then
+            give back {ok: no, output: "", message: rs2_budget}
+        end
+        give back finish_output(rs2_opts, xsv_csv.encode_rows(rs2_out_rows, rs2_opts.delimiter), [rs2_path])
+    end
+
+    // ---- search ----------------------------------------------------------
+    to list_replace_last(lrl_list, lrl_value)
+        set lrl_out to []
+        set lrl_i to 0
+        while lrl_i < length(lrl_list) - 1
+            append("lrl_out", lrl_list[lrl_i])
+            set lrl_i to lrl_i + 1
+        end
+        append("lrl_out", lrl_value)
+        give back lrl_out
+    end
+
+    // Bounded regex preflight: reject oversized patterns, backreferences,
+    // lookarounds, inline flags, unbalanced classes/groups, stacked or nested
+    // quantifiers and unanchored quantified alternatives before any input is
+    // read or matched. Every top-level alternative that contains a quantifier
+    // must carry its own start and end anchor.
+    to search_pattern_problem(sp_pattern)
+        if is_text(sp_pattern) is no then
+            give back "regex pattern must be text"
+        end
+        if length(sp_pattern) > AX_MAX_SEARCH_PATTERN_CHARS then
+            give back "regex pattern is too long (max " + to_text(AX_MAX_SEARCH_PATTERN_CHARS) + " chars)"
+        end
+        set sp_len to length(sp_pattern)
+        set sp_i to 0
+        set sp_in_class to no
+        set sp_class_can_close to no
+        set sp_class_start to 0
+        set sp_quant to 0
+        set sp_branch_start_anchor to no
+        set sp_branch_end_anchor to no
+        set sp_branch_has_quant to no
+        set sp_branch_at_start to yes
+        // Frame fields track group features, quantifier syntax and the
+        // signature of the previous quantified atom. Adjacent quantified
+        // atoms are rejected only when the same atom repeats (a+a+,
+        // a+(a+), (a+)(a+)), so safe patterns like (a+)(b+) and a+bc+
+        // remain allowed.
+        set sp_root to {open_pos: 0, has_quant: no, has_alt: no, prev_quantifiable: no, prev_was_quant: no, last_was_group: no, last_group_has_quant: no, last_group_has_alt: no, atom_sig: "", atom_after_quant: no, prev_quant_sig: "", last_atom_quantified: no}
+        set sp_groups to [sp_root]
+        while sp_i < sp_len
+            set sp_ch to text.slice(sp_pattern, sp_i, 1)
+            set sp_depth to length(sp_groups)
+            set sp_top to sp_depth is 1
+            set sp_frame to sp_groups[sp_depth - 1]
+            if sp_in_class is yes then
+                if sp_ch is "\\" then
+                    if sp_i + 1 >= sp_len then
+                        give back "regex pattern has a dangling escape"
+                    end
+                    set sp_class_can_close to yes
+                    set sp_i to sp_i + 2
+                else if sp_ch is "]" and sp_class_can_close is yes then
+                    set sp_in_class to no
+                    set sp_frame.prev_was_quant to no
+                    set sp_frame.prev_quantifiable to yes
+                    set sp_frame.last_was_group to no
+                    set sp_frame.atom_sig to text.slice(sp_pattern, sp_class_start, sp_i - sp_class_start + 1)
+                    set sp_frame.atom_after_quant to sp_frame.last_atom_quantified
+                    set sp_frame.last_atom_quantified to no
+                    set sp_groups to list_replace_last(sp_groups, sp_frame)
+                    set sp_i to sp_i + 1
+                else
+                    if sp_class_can_close is no and sp_ch is not "^" then
+                        set sp_class_can_close to yes
+                    end
+                    set sp_frame.prev_was_quant to no
+                    set sp_frame.last_was_group to no
+                    set sp_groups to list_replace_last(sp_groups, sp_frame)
+                    set sp_i to sp_i + 1
+                end
+            else if sp_ch is "\\" then
+                if sp_i + 1 >= sp_len then
+                    give back "regex pattern has a dangling escape"
+                end
+                set sp_esc to text.slice(sp_pattern, sp_i + 1, 1)
+                if sp_esc is "1" or sp_esc is "2" or sp_esc is "3" or sp_esc is "4" or sp_esc is "5" or sp_esc is "6" or sp_esc is "7" or sp_esc is "8" or sp_esc is "9" then
+                    give back "regex pattern uses unsupported backreference"
+                end
+                if sp_esc is "k" or sp_esc is "g" then
+                    give back "regex pattern uses unsupported named backreference"
+                end
+                if sp_top is yes then
+                    if sp_branch_at_start is yes and sp_esc is "A" then
+                        set sp_branch_start_anchor to yes
+                    end
+                    if sp_esc is "z" then
+                        set sp_branch_end_anchor to yes
+                    else
+                        set sp_branch_end_anchor to no
+                    end
+                    set sp_branch_at_start to no
+                end
+                if sp_esc is "A" or sp_esc is "z" or sp_esc is "Z" or sp_esc is "b" or sp_esc is "B" or sp_esc is "G" then
+                    set sp_frame.prev_was_quant to no
+                    set sp_frame.prev_quantifiable to no
+                    set sp_frame.last_was_group to no
+                    set sp_frame.atom_sig to ""
+                    set sp_frame.atom_after_quant to no
+                    set sp_frame.last_atom_quantified to no
+                else
+                    set sp_frame.prev_was_quant to no
+                    set sp_frame.prev_quantifiable to yes
+                    set sp_frame.last_was_group to no
+                    set sp_frame.atom_sig to "\\" + sp_esc
+                    set sp_frame.atom_after_quant to sp_frame.last_atom_quantified
+                    set sp_frame.last_atom_quantified to no
+                end
+                set sp_groups to list_replace_last(sp_groups, sp_frame)
+                set sp_i to sp_i + 2
+            else if sp_ch is "[" then
+                if sp_top is yes then
+                    set sp_branch_end_anchor to no
+                    set sp_branch_at_start to no
+                end
+                set sp_in_class to yes
+                set sp_class_can_close to no
+                set sp_class_start to sp_i
+                set sp_frame.prev_was_quant to no
+                set sp_frame.prev_quantifiable to no
+                set sp_frame.last_was_group to no
+                set sp_groups to list_replace_last(sp_groups, sp_frame)
+                set sp_i to sp_i + 1
+            else if sp_ch is "(" then
+                if sp_i + 1 < sp_len and text.slice(sp_pattern, sp_i + 1, 1) is "?" then
+                    if sp_i + 2 < sp_len and text.slice(sp_pattern, sp_i + 2, 1) is ":" then
+                        // Non-capturing group is the only supported extension.
+                    else
+                        give back "regex pattern uses unsupported lookaround, named group, inline flag or group extension"
+                    end
+                end
+                if sp_top is yes then
+                    set sp_branch_end_anchor to no
+                    set sp_branch_at_start to no
+                end
+                set sp_new_frame to {open_pos: sp_i, has_quant: no, has_alt: no, prev_quantifiable: no, prev_was_quant: no, last_was_group: no, last_group_has_quant: no, last_group_has_alt: no, atom_sig: "", atom_after_quant: no, prev_quant_sig: sp_frame.prev_quant_sig, last_atom_quantified: sp_frame.last_atom_quantified}
+                append("sp_groups", sp_new_frame)
+                if sp_i + 1 < sp_len and text.slice(sp_pattern, sp_i + 1, 1) is "?" then
+                    set sp_i to sp_i + 3
+                else
+                    set sp_i to sp_i + 1
+                end
+            else if sp_ch is ")" then
+                if sp_depth <= 1 then
+                    give back "regex pattern has an unbalanced group"
+                end
+                set sp_groups to take(sp_groups, sp_depth - 1)
+                set sp_parent to sp_groups[length(sp_groups) - 1]
+                set sp_group_sig to text.slice(sp_pattern, sp_frame.open_pos, sp_i - sp_frame.open_pos + 1)
+                set sp_prior_quant to sp_parent.last_atom_quantified
+                set sp_prior_sig to sp_parent.prev_quant_sig
+                if sp_frame.has_quant is yes then
+                    set sp_parent.has_quant to yes
+                end
+                if sp_frame.has_alt is yes then
+                    set sp_parent.has_alt to yes
+                end
+                set sp_parent.prev_was_quant to no
+                set sp_parent.prev_quantifiable to yes
+                set sp_parent.atom_sig to sp_group_sig
+                set sp_parent.atom_after_quant to sp_prior_quant
+                if sp_frame.last_atom_quantified is yes then
+                    set sp_parent.last_atom_quantified to yes
+                    set sp_parent.prev_quant_sig to sp_frame.prev_quant_sig
+                else
+                    set sp_parent.last_atom_quantified to no
+                    set sp_parent.prev_quant_sig to sp_prior_sig
+                end
+                set sp_parent.last_was_group to yes
+                set sp_parent.last_group_has_quant to sp_frame.has_quant
+                set sp_parent.last_group_has_alt to sp_frame.has_alt
+                set sp_groups to list_replace_last(sp_groups, sp_parent)
+                set sp_i to sp_i + 1
+            else if sp_ch is "|" then
+                if sp_top is yes then
+                    if sp_branch_has_quant is yes and (sp_branch_start_anchor is no or sp_branch_end_anchor is no) then
+                        give back "regex pattern with a quantifier must be anchored with ^/$ or \\A/\\z"
+                    end
+                    set sp_branch_start_anchor to no
+                    set sp_branch_end_anchor to no
+                    set sp_branch_has_quant to no
+                    set sp_branch_at_start to yes
+                else
+                    set sp_frame.has_alt to yes
+                end
+                set sp_frame.prev_was_quant to no
+                set sp_frame.prev_quantifiable to no
+                set sp_frame.last_was_group to no
+                set sp_frame.last_group_has_quant to no
+                set sp_frame.last_group_has_alt to no
+                set sp_frame.atom_sig to ""
+                set sp_frame.atom_after_quant to no
+                set sp_frame.prev_quant_sig to ""
+                set sp_frame.last_atom_quantified to no
+                set sp_groups to list_replace_last(sp_groups, sp_frame)
+                set sp_i to sp_i + 1
+            else if sp_ch is "*" or sp_ch is "+" or sp_ch is "?" then
+                if sp_frame.prev_was_quant is yes then
+                    give back "regex pattern has adjacent or stacked quantifiers"
+                end
+                if sp_frame.prev_quantifiable is no then
+                    give back "regex pattern has a quantifier without a preceding atom"
+                end
+                if sp_frame.last_was_group is yes and (sp_frame.last_group_has_quant is yes or sp_frame.last_group_has_alt is yes) then
+                    give back "regex pattern uses an unsafe nested or alternation quantifier"
+                end
+                if sp_frame.atom_after_quant is yes and sp_frame.atom_sig is sp_frame.prev_quant_sig then
+                    give back "regex pattern has adjacent quantified atoms"
+                end
+                set sp_quant to sp_quant + 1
+                if sp_quant > AX_MAX_REGEX_QUANTIFIERS then
+                    give back "regex pattern has too many quantifiers (max " + to_text(AX_MAX_REGEX_QUANTIFIERS) + ")"
+                end
+                set sp_branch_has_quant to yes
+                if sp_top is yes then
+                    set sp_branch_end_anchor to no
+                    set sp_branch_at_start to no
+                end
+                set sp_frame.has_quant to yes
+                set sp_frame.prev_was_quant to yes
+                set sp_frame.prev_quantifiable to no
+                set sp_frame.last_atom_quantified to yes
+                set sp_frame.prev_quant_sig to sp_frame.atom_sig
+                set sp_frame.atom_after_quant to no
+                set sp_frame.last_was_group to no
+                set sp_frame.last_group_has_quant to no
+                set sp_frame.last_group_has_alt to no
+                set sp_groups to list_replace_last(sp_groups, sp_frame)
+                set sp_i to sp_i + 1
+            else if sp_ch is "{" or sp_ch is "}" then
+                give back "regex pattern uses unsupported repetition bounds"
+            else if sp_ch is "]" then
+                give back "regex pattern has an unbalanced character class"
+            else
+                if sp_ch is "^" or sp_ch is "$" then
+                    if sp_top is yes then
+                        if sp_ch is "^" then
+                            if sp_branch_at_start is yes then
+                                set sp_branch_start_anchor to yes
+                            end
+                            set sp_branch_end_anchor to no
+                        else
+                            set sp_branch_end_anchor to yes
+                        end
+                        set sp_branch_at_start to no
+                    end
+                    set sp_frame.prev_was_quant to no
+                    set sp_frame.prev_quantifiable to no
+                    set sp_frame.last_was_group to no
+                    set sp_frame.atom_sig to ""
+                    set sp_frame.atom_after_quant to no
+                    set sp_frame.last_atom_quantified to no
+                else
+                    if sp_top is yes then
+                        set sp_branch_end_anchor to no
+                        set sp_branch_at_start to no
+                    end
+                    set sp_frame.prev_was_quant to no
+                    set sp_frame.prev_quantifiable to yes
+                    set sp_frame.last_was_group to no
+                    set sp_frame.atom_sig to sp_ch
+                    set sp_frame.atom_after_quant to sp_frame.last_atom_quantified
+                    set sp_frame.last_atom_quantified to no
+                end
+                set sp_groups to list_replace_last(sp_groups, sp_frame)
+                set sp_i to sp_i + 1
+            end
+        end
+        if sp_in_class is yes then
+            give back "regex pattern has an unterminated character class"
+        end
+        if length(sp_groups) > 1 then
+            give back "regex pattern has an unterminated group"
+        end
+        if sp_branch_has_quant is yes and (sp_branch_start_anchor is no or sp_branch_end_anchor is no) then
+            give back "regex pattern with a quantifier must be anchored with ^/$ or \\A/\\z"
+        end
+        give back ""
+    end
+
+    to row_matches_with_budget(rm_row, rm_indexes, rm_pattern, rm_ignore, rm_exact, rm_budget)
+        import xsv_csv
+        set rm_wanted to rm_pattern
+        set rm_remaining to rm_budget
+        if rm_exact is yes then
+            if rm_ignore is yes then
+                set rm_wanted to lowercase(rm_pattern)
+            end
+            for each rm_index in rm_indexes
+                set rm_value to xsv_csv.cell(rm_row, rm_index)
+                if rm_ignore is yes then
+                    set rm_value to lowercase(rm_value)
+                end
+                if rm_value is rm_wanted then
+                    give back {matched: yes, message: "", remaining: rm_remaining}
+                end
+            end
+            give back {matched: no, message: "", remaining: rm_remaining}
+        end
+        // Regex case folding uses an inline flag so escape sequences such as
+        // \S, \D, \W and \B keep their original meaning.
+        if rm_ignore is yes then
+            set rm_wanted to "(?i)" + rm_pattern
+        end
+        for each rm_index in rm_indexes
+            set rm_value to xsv_csv.cell(rm_row, rm_index)
+            if length(rm_value) > AX_MAX_REGEX_FIELD_CHARS then
+                give back {matched: no, message: "search value is too large for regex matching (max " + to_text(AX_MAX_REGEX_FIELD_CHARS) + " chars)", remaining: rm_remaining}
+            end
+            set rm_steps to (length(rm_value) + 1) * (length(rm_wanted) + 1)
+            if rm_steps > rm_remaining then
+                give back {matched: no, message: "regex work budget exceeded (max " + to_text(AX_MAX_REGEX_WORK_STEPS) + " steps)", remaining: rm_remaining}
+            end
+            set rm_remaining to rm_remaining - rm_steps
+            try
+                if regex.is_match(rm_value, rm_wanted) then
+                    give back {matched: yes, message: "", remaining: rm_remaining}
+                end
+            catch rm_regex_error
+                give back {matched: no, message: "invalid search pattern: " + to_text(rm_regex_error), remaining: rm_remaining}
+            end
+        end
+        give back {matched: no, message: "", remaining: rm_remaining}
+    end
+
+    to row_matches_checked(rm_row, rm_indexes, rm_pattern, rm_ignore, rm_exact)
+        set rm_checked to row_matches_with_budget(rm_row, rm_indexes, rm_pattern, rm_ignore, rm_exact, AX_MAX_REGEX_WORK_STEPS)
+        give back {matched: rm_checked.matched, message: rm_checked.message}
+    end
+
+    to row_matches(rm_row, rm_indexes, rm_pattern, rm_ignore, rm_exact)
+        give back row_matches_checked(rm_row, rm_indexes, rm_pattern, rm_ignore, rm_exact).matched
+    end
+
+    to run_search(rs3_args)
+        import xsv_csv
+        set rs3_opts to parse_args(skip(rs3_args, 1), "search")
+        if rs3_opts.error is not "" then
+            give back {ok: no, output: "", message: rs3_opts.error}
+        end
+        if rs3_opts.help is yes then
+            give back {ok: yes, output: usage(), message: ""}
+        end
+        set rs3_pos to rs3_opts.positionals
+        set rs3_pattern to ""
+        set rs3_path to rs3_opts.input
+        if length(rs3_pos) > 0 then
+            set rs3_pattern to rs3_pos[0]
+        end
+        if length(rs3_pos) > 1 then
+            if rs3_path is not "" then
+                give back {ok: no, output: "", message: "input supplied twice"}
+            end
+            set rs3_path to rs3_pos[1]
+        end
+        if length(rs3_pos) > 2 then
+            give back {ok: no, output: "", message: "too many search arguments"}
+        end
+        if rs3_path is "" then
+            give back {ok: no, output: "", message: "search needs an input file"}
+        end
+        if rs3_opts.exact is no then
+            set rs3_problem to search_pattern_problem(rs3_pattern)
+            if rs3_problem is not "" then
+                give back {ok: no, output: "", message: "invalid search pattern: " + rs3_problem}
+            end
+            set rs3_compiled to rs3_pattern
+            if rs3_opts.ignore_case is yes then
+                set rs3_compiled to "(?i)" + rs3_pattern
+            end
+            try
+                set rs3_valid to regex.is_match("", rs3_compiled)
+            catch rs3_regex_error
+                give back {ok: no, output: "", message: "invalid search pattern: " + to_text(rs3_regex_error)}
+            end
+        end
+        set rs3_loaded to load_input(rs3_opts, rs3_path)
+        if rs3_loaded.ok is no then
+            give back {ok: no, output: "", message: rs3_loaded.message}
+        end
+        set rs3_table to rs3_loaded.table
+        set rs3_indexes to []
+        if rs3_opts.column is not "" then
+            set rs3_resolved to resolve_columns(rs3_table.headers, rs3_opts.column)
+            if rs3_resolved.ok is no then
+                give back {ok: no, output: "", message: rs3_resolved.message}
+            end
+            set rs3_indexes to rs3_resolved.indexes
+        else
+            set rs3_i to 0
+            while rs3_i < rs3_table.width
+                append("rs3_indexes", rs3_i)
+                set rs3_i to rs3_i + 1
+            end
+        end
+        set rs3_out_rows to []
+        set rs3_out_cells to 0
+        set rs3_out_chars to 0
+        if rs3_table.has_headers is yes and rs3_opts.has_headers is yes then
+            append("rs3_out_rows", rs3_table.headers)
+            set rs3_out_cells to length(rs3_table.headers)
+            set rs3_out_chars to xsv_csv.encoded_row_length(rs3_table.headers, rs3_opts.delimiter) + 1
+        end
+        set rs3_total to length(rs3_table.rows)
+        set rs3_regex_budget to AX_MAX_REGEX_WORK_STEPS
+        set rs3_cells_seen to 0
+        set rs3_chars_seen to 0
+        set rs3_start to 0
+        while rs3_start < rs3_total
+            set rs3_stop to rs3_start + AX_WRITE_CHUNK
+            if rs3_stop > rs3_total then
+                set rs3_stop to rs3_total
+            end
+            set rs3_chunk to skip(rs3_table.rows, rs3_start)
+            set rs3_chunk to take(rs3_chunk, rs3_stop - rs3_start)
+            for each rs3_row in rs3_chunk
+                for each rs3_work_index in rs3_indexes
+                    set rs3_cells_seen to rs3_cells_seen + 1
+                    if rs3_cells_seen > AX_MAX_SEARCH_CELLS then
+                        give back {ok: no, output: "", message: "search exceeded cell budget (max " + to_text(AX_MAX_SEARCH_CELLS) + " cells)"}
+                    end
+                    set rs3_chars_seen to rs3_chars_seen + length(xsv_csv.cell(rs3_row, rs3_work_index))
+                    if rs3_chars_seen > AX_MAX_SEARCH_CHARS then
+                        give back {ok: no, output: "", message: "search exceeded character budget (max " + to_text(AX_MAX_SEARCH_CHARS) + " chars)"}
+                    end
+                end
+                set rs3_match to row_matches_with_budget(rs3_row, rs3_indexes, rs3_pattern, rs3_opts.ignore_case, rs3_opts.exact, rs3_regex_budget)
+                if rs3_match.message is not "" then
+                    give back {ok: no, output: "", message: rs3_match.message}
+                end
+                set rs3_regex_budget to rs3_match.remaining
+                set rs3_hit to rs3_match.matched
+                if rs3_opts.invert is yes then
+                    set rs3_hit to not rs3_hit
+                end
+                if rs3_hit is yes then
+                    if length(rs3_out_rows) + 1 > AX_MAX_OUTPUT_ROWS then
+                        give back {ok: no, output: "", message: "search result has too many rows (max " + to_text(AX_MAX_OUTPUT_ROWS) + ")"}
+                    end
+                    if rs3_out_cells + length(rs3_row) > AX_MAX_OUTPUT_CELLS then
+                        give back {ok: no, output: "", message: "search result is too large (max " + to_text(AX_MAX_OUTPUT_CELLS) + " cells)"}
+                    end
+                    set rs3_row_chars to xsv_csv.encoded_row_length(rs3_row, rs3_opts.delimiter) + 1
+                    if rs3_out_chars + rs3_row_chars > AX_MAX_OUTPUT_CHARS then
+                        give back {ok: no, output: "", message: "search result is too large (max " + to_text(AX_MAX_OUTPUT_CHARS) + " chars)"}
+                    end
+                    append("rs3_out_rows", rs3_row)
+                    set rs3_out_cells to rs3_out_cells + length(rs3_row)
+                    set rs3_out_chars to rs3_out_chars + rs3_row_chars
+                end
+            end
+            set rs3_start to rs3_stop
+        end
+        give back finish_output(rs3_opts, xsv_csv.encode_rows(rs3_out_rows, rs3_opts.delimiter), [rs3_path])
+    end
+
+    // ---- join ------------------------------------------------------------
+    to key_records(kr_rows, kr_index, kr_ignore)
+        import xsv_csv
+        set kr_out to []
+        set kr_total to length(kr_rows)
+        set kr_start to 0
+        while kr_start < kr_total
+            set kr_stop to kr_start + AX_WRITE_CHUNK
+            if kr_stop > kr_total then
+                set kr_stop to kr_total
+            end
+            set kr_chunk to skip(kr_rows, kr_start)
+            set kr_chunk to take(kr_chunk, kr_stop - kr_start)
+            for each kr_row in kr_chunk
+                set kr_key to xsv_csv.cell(kr_row, kr_index)
+                if kr_ignore is yes then
+                    set kr_key to lowercase(kr_key)
+                end
+                append("kr_out", {key: kr_key, row: kr_row})
+            end
+            set kr_start to kr_stop
+        end
+        give back kr_out
+    end
+
+    to combine_rows(cr_left, cr_right)
+        set cr_out to []
+        for each cr_value in cr_left
+            append("cr_out", cr_value)
+        end
+        for each cr_value in cr_right
+            append("cr_out", cr_value)
+        end
+        give back cr_out
+    end
+
+    to pad_right(pr_left, pr_width)
+        set pr_out to []
+        for each pr_value in pr_left
+            append("pr_out", pr_value)
+        end
+        set pr_i to 0
+        while pr_i < pr_width
+            append("pr_out", "")
+            set pr_i to pr_i + 1
+        end
+        give back pr_out
+    end
+
+    to row_char_count(rc_row)
+        set rc_total to 0
+        for each rc_value in rc_row
+            set rc_total to rc_total + length(to_text(rc_value))
+        end
+        give back rc_total
+    end
+
+    to join_group_stats_encoded(jge_lgroup, jge_rgroup, jge_left_width, jge_right_width, jge_join_type, jge_delimiter)
+        import xsv_csv
+        set jge_lc to length(jge_lgroup)
+        set jge_rc to length(jge_rgroup)
+        set jge_rows to 0
+        set jge_chars to 0
+        set jge_delim_bytes to length(bytes.from_text(jge_delimiter))
+        if jge_lc > 0 and jge_rc > 0 then
+            set jge_rows to jge_lc * jge_rc
+            set jge_lsum to 0
+            for each jge_row in jge_lgroup
+                set jge_lsum to jge_lsum + xsv_csv.encoded_row_length(jge_row, jge_delimiter)
+            end
+            set jge_rsum to 0
+            for each jge_row in jge_rgroup
+                set jge_rsum to jge_rsum + xsv_csv.encoded_row_length(jge_row, jge_delimiter)
+            end
+            set jge_chars to jge_rc * jge_lsum + jge_lc * jge_rsum + jge_rows * jge_delim_bytes
+        else if jge_lc > 0 and jge_join_type is "left" then
+            set jge_rows to jge_lc
+            for each jge_row in jge_lgroup
+                if length(jge_row) > 0 then
+                    set jge_chars to jge_chars + xsv_csv.encoded_row_length(jge_row, jge_delimiter) + jge_right_width * jge_delim_bytes
+                else
+                    set jge_pad to jge_right_width - 1
+                    if jge_pad > 0 then
+                        set jge_chars to jge_chars + jge_pad * jge_delim_bytes
+                    end
+                end
+            end
+        else if jge_rc > 0 and jge_join_type is "right" then
+            set jge_rows to jge_rc
+            for each jge_row in jge_rgroup
+                set jge_chars to jge_chars + xsv_csv.encoded_row_length(jge_row, jge_delimiter)
+            end
+        end
+        set jge_chars to jge_chars + jge_rows
+        set jge_cells to jge_rows * (jge_left_width + jge_right_width)
+        give back {rows: jge_rows, cells: jge_cells, chars: jge_chars}
+    end
+
+    to join_group_stats(js_lgroup, js_rgroup, js_left_width, js_right_width, js_join_type)
+        give back join_group_stats_encoded(js_lgroup, js_rgroup, js_left_width, js_right_width, js_join_type, ",")
+    end
+
+    to emit_group(eg_lgroup, eg_rgroup, eg_right_width, eg_join_type)
+        set eg_out to []
+        set eg_left_count to length(eg_lgroup)
+        set eg_right_count to length(eg_rgroup)
+        if eg_left_count > 0 and eg_right_count > 0 then
+            for each eg_lrow in eg_lgroup
+                for each eg_rrow in eg_rgroup
+                    append("eg_out", combine_rows(eg_lrow, eg_rrow))
+                end
+            end
+        else if eg_left_count > 0 then
+            if eg_join_type is "left" then
+                for each eg_lrow in eg_lgroup
+                    append("eg_out", pad_right(eg_lrow, eg_right_width))
+                end
+            end
+        else if eg_right_count > 0 then
+            if eg_join_type is "right" then
+                for each eg_rrow in eg_rgroup
+                    append("eg_out", combine_rows([], eg_rrow))
+                end
+            end
+        end
+        give back eg_out
+    end
+
+    to merge_join_checked_encoded(mje_left, mje_right, mje_left_width, mje_right_width, mje_join_type, mje_delimiter, mje_base_rows, mje_base_cells, mje_base_chars)
+        set mj_combined to []
+        set mj_total to length(mje_left) + length(mje_right)
+        set mj_start to 0
+        while mj_start < length(mje_left)
+            set mj_stop to mj_start + AX_WRITE_CHUNK
+            if mj_stop > length(mje_left) then
+                set mj_stop to length(mje_left)
+            end
+            set mj_chunk to skip(mje_left, mj_start)
+            set mj_chunk to take(mj_chunk, mj_stop - mj_start)
+            for each mj_record in mj_chunk
+                append("mj_combined", {key: mj_record.key, row: mj_record.row, side: "L"})
+            end
+            set mj_start to mj_stop
+        end
+        set mj_start to 0
+        while mj_start < length(mje_right)
+            set mj_stop to mj_start + AX_WRITE_CHUNK
+            if mj_stop > length(mje_right) then
+                set mj_stop to length(mje_right)
+            end
+            set mj_chunk to skip(mje_right, mj_start)
+            set mj_chunk to take(mj_chunk, mj_stop - mj_start)
+            for each mj_record in mj_chunk
+                append("mj_combined", {key: mj_record.key, row: mj_record.row, side: "R"})
+            end
+            set mj_start to mj_stop
+        end
+        set mj_combined to sort(mj_combined, "key")
+        set mj_out to []
+        set mj_out_rows to mje_base_rows
+        set mj_out_cells to mje_base_cells
+        set mj_out_chars to mje_base_chars
+        set mj_i to 0
+        set mj_lgroup to []
+        set mj_rgroup to []
+        set mj_curkey to ""
+        set mj_have_key to no
+        set mj_done to no
+        while mj_done is no
+            set mj_steps to 0
+            while mj_i < mj_total and mj_steps < AX_JOIN_CHUNK
+                set mj_steps to mj_steps + 1
+                set mj_record to mj_combined[mj_i]
+                if mj_have_key is no then
+                    set mj_curkey to mj_record.key
+                    set mj_have_key to yes
+                end
+                if mj_record.key is mj_curkey then
+                    if mj_record.side is "L" then
+                        append("mj_lgroup", mj_record.row)
+                    else
+                        append("mj_rgroup", mj_record.row)
+                    end
+                    set mj_i to mj_i + 1
+                else
+                    set mj_stats to join_group_stats_encoded(mj_lgroup, mj_rgroup, mje_left_width, mje_right_width, mje_join_type, mje_delimiter)
+                    if mj_out_rows + mj_stats.rows > AX_MAX_JOIN_ROWS or mj_out_rows + mj_stats.rows > AX_MAX_OUTPUT_ROWS then
+                        give back {ok: no, rows: [], message: "join result is too large"}
+                    end
+                    if mj_out_cells + mj_stats.cells > AX_MAX_JOIN_CELLS or mj_out_cells + mj_stats.cells > AX_MAX_OUTPUT_CELLS then
+                        give back {ok: no, rows: [], message: "join result is too large"}
+                    end
+                    if mj_out_chars + mj_stats.chars > AX_MAX_JOIN_CHARS or mj_out_chars + mj_stats.chars > AX_MAX_OUTPUT_CHARS then
+                        give back {ok: no, rows: [], message: "join result is too large"}
+                    end
+                    for each mj_group_row in emit_group(mj_lgroup, mj_rgroup, mje_right_width, mje_join_type)
+                        append("mj_out", mj_group_row)
+                    end
+                    set mj_out_rows to mj_out_rows + mj_stats.rows
+                    set mj_out_cells to mj_out_cells + mj_stats.cells
+                    set mj_out_chars to mj_out_chars + mj_stats.chars
+                    set mj_lgroup to []
+                    set mj_rgroup to []
+                    set mj_curkey to mj_record.key
+                end
+            end
+            if mj_i >= mj_total then
+                if mj_have_key is yes then
+                    set mj_stats to join_group_stats_encoded(mj_lgroup, mj_rgroup, mje_left_width, mje_right_width, mje_join_type, mje_delimiter)
+                    if mj_out_rows + mj_stats.rows > AX_MAX_JOIN_ROWS or mj_out_rows + mj_stats.rows > AX_MAX_OUTPUT_ROWS then
+                        give back {ok: no, rows: [], message: "join result is too large"}
+                    end
+                    if mj_out_cells + mj_stats.cells > AX_MAX_JOIN_CELLS or mj_out_cells + mj_stats.cells > AX_MAX_OUTPUT_CELLS then
+                        give back {ok: no, rows: [], message: "join result is too large"}
+                    end
+                    if mj_out_chars + mj_stats.chars > AX_MAX_JOIN_CHARS or mj_out_chars + mj_stats.chars > AX_MAX_OUTPUT_CHARS then
+                        give back {ok: no, rows: [], message: "join result is too large"}
+                    end
+                    for each mj_group_row in emit_group(mj_lgroup, mj_rgroup, mje_right_width, mje_join_type)
+                        append("mj_out", mj_group_row)
+                    end
+                    set mj_out_rows to mj_out_rows + mj_stats.rows
+                    set mj_out_cells to mj_out_cells + mj_stats.cells
+                    set mj_out_chars to mj_out_chars + mj_stats.chars
+                end
+                set mj_done to yes
+            end
+        end
+        give back {ok: yes, rows: mj_out, message: ""}
+    end
+
+    to merge_join_checked(mj_left, mj_right, mj_left_width, mj_right_width, mj_join_type)
+        give back merge_join_checked_encoded(mj_left, mj_right, mj_left_width, mj_right_width, mj_join_type, ",", 0, 0, 0)
+    end
+
+    to merge_join(mj_left, mj_right, mj_right_width, mj_join_type)
+        set mj_left_width to 0
+        if length(mj_left) > 0 then
+            set mj_first_row to mj_left[0].row
+            if is_list(mj_first_row) is yes then
+                set mj_left_width to length(mj_first_row)
+            end
+        end
+        set mj_result to merge_join_checked(mj_left, mj_right, mj_left_width, mj_right_width, mj_join_type)
+        give back mj_result.rows
+    end
+
+    to join_paths(jp_opts)
+        set jp_pos to jp_opts.positionals
+        set jp_left_key to jp_opts.left_key
+        set jp_right_key to jp_opts.right_key
+        set jp_left_path to ""
+        set jp_right_path to ""
+        if jp_left_key is not "" or jp_right_key is not "" then
+            if length(jp_pos) < 2 then
+                give back {ok: no, message: "join needs two input files", left: "", right: "", left_key: "", right_key: ""}
+            end
+            if length(jp_pos) > 2 then
+                give back {ok: no, message: "too many join arguments", left: "", right: "", left_key: "", right_key: ""}
+            end
+            set jp_left_path to jp_pos[0]
+            set jp_right_path to jp_pos[1]
+        else
+            if length(jp_pos) < 4 then
+                give back {ok: no, message: "join needs KEY1 LEFT KEY2 RIGHT", left: "", right: "", left_key: "", right_key: ""}
+            end
+            if length(jp_pos) > 4 then
+                give back {ok: no, message: "too many join arguments", left: "", right: "", left_key: "", right_key: ""}
+            end
+            set jp_left_key to jp_pos[0]
+            set jp_left_path to jp_pos[1]
+            set jp_right_key to jp_pos[2]
+            set jp_right_path to jp_pos[3]
+        end
+        if jp_left_key is "" or jp_right_key is "" then
+            give back {ok: no, message: "join needs both key columns", left: "", right: "", left_key: "", right_key: ""}
+        end
+        give back {ok: yes, message: "", left: jp_left_path, right: jp_right_path, left_key: jp_left_key, right_key: jp_right_key}
+    end
+
+    to resolve_join_key(rjk_headers, rjk_token, rjk_side)
+        set rjk_resolved to resolve_token(rjk_headers, rjk_token)
+        if rjk_resolved.ok is no then
+            give back rjk_resolved
+        end
+        if length(rjk_resolved.indexes) is not 1 then
+            give back {ok: no, indexes: [], message: "join " + rjk_side + " key must name a single column"}
+        end
+        give back rjk_resolved
+    end
+
+    to run_join(rj_args)
+        import xsv_csv
+        set rj_opts to parse_args(skip(rj_args, 1), "join")
+        if rj_opts.error is not "" then
+            give back {ok: no, output: "", message: rj_opts.error}
+        end
+        if rj_opts.help is yes then
+            give back {ok: yes, output: usage(), message: ""}
+        end
+        set rj_paths to join_paths(rj_opts)
+        if rj_paths.ok is no then
+            give back {ok: no, output: "", message: rj_paths.message}
+        end
+        if rj_opts.output is not "" then
+            set rj_out_check to output_path_check(rj_opts.output, [rj_paths.left, rj_paths.right])
+            if rj_out_check.ok is no then
+                give back {ok: no, output: "", message: "cannot write " + to_text(rj_opts.output) + ": " + rj_out_check.message}
+            end
+        end
+        set rj_left_loaded to load_input(rj_opts, rj_paths.left)
+        if rj_left_loaded.ok is no then
+            give back {ok: no, output: "", message: rj_left_loaded.message}
+        end
+        set rj_right_loaded to load_input(rj_opts, rj_paths.right)
+        if rj_right_loaded.ok is no then
+            give back {ok: no, output: "", message: rj_right_loaded.message}
+        end
+        set rj_left_table to rj_left_loaded.table
+        set rj_right_table to rj_right_loaded.table
+        set rj_left_resolved to resolve_join_key(rj_left_table.headers, rj_paths.left_key, "left")
+        if rj_left_resolved.ok is no then
+            give back {ok: no, output: "", message: rj_left_resolved.message}
+        end
+        set rj_right_resolved to resolve_join_key(rj_right_table.headers, rj_paths.right_key, "right")
+        if rj_right_resolved.ok is no then
+            give back {ok: no, output: "", message: rj_right_resolved.message}
+        end
+        if length(rj_left_table.rows) + length(rj_right_table.rows) > AX_MAX_JOIN_INPUT_ROWS then
+            give back {ok: no, output: "", message: "join input has too many rows"}
+        end
+        set rj_left_index to rj_left_resolved.indexes[0]
+        set rj_right_index to rj_right_resolved.indexes[0]
+        set rj_left_records to key_records(rj_left_table.rows, rj_left_index, rj_opts.ignore_case)
+        set rj_right_records to key_records(rj_right_table.rows, rj_right_index, rj_opts.ignore_case)
+        set rj_out_rows to []
+        set rj_join_type to rj_opts.join_type
+        if rj_join_type is "right" then
+            set rj_join_type to "left"
+            set rj_swap to rj_left_records
+            set rj_left_records to rj_right_records
+            set rj_right_records to rj_swap
+            set rj_swap_table to rj_left_table
+            set rj_left_table to rj_right_table
+            set rj_right_table to rj_swap_table
+        end
+        set rj_right_table_width to rj_right_table.width
+        set rj_base_rows to 0
+        set rj_base_cells to 0
+        set rj_base_chars to 0
+        if rj_opts.has_headers is yes then
+            set rj_header to []
+            for each rj_value in rj_left_table.headers
+                append("rj_header", rj_value)
+            end
+            for each rj_value in rj_right_table.headers
+                append("rj_header", rj_value)
+            end
+            append("rj_out_rows", rj_header)
+            set rj_base_rows to 1
+            set rj_base_cells to length(rj_header)
+            set rj_base_chars to xsv_csv.encoded_row_length(rj_header, rj_opts.delimiter) + 1
+            if rj_base_rows > AX_MAX_JOIN_ROWS or rj_base_cells > AX_MAX_JOIN_CELLS or rj_base_chars > AX_MAX_JOIN_CHARS then
+                give back {ok: no, output: "", message: "join result is too large"}
+            end
+        end
+        set rj_joined to merge_join_checked_encoded(rj_left_records, rj_right_records, rj_left_table.width, rj_right_table_width, rj_join_type, rj_opts.delimiter, rj_base_rows, rj_base_cells, rj_base_chars)
+        if rj_joined.ok is no then
+            give back {ok: no, output: "", message: rj_joined.message}
+        end
+        for each rj_row in rj_joined.rows
+            append("rj_out_rows", rj_row)
+        end
+        set rj_budget to check_output_rows(rj_out_rows, rj_opts.delimiter, AX_MAX_OUTPUT_ROWS, AX_MAX_OUTPUT_CELLS, AX_MAX_OUTPUT_CHARS, "join result")
+        if rj_budget is not "" then
+            give back {ok: no, output: "", message: rj_budget}
+        end
+        give back finish_output(rj_opts, xsv_csv.encode_rows(rj_out_rows, rj_opts.delimiter), [rj_paths.left, rj_paths.right])
+    end
+
+    // ---- frequency -------------------------------------------------------
+    to frequency_output_rows(for_table, for_indexes, for_ascending, for_limit)
+        import xsv_csv
+        import xsv_index
+        set for_rows to []
+        for each for_index in for_indexes
+            set for_name to xsv_csv.cell(for_table.headers, for_index)
+            set for_records to xsv_index.frequency_direct(for_table, for_index, for_name, for_ascending, for_limit)
+            for each for_record in for_records
+                append("for_rows", [for_record.field, for_record.value, to_text(for_record.count)])
+            end
+        end
+        give back for_rows
+    end
+
+    to run_frequency(rf_args)
+        import xsv_csv
+        import xsv_index
+        set rf_opts to parse_args(skip(rf_args, 1), "frequency")
+        if rf_opts.error is not "" then
+            give back {ok: no, output: "", message: rf_opts.error}
+        end
+        if rf_opts.help is yes then
+            give back {ok: yes, output: usage(), message: ""}
+        end
+        set rf_path to rf_opts.input
+        if length(rf_opts.positionals) > 0 then
+            if rf_path is not "" then
+                give back {ok: no, output: "", message: "input supplied twice"}
+            end
+            set rf_path to rf_opts.positionals[0]
+        end
+        if length(rf_opts.positionals) > 1 then
+            give back {ok: no, output: "", message: "too many frequency arguments"}
+        end
+        if rf_path is "" then
+            give back {ok: no, output: "", message: "frequency needs an input file"}
+        end
+        set rf_ipath to rf_opts.index_path
+        if rf_ipath is "" and rf_opts.no_index is no then
+            set rf_ipath to xsv_index.path_for(rf_path)
+        end
+        set rf_protected to [rf_path]
+        if rf_ipath is not "" then
+            append("rf_protected", rf_ipath)
+        end
+        if rf_opts.output is not "" then
+            set rf_out_check to output_path_check(rf_opts.output, rf_protected)
+            if rf_out_check.ok is no then
+                give back {ok: no, output: "", message: "cannot write " + to_text(rf_opts.output) + ": " + rf_out_check.message}
+            end
+        end
+        set rf_loaded to load_input(rf_opts, rf_path)
+        if rf_loaded.ok is no then
+            give back {ok: no, output: "", message: rf_loaded.message}
+        end
+        set rf_table to rf_loaded.table
+        set rf_index_record to nothing
+        if rf_opts.no_index is no and rf_ipath is not "" then
+            if files.exists(rf_ipath) then
+                set rf_loaded_index to xsv_index.load_index(rf_ipath)
+                if rf_loaded_index.ok is yes then
+                    if xsv_index.index_matches_table(rf_loaded_index.index, rf_table, rf_path, rf_opts.delimiter, rf_opts.has_headers) is yes then
+                        set rf_index_record to rf_loaded_index.index
+                    end
+                end
+            end
+        end
+        set rf_out_rows to []
+        set rf_out_cells to 0
+        set rf_out_chars to 0
+        if rf_opts.has_headers is yes then
+            append("rf_out_rows", ["field", "value", "count"])
+            set rf_out_cells to 3
+            set rf_out_chars to xsv_csv.encoded_row_length(["field", "value", "count"], rf_opts.delimiter) + 1
+        end
+        set rf_indexes to []
+        if rf_opts.column is not "" then
+            set rf_resolved to resolve_columns(rf_table.headers, rf_opts.column)
+            if rf_resolved.ok is no then
+                give back {ok: no, output: "", message: rf_resolved.message}
+            end
+            set rf_indexes to rf_resolved.indexes
+        else
+            set rf_i to 0
+            while rf_i < rf_table.width
+                append("rf_indexes", rf_i)
+                set rf_i to rf_i + 1
+            end
+        end
+        set rf_index_hits to 0
+        set rf_cache_indexes to []
+        set rf_cache_records to []
+        set rf_cache_used to []
+        for each rf_index in rf_indexes
+            set rf_name to xsv_csv.cell(rf_table.headers, rf_index)
+            set rf_cache_pos to -1
+            set rf_ci to 0
+            while rf_ci < length(rf_cache_indexes)
+                if rf_cache_indexes[rf_ci] is rf_index then
+                    set rf_cache_pos to rf_ci
+                    break
+                end
+                set rf_ci to rf_ci + 1
+            end
+            set rf_records to []
+            set rf_used_index to no
+            if rf_cache_pos >= 0 then
+                set rf_records to rf_cache_records[rf_cache_pos]
+                set rf_used_index to rf_cache_used[rf_cache_pos]
+            else
+                if rf_index_record is not nothing then
+                    set rf_entry to xsv_index.find_entry(rf_index_record, rf_index)
+                    if rf_entry is not nothing then
+                        if xsv_index.entry_matches_table(rf_index_record, rf_table, rf_index) is yes then
+                            if rf_entry.truncated is no then
+                                set rf_records to xsv_index.entry_records(rf_entry, rf_opts.ascending, rf_opts.limit)
+                                set rf_used_index to yes
+                            else if rf_opts.ascending is no and rf_opts.limit > 0 and rf_opts.limit <= length(rf_entry.values) then
+                                set rf_records to xsv_index.entry_records(rf_entry, rf_opts.ascending, rf_opts.limit)
+                                set rf_used_index to yes
+                            end
+                        end
+                    end
+                end
+                if rf_used_index is yes then
+                    set rf_index_hits to rf_index_hits + 1
+                else
+                    set rf_records to xsv_index.frequency_direct(rf_table, rf_index, rf_name, rf_opts.ascending, rf_opts.limit)
+                end
+                append("rf_cache_indexes", rf_index)
+                append("rf_cache_records", rf_records)
+                append("rf_cache_used", rf_used_index)
+            end
+            if rf_used_index is yes and rf_cache_pos >= 0 then
+                set rf_index_hits to rf_index_hits + 1
+            end
+            for each rf_record in rf_records
+                if length(rf_out_rows) + 1 > AX_MAX_OUTPUT_ROWS then
+                    give back {ok: no, output: "", message: "frequency result has too many rows (max " + to_text(AX_MAX_OUTPUT_ROWS) + ")"}
+                end
+                if rf_out_cells + 3 > AX_MAX_OUTPUT_CELLS then
+                    give back {ok: no, output: "", message: "frequency result is too large (max " + to_text(AX_MAX_OUTPUT_CELLS) + " cells)"}
+                end
+                set rf_record_row to [rf_record.field, rf_record.value, to_text(rf_record.count)]
+                set rf_row_chars to xsv_csv.encoded_row_length(rf_record_row, rf_opts.delimiter) + 1
+                if rf_out_chars + rf_row_chars > AX_MAX_OUTPUT_CHARS then
+                    give back {ok: no, output: "", message: "frequency result is too large (max " + to_text(AX_MAX_OUTPUT_CHARS) + " chars)"}
+                end
+                append("rf_out_rows", rf_record_row)
+                set rf_out_cells to rf_out_cells + 3
+                set rf_out_chars to rf_out_chars + rf_row_chars
+            end
+        end
+        set rf_final to finish_output(rf_opts, xsv_csv.encode_rows(rf_out_rows, rf_opts.delimiter), rf_protected)
+        if rf_final.ok is yes then
+            set rf_final.index_hits to rf_index_hits
+        end
+        give back rf_final
+    end
+
+    // ---- index -----------------------------------------------------------
+    to run_index(ri_args)
+        import xsv_index
+        set ri_opts to parse_args(skip(ri_args, 1), "index")
+        if ri_opts.error is not "" then
+            give back {ok: no, output: "", message: ri_opts.error}
+        end
+        if ri_opts.help is yes then
+            give back {ok: yes, output: usage(), message: ""}
+        end
+        set ri_path to ri_opts.input
+        if length(ri_opts.positionals) > 0 then
+            if ri_path is not "" then
+                give back {ok: no, output: "", message: "input supplied twice"}
+            end
+            set ri_path to ri_opts.positionals[0]
+        end
+        if length(ri_opts.positionals) > 1 then
+            give back {ok: no, output: "", message: "too many index arguments"}
+        end
+        if ri_path is "" then
+            give back {ok: no, output: "", message: "index needs an input file"}
+        end
+        set ri_loaded to load_input(ri_opts, ri_path)
+        if ri_loaded.ok is no then
+            give back {ok: no, output: "", message: ri_loaded.message}
+        end
+        set ri_path_out to ri_opts.index_path
+        if ri_path_out is "" then
+            set ri_path_out to xsv_index.path_for(ri_path)
+        end
+        if ri_opts.output is not "" then
+            set ri_out_check to output_path_check(ri_opts.output, [ri_path, ri_path_out])
+            if ri_out_check.ok is no then
+                give back {ok: no, output: "", message: ri_out_check.message}
+            end
+        end
+        set ri_cap to ri_opts.cap
+        if ri_cap is 0 then
+            set ri_cap to 200000
+        end
+        set ri_built to xsv_index.build_index(ri_loaded.table, ri_path, ri_path_out, ri_cap)
+        if ri_built.ok is no then
+            give back {ok: no, output: "", message: ri_built.message}
+        end
+        set ri_message to "indexed " + to_text(length(ri_loaded.table.rows)) + " row(s), " + to_text(ri_loaded.table.width) + " column(s) -> " + ri_path_out
+        give back finish_output(ri_opts, ri_message, [ri_path, ri_path_out])
+    end
+
+    // ---- headers and count ----------------------------------------------
+    to run_headers(rh_args)
+        import xsv_csv
+        set rh_opts to parse_args(skip(rh_args, 1), "headers")
+        if rh_opts.error is not "" then
+            give back {ok: no, output: "", message: rh_opts.error}
+        end
+        if rh_opts.help is yes then
+            give back {ok: yes, output: usage(), message: ""}
+        end
+        set rh_path to rh_opts.input
+        if length(rh_opts.positionals) > 0 then
+            if rh_path is not "" then
+                give back {ok: no, output: "", message: "input supplied twice"}
+            end
+            set rh_path to rh_opts.positionals[0]
+        end
+        if length(rh_opts.positionals) > 1 then
+            give back {ok: no, output: "", message: "too many headers arguments"}
+        end
+        if rh_path is "" then
+            give back {ok: no, output: "", message: "headers needs an input file"}
+        end
+        set rh_loaded to load_input(rh_opts, rh_path)
+        if rh_loaded.ok is no then
+            give back {ok: no, output: "", message: rh_loaded.message}
+        end
+        set rh_budget to check_output_rows([rh_loaded.table.headers], rh_opts.delimiter, AX_MAX_OUTPUT_ROWS, AX_MAX_OUTPUT_CELLS, AX_MAX_OUTPUT_CHARS, "headers result")
+        if rh_budget is not "" then
+            give back {ok: no, output: "", message: rh_budget}
+        end
+        give back finish_output(rh_opts, xsv_csv.encode_row(rh_loaded.table.headers, rh_opts.delimiter), [rh_path])
+    end
+
+    to run_count(rc2_args)
+        set rc2_opts to parse_args(skip(rc2_args, 1), "count")
+        if rc2_opts.error is not "" then
+            give back {ok: no, output: "", message: rc2_opts.error}
+        end
+        if rc2_opts.help is yes then
+            give back {ok: yes, output: usage(), message: ""}
+        end
+        set rc2_path to rc2_opts.input
+        if length(rc2_opts.positionals) > 0 then
+            if rc2_path is not "" then
+                give back {ok: no, output: "", message: "input supplied twice"}
+            end
+            set rc2_path to rc2_opts.positionals[0]
+        end
+        if length(rc2_opts.positionals) > 1 then
+            give back {ok: no, output: "", message: "too many count arguments"}
+        end
+        if rc2_path is "" then
+            give back {ok: no, output: "", message: "count needs an input file"}
+        end
+        set rc2_loaded to load_input(rc2_opts, rc2_path)
+        if rc2_loaded.ok is no then
+            give back {ok: no, output: "", message: rc2_loaded.message}
+        end
+        give back finish_output(rc2_opts, to_text(length(rc2_loaded.table.rows)), [rc2_path])
+    end
+
+    // ---- dispatch --------------------------------------------------------
+    to run_command(rc3_args)
+        if length(rc3_args) is 0 then
+            give back {ok: no, output: "", message: usage()}
+        end
+        set rc3_command to rc3_args[0]
+        if rc3_command is "help" or rc3_command is "--help" or rc3_command is "-h" then
+            give back {ok: yes, output: usage(), message: ""}
+        end
+        if rc3_command is "version" or rc3_command is "--version" or rc3_command is "-V" then
+            give back {ok: yes, output: version(), message: ""}
+        end
+        if rc3_command is "select" then
+            give back run_select(rc3_args)
+        end
+        if rc3_command is "slice" then
+            give back run_slice(rc3_args)
+        end
+        if rc3_command is "search" then
+            give back run_search(rc3_args)
+        end
+        if rc3_command is "join" then
+            give back run_join(rc3_args)
+        end
+        if rc3_command is "frequency" then
+            give back run_frequency(rc3_args)
+        end
+        if rc3_command is "index" then
+            give back run_index(rc3_args)
+        end
+        if rc3_command is "headers" then
+            give back run_headers(rc3_args)
+        end
+        if rc3_command is "count" then
+            give back run_count(rc3_args)
+        end
+        give back {ok: no, output: "", message: "unknown command '" + rc3_command + "'; try help"}
+    end
+
+    to main(ma_args)
+        set ma_result to run_command(ma_args)
+        if ma_result.ok is yes then
+            set ma_result.exit_code to 0
+            if ma_result.output is not "" then
+                say ma_result.output
+            end
+        else
+            set ma_result.exit_code to 1
+            console.error("app-xsv: " + ma_result.message)
+        end
+        give back ma_result
+    end
+
+    export all
+end

@@ -1,0 +1,1045 @@
+// app-lsp Slice 2 hardening tests.
+//
+// These tests cover checksummed state snapshots with backup recovery, lossless
+// frame diagnostics, cancellation-aware request scheduling, navigation helpers,
+// and the extended CLI. Every temporary path lives below tests/ and is removed
+// again so the suite is deterministic and safe to rerun.
+
+test "slice2 state snapshots round-trip documents and counters"
+    import AppLsp
+    set s2a_path to "tests/.app_lsp_state_roundtrip.json"
+    set s2a_backup to s2a_path + ".bak"
+    if files.exists(s2a_path) then
+        files.delete(s2a_path)
+    end
+    if files.exists(s2a_backup) then
+        files.delete(s2a_backup)
+    end
+    set s2a_source to "module Demo\n    to greet()\n        give back \"hi\"\n    end\nend\n"
+    set s2a_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///roundtrip.rb", languageId: "redblue", version: 7, text: s2a_source}}}
+    set s2a_opened to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message(s2a_open))
+    set s2a_saved to AppLsp.save_state(s2a_path, s2a_opened.state)
+    expect s2a_saved.ok to be yes
+    expect s2a_saved.checksum is not "" to be yes
+    expect files.exists(s2a_path) to be yes
+    set s2a_loaded to AppLsp.load_state(s2a_path)
+    expect s2a_loaded.ok to be yes
+    expect s2a_loaded.recovered to be no
+    expect length(s2a_loaded.state.documents) to be 1
+    expect s2a_loaded.state.documents[0].uri to be "file:///roundtrip.rb"
+    expect s2a_loaded.state.documents[0].text to be s2a_source
+    expect s2a_loaded.state.documents[0].version to be 7
+    expect s2a_loaded.state.documents[0].language_id to be "redblue"
+    expect s2a_loaded.state.received to be s2a_opened.state.received
+    expect s2a_loaded.state.stats.requests to be s2a_opened.state.stats.requests
+    if files.exists(s2a_path) then
+        files.delete(s2a_path)
+    end
+    if files.exists(s2a_backup) then
+        files.delete(s2a_backup)
+    end
+end
+
+test "slice2 corrupt primary state recovers from its backup"
+    import AppLsp
+    set s2b_path to "tests/.app_lsp_state_recover.json"
+    set s2b_backup to s2b_path + ".bak"
+    if files.exists(s2b_path) then
+        files.delete(s2b_path)
+    end
+    if files.exists(s2b_backup) then
+        files.delete(s2b_backup)
+    end
+    set s2b_first_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///one.rb", version: 1, text: "module One\nend\n"}}}
+    set s2b_first to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message(s2b_first_open))
+    set s2b_saved_first to AppLsp.save_state(s2b_path, s2b_first.state)
+    expect s2b_saved_first.ok to be yes
+    expect s2b_saved_first.backed_up to be no
+    set s2b_second_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///two.rb", version: 1, text: "module Two\nend\n"}}}
+    set s2b_second to AppLsp.serve_stream(s2b_first.state, AppLsp.frame_message(s2b_second_open))
+    set s2b_saved_second to AppLsp.save_state(s2b_path, s2b_second.state)
+    expect s2b_saved_second.ok to be yes
+    expect s2b_saved_second.backed_up to be yes
+    expect files.exists(s2b_backup) to be yes
+    files.write(s2b_path, "{not valid json")
+    set s2b_recovered to AppLsp.load_state(s2b_path)
+    expect s2b_recovered.ok to be yes
+    expect s2b_recovered.recovered to be yes
+    expect s2b_recovered.source to be s2b_backup
+    expect length(s2b_recovered.state.documents) to be 1
+    expect s2b_recovered.state.documents[0].uri to be "file:///one.rb"
+    expect s2b_recovered.state.stats.recovered to be 1
+    set s2b_again to AppLsp.load_state(s2b_path)
+    expect s2b_again.ok to be yes
+    expect s2b_again.recovered to be no
+    expect s2b_again.state.documents[0].uri to be "file:///one.rb"
+    if files.exists(s2b_path) then
+        files.delete(s2b_path)
+    end
+    if files.exists(s2b_backup) then
+        files.delete(s2b_backup)
+    end
+end
+
+test "slice2 missing and checksum-tampered state are rejected"
+    import AppLsp
+    set s2c_missing to AppLsp.load_state("tests/.app_lsp_state_absent.json")
+    expect s2c_missing.ok to be no
+    expect contains(s2c_missing.message, "cannot load state") to be yes
+    set s2c_path to "tests/.app_lsp_state_tampered.json"
+    set s2c_backup to s2c_path + ".bak"
+    if files.exists(s2c_path) then
+        files.delete(s2c_path)
+    end
+    if files.exists(s2c_backup) then
+        files.delete(s2c_backup)
+    end
+    set s2c_saved to AppLsp.save_state(s2c_path, AppLsp.new_state(3))
+    expect s2c_saved.ok to be yes
+    set s2c_envelope to json.parse(files.read(s2c_path))
+    set s2c_envelope.checksum to "0000000000000000000000000000000000000000000000000000000000000000"
+    files.write(s2c_path, json.stringify(s2c_envelope))
+    set s2c_loaded to AppLsp.load_state(s2c_path)
+    expect s2c_loaded.ok to be no
+    expect contains(s2c_loaded.message, "checksum") to be yes
+    if files.exists(s2c_path) then
+        files.delete(s2c_path)
+    end
+    if files.exists(s2c_backup) then
+        files.delete(s2c_backup)
+    end
+end
+
+test "slice2 state_info reports a compact persisted summary"
+    import AppLsp
+    set s2d_path to "tests/.app_lsp_state_info.json"
+    set s2d_backup to s2d_path + ".bak"
+    if files.exists(s2d_path) then
+        files.delete(s2d_path)
+    end
+    if files.exists(s2d_backup) then
+        files.delete(s2d_backup)
+    end
+    set s2d_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///info.rb", version: 2, text: "module Info\nend\n"}}}
+    set s2d_opened to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message(s2d_open))
+    set s2d_saved to AppLsp.save_state(s2d_path, s2d_opened.state)
+    expect s2d_saved.ok to be yes
+    set s2d_info to AppLsp.state_info(s2d_path)
+    expect s2d_info.ok to be yes
+    expect s2d_info.documents to be 1
+    expect s2d_info.recovered to be no
+    expect s2d_info.received to be s2d_opened.state.received
+    expect s2d_info.stats.requests to be s2d_opened.state.stats.requests
+    set s2d_missing to AppLsp.state_info(s2d_path + ".missing")
+    expect s2d_missing.ok to be no
+    if files.exists(s2d_path) then
+        files.delete(s2d_path)
+    end
+    if files.exists(s2d_backup) then
+        files.delete(s2d_backup)
+    end
+end
+
+test "slice2 parse_frames_report classifies framing faults and resynchronizes"
+    import AppLsp
+    set s2e_first to AppLsp.frame_message({jsonrpc: "2.0", id: 1, method: "one"})
+    set s2e_second to AppLsp.frame_message({jsonrpc: "2.0", id: 2, method: "two"})
+    set s2e_malformed to "Content-Length: nope\r\n\r\n{}"
+    set s2e_report to AppLsp.parse_frames_report(s2e_first + s2e_malformed + s2e_second, 8388608)
+    expect length(s2e_report.bodies) to be 2
+    expect json.parse(s2e_report.bodies[0]).method to be "one"
+    expect json.parse(s2e_report.bodies[1]).method to be "two"
+    expect length(s2e_report.errors) to be 1
+    expect s2e_report.errors[0].kind to be "missing-content-length"
+    set s2e_truncated to AppLsp.parse_frames_report("Content-Length: 10\r\n\r\n{}", 1024)
+    expect length(s2e_truncated.bodies) to be 0
+    expect s2e_truncated.errors[0].kind to be "truncated-body"
+    set s2e_large to AppLsp.parse_frames_report("Content-Length: 20\r\n\r\nabcdefghijklmnopqrst", 5)
+    expect length(s2e_large.bodies) to be 0
+    expect s2e_large.errors[0].kind to be "frame-too-large"
+    set s2e_incomplete to AppLsp.parse_frames_report("Content-Length: 2", 1024)
+    expect s2e_incomplete.errors[0].kind to be "incomplete-headers"
+    expect AppLsp.parse_frames_report(nothing, 1024).bodies to be []
+end
+
+test "slice2 hardened streaming keeps valid frames around a bad frame"
+    import AppLsp
+    set s2f_source to "module Demo\n    to greet()\n    end\nend\n"
+    set s2f_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///recover.rb", version: 1, text: s2f_source}}}
+    set s2f_symbols to {jsonrpc: "2.0", id: 4, method: "textDocument/documentSymbol", params: {textDocument: {uri: "file:///recover.rb"}}}
+    set s2f_stream to AppLsp.frame_message(s2f_open) + "Content-Length: nope\r\n\r\n{}" + AppLsp.frame_message(s2f_symbols)
+    set s2f_result to AppLsp.serve_stream_hardened(AppLsp.new_state(0), s2f_stream, {max_frame_bytes: 8388608})
+    expect length(s2f_result.errors) to be 1
+    expect s2f_result.errors[0].kind to be "missing-content-length"
+    expect length(s2f_result.messages) to be 2
+    expect s2f_result.messages[0].method to be "textDocument/publishDiagnostics"
+    expect s2f_result.messages[1].id to be 4
+    expect length(s2f_result.messages[1].result) to be 2
+    expect length(s2f_result.state.documents) to be 1
+    expect s2f_result.state.documents[0].uri to be "file:///recover.rb"
+end
+
+test "slice2 cancellation-aware scheduling drops a cancelled request"
+    import AppLsp
+    set s2g_source to "module Demo\n    to greet()\n    end\nend\n"
+    set s2g_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///cancel.rb", version: 1, text: s2g_source}}}
+    set s2g_cancelled to {jsonrpc: "2.0", id: 10, method: "textDocument/documentSymbol", params: {textDocument: {uri: "file:///cancel.rb"}}}
+    set s2g_cancel_note to {jsonrpc: "2.0", method: "$/cancelRequest", params: {id: 10}}
+    set s2g_live to {jsonrpc: "2.0", id: 11, method: "textDocument/documentSymbol", params: {textDocument: {uri: "file:///cancel.rb"}}}
+    set s2g_stream to AppLsp.frame_message(s2g_open) + AppLsp.frame_message(s2g_cancelled) + AppLsp.frame_message(s2g_cancel_note) + AppLsp.frame_message(s2g_live)
+    set s2g_result to AppLsp.serve_stream_scheduled(AppLsp.new_state(0), s2g_stream, {max_frame_bytes: 8388608})
+    expect length(s2g_result.errors) to be 0
+    expect s2g_result.processed to be 3
+    expect length(s2g_result.messages) to be 3
+    expect s2g_result.messages[0].method to be "textDocument/publishDiagnostics"
+    expect s2g_result.messages[1].id to be 10
+    expect s2g_result.messages[1].error.code to be -32800
+    expect s2g_result.messages[2].id to be 11
+    expect length(s2g_result.messages[2].result) to be 2
+    expect s2g_result.state.stats.cancellations to be 1
+    expect s2g_result.state.pending to be []
+    expect s2g_result.state.cancelled to be []
+end
+
+test "slice2 request queue rejects duplicates and drains cancellations"
+    import AppLsp
+    set s2h_state to AppLsp.new_state(0)
+    set s2h_request to {jsonrpc: "2.0", id: 5, method: "workspace/symbol", params: {query: ""}}
+    set s2h_queued to AppLsp.queue_request(s2h_state, s2h_request)
+    expect s2h_queued.ok to be yes
+    expect length(s2h_queued.state.pending) to be 1
+    expect s2h_queued.entry.id to be 5
+    set s2h_duplicate to AppLsp.queue_request(s2h_queued.state, s2h_request)
+    expect s2h_duplicate.ok to be no
+    expect contains(s2h_duplicate.message, "duplicate") to be yes
+    expect s2h_duplicate.state.stats.rejected to be 1
+    set s2h_notification to AppLsp.queue_request(s2h_state, {jsonrpc: "2.0", method: "initialized"})
+    expect s2h_notification.ok to be no
+    set s2h_cancelled to AppLsp.cancel_request(s2h_duplicate.state, 5)
+    expect s2h_cancelled.ok to be yes
+    expect length(s2h_cancelled.state.cancelled) to be 1
+    set s2h_drained to AppLsp.drain_queue(s2h_cancelled.state, 0)
+    expect s2h_drained.processed to be 1
+    expect length(s2h_drained.messages) to be 1
+    expect s2h_drained.messages[0].error.code to be -32800
+    expect s2h_drained.state.pending to be []
+    expect s2h_drained.state.cancelled to be []
+    set s2h_string_cancel to AppLsp.cancel_request(s2h_state, "5")
+    set s2h_numeric to AppLsp.id_key(5)
+    set s2h_string to AppLsp.id_key("5")
+    expect s2h_numeric is not s2h_string to be yes
+    expect s2h_string_cancel.state.cancelled[0] is s2h_string to be yes
+end
+
+test "slice2 definition and completion use open document symbols"
+    import AppLsp
+    set s2i_source to "module Demo\n    to greet(name)\n        give back name\n    end\nend\n"
+    set s2i_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///nav.rb", version: 1, text: s2i_source}}}
+    set s2i_opened to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message(s2i_open))
+    set s2i_definition to AppLsp.definition_result(s2i_opened.state, {textDocument: {uri: "file:///nav.rb"}, position: {line: 1, character: 8}})
+    expect length(s2i_definition) to be 1
+    expect s2i_definition[0].uri to be "file:///nav.rb"
+    expect s2i_definition[0].range.start.line to be 1
+    set s2i_missing to AppLsp.definition_result(s2i_opened.state, {textDocument: {uri: "file:///none.rb"}, position: {line: 0, character: 0}})
+    expect s2i_missing to be []
+    set s2i_completion to AppLsp.completion_result(s2i_opened.state, {textDocument: {uri: "file:///nav.rb"}, position: {line: 1, character: 8}})
+    expect length(s2i_completion) to be 1
+    expect s2i_completion[0].label to be "greet"
+    expect s2i_completion[0].detail to be "function"
+    set s2i_all to AppLsp.completion_result(s2i_opened.state, {textDocument: {uri: "file:///nav.rb"}, position: {line: 3, character: 0}})
+    expect length(s2i_all) to be 2
+end
+
+test "slice2 word_at_position handles boundaries and invalid positions"
+    import AppLsp
+    expect AppLsp.word_at_position("alpha beta", 0, 0) to be "alpha"
+    expect AppLsp.word_at_position("alpha beta", 0, 5) to be "alpha"
+    expect AppLsp.word_at_position("alpha beta", 0, 10) to be "beta"
+    expect AppLsp.word_at_position("alpha  beta", 0, 6) to be "beta"
+    expect AppLsp.word_at_position("   ", 0, 1) to be ""
+    expect AppLsp.word_at_position("alpha", 3, 0) to be ""
+    expect AppLsp.word_at_position("alpha", 0, -1) to be ""
+    expect AppLsp.word_at_position(nothing, 0, 0) to be ""
+end
+
+test "slice2 parse_args understands the complete CLI surface"
+    import AppLsp
+    set s2j_help to AppLsp.parse_args(["--help"])
+    expect s2j_help.ok to be yes
+    expect s2j_help.help to be yes
+    expect s2j_help.command to be "help"
+    set s2j_version to AppLsp.parse_args(["--version"])
+    expect s2j_version.version to be yes
+    expect s2j_version.command to be "version"
+    set s2j_check to AppLsp.parse_args(["--state", "state.json", "--check", "source.rbl"])
+    expect s2j_check.ok to be yes
+    expect s2j_check.command to be "check"
+    expect s2j_check.file to be "source.rbl"
+    expect s2j_check.state_path to be "state.json"
+    set s2j_tuned to AppLsp.parse_args(["--max-frame-bytes=64", "--schedule", "--no-persist", "--restore", "--quiet"])
+    expect s2j_tuned.ok to be yes
+    expect s2j_tuned.max_frame_bytes to be 64
+    expect s2j_tuned.schedule to be yes
+    expect s2j_tuned.no_persist to be yes
+    expect s2j_tuned.restore to be yes
+    expect s2j_tuned.quiet to be yes
+    set s2j_inline to AppLsp.parse_args(["--state=inline.json"])
+    expect s2j_inline.state_path to be "inline.json"
+    expect AppLsp.parse_args(["--max-frame-bytes", "0"]).ok to be no
+    expect AppLsp.parse_args(["--state"]).ok to be no
+    expect AppLsp.parse_args(["--bogus"]).ok to be no
+    expect contains(AppLsp.parse_args(["--bogus"]).errors[0], "unknown option") to be yes
+    expect AppLsp.parse_args(["--check"]).ok to be no
+end
+
+test "slice2 run_command reports help version and CLI errors"
+    import AppLsp
+    set s2k_version to AppLsp.run_command(["--version"])
+    expect s2k_version.ok to be yes
+    expect s2k_version.output to be "app-lsp 0.1.0"
+    expect s2k_version.error to be ""
+    set s2k_help to AppLsp.run_command(["--help"])
+    expect s2k_help.ok to be yes
+    expect contains(s2k_help.output, "--state-info") to be yes
+    expect contains(s2k_help.output, "Content-Length") to be yes
+    set s2k_unknown to AppLsp.run_command(["--bogus"])
+    expect s2k_unknown.ok to be no
+    expect contains(s2k_unknown.error, "unknown option") to be yes
+    set s2k_missing to AppLsp.run_command(["--check", "tests/.app_lsp_absent_source.rbl"])
+    expect s2k_missing.ok to be no
+    expect contains(s2k_missing.error, "cannot read") to be yes
+    set s2k_no_state to AppLsp.run_command(["--state-info"])
+    expect s2k_no_state.ok to be no
+    expect contains(s2k_no_state.error, "needs --state") to be yes
+    set s2k_serve to AppLsp.run_command([])
+    expect s2k_serve.ok to be yes
+    expect s2k_serve.run_stdio to be yes
+end
+
+test "slice2 CLI check outline and replay produce framed JSON"
+    import AppLsp
+    set s2l_source_path to "tests/.app_lsp_cli_source.rbl"
+    set s2l_replay_path to "tests/.app_lsp_cli_replay.frames"
+    set s2l_state_path to "tests/.app_lsp_cli_state.json"
+    for each s2l_path in [s2l_source_path, s2l_replay_path, s2l_state_path, s2l_state_path + ".bak"]
+        if files.exists(s2l_path) then
+            files.delete(s2l_path)
+        end
+    end
+    set s2l_source to "module Cli\n    to run()\n        give back 1\n    end\nend\n"
+    files.write(s2l_source_path, s2l_source)
+    set s2l_check to AppLsp.run_command(["--check", s2l_source_path])
+    expect s2l_check.ok to be yes
+    expect json.parse(s2l_check.output) to be []
+    set s2l_outline to AppLsp.run_command(["--outline", s2l_source_path])
+    expect s2l_outline.ok to be yes
+    set s2l_symbols to json.parse(s2l_outline.output)
+    expect length(s2l_symbols) to be 2
+    expect s2l_symbols[0].name to be "Cli"
+    expect s2l_symbols[1].name to be "run"
+    set s2l_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///cli.rb", version: 1, text: s2l_source}}}
+    set s2l_symbols_request to {jsonrpc: "2.0", id: 20, method: "textDocument/documentSymbol", params: {textDocument: {uri: "file:///cli.rb"}}}
+    files.write(s2l_replay_path, AppLsp.frame_message(s2l_open) + AppLsp.frame_message(s2l_symbols_request))
+    set s2l_replay to AppLsp.run_command(["--serve", s2l_replay_path, "--state", s2l_state_path, "--schedule"])
+    expect s2l_replay.ok to be yes
+    set s2l_bodies to AppLsp.parse_frames(s2l_replay.output)
+    expect length(s2l_bodies) to be 2
+    expect json.parse(s2l_bodies[0]).method to be "textDocument/publishDiagnostics"
+    expect json.parse(s2l_bodies[1]).id to be 20
+    expect files.exists(s2l_state_path) to be yes
+    set s2l_info to AppLsp.run_command(["--state-info", "--state", s2l_state_path])
+    expect s2l_info.ok to be yes
+    expect json.parse(s2l_info.output).documents to be 1
+    for each s2l_path in [s2l_source_path, s2l_replay_path, s2l_state_path, s2l_state_path + ".bak"]
+        if files.exists(s2l_path) then
+            files.delete(s2l_path)
+        end
+    end
+end
+
+test "slice2 recover command repairs a corrupt primary from backup"
+    import AppLsp
+    set s2m_path to "tests/.app_lsp_cli_recover.json"
+    set s2m_backup to s2m_path + ".bak"
+    if files.exists(s2m_path) then
+        files.delete(s2m_path)
+    end
+    if files.exists(s2m_backup) then
+        files.delete(s2m_backup)
+    end
+    set s2m_first to AppLsp.save_state(s2m_path, AppLsp.new_state(1))
+    expect s2m_first.ok to be yes
+    set s2m_second to AppLsp.save_state(s2m_path, AppLsp.new_state(2))
+    expect s2m_second.backed_up to be yes
+    files.write(s2m_path, "broken")
+    set s2m_recover to AppLsp.run_command(["--recover", "--state", s2m_path])
+    expect s2m_recover.ok to be yes
+    expect json.parse(s2m_recover.output).recovered to be yes
+    set s2m_loaded to AppLsp.load_state(s2m_path)
+    expect s2m_loaded.ok to be yes
+    expect s2m_loaded.recovered to be no
+    if files.exists(s2m_path) then
+        files.delete(s2m_path)
+    end
+    if files.exists(s2m_backup) then
+        files.delete(s2m_backup)
+    end
+end
+
+test "slice2 persistence failures are reported without losing state"
+    import AppLsp
+    set s2n_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///noperm.rb", version: 1, text: "module N\nend\n"}}}
+    set s2n_result to AppLsp.serve_stream_hardened(AppLsp.new_state(0), AppLsp.frame_message(s2n_open), {state_path: "tests/.app_lsp_missing_dir/state.json"})
+    expect length(s2n_result.messages) to be 1
+    expect s2n_result.persisted to be 0
+    expect s2n_result.persist_error is not "" to be yes
+    expect length(s2n_result.errors) to be 1
+    expect s2n_result.errors[0].kind to be "persist-failed"
+    expect length(s2n_result.state.documents) to be 1
+end
+
+test "slice2 JSON-RPC errors update counters and keep server usable"
+    import AppLsp
+    set s2o_state to AppLsp.new_state(0)
+    set s2o_unknown to AppLsp.serve_stream(s2o_state, AppLsp.frame_message({jsonrpc: "2.0", id: 30, method: "missing/method", params: {}}))
+    expect s2o_unknown.messages[0].error.code to be -32601
+    expect s2o_unknown.state.stats.errors to be 1
+    expect s2o_unknown.state.stats.requests to be 1
+    set s2o_parse to AppLsp.handle_body(s2o_unknown.state, "{not json")
+    expect s2o_parse.messages[0].error.code to be -32700
+    expect s2o_parse.state.stats.errors to be 2
+    set s2o_live to AppLsp.serve_stream(s2o_parse.state, AppLsp.frame_message({jsonrpc: "2.0", id: 31, method: "textDocument/hover", params: {}}))
+    expect s2o_live.messages[0].id to be 31
+    expect s2o_live.messages[0].result to be nothing
+    expect s2o_live.state.stats.requests to be 2
+end
+
+test "slice2 content length headers are strict and duplicate-safe"
+    import AppLsp
+    set s2p_lower to AppLsp.parse_frames_report("content-length: 2\r\n\r\n{}", 1024)
+    expect length(s2p_lower.bodies) to be 1
+    expect s2p_lower.bodies[0] to be "{}"
+    set s2p_spaced to AppLsp.parse_frames_report("Content-Length : 2\r\n\r\n{}", 1024)
+    expect length(s2p_spaced.bodies) to be 1
+    expect s2p_spaced.bodies[0] to be "{}"
+    set s2p_duplicate to AppLsp.parse_frames_report("Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}", 1024)
+    expect length(s2p_duplicate.bodies) to be 1
+    expect s2p_duplicate.bodies[0] to be "{}"
+    set s2p_conflict to AppLsp.parse_frames_report("Content-Length: 2\r\nContent-Length: 3\r\n\r\n{}", 1024)
+    expect length(s2p_conflict.bodies) to be 0
+    expect s2p_conflict.errors[0].kind to be "missing-content-length"
+    set s2p_decimal to AppLsp.parse_frames_report("Content-Length: 2.5\r\n\r\n{}", 1024)
+    expect length(s2p_decimal.bodies) to be 0
+    expect s2p_decimal.errors[0].kind to be "missing-content-length"
+    set s2p_negative to AppLsp.parse_frames_report("Content-Length: -1\r\n\r\n{}", 1024)
+    expect length(s2p_negative.bodies) to be 0
+    expect s2p_negative.errors[0].kind to be "missing-content-length"
+    set s2p_zero to AppLsp.parse_frames_report("Content-Length: 0\r\n\r\n", 1024)
+    expect length(s2p_zero.bodies) to be 1
+    expect s2p_zero.bodies[0] to be ""
+end
+
+test "slice2 frame report resynchronizes after an oversized frame"
+    import AppLsp
+    set s2q_second to AppLsp.frame_message({jsonrpc: "2.0", id: 7, method: "after"})
+    set s2q_report to AppLsp.parse_frames_report("Content-Length: 200\r\n\r\nabcdefghijklmnopqrst" + s2q_second, 64)
+    expect length(s2q_report.errors) to be 1
+    expect s2q_report.errors[0].kind to be "frame-too-large"
+    expect length(s2q_report.bodies) to be 1
+    expect json.parse(s2q_report.bodies[0]).method to be "after"
+end
+
+test "slice2 CLI parses end-of-options and reports missing values"
+    import AppLsp
+    set s2r_missing_file to AppLsp.parse_args(["--check", "--state", "x"])
+    expect s2r_missing_file.ok to be no
+    expect contains(s2r_missing_file.errors[0], "needs a file path") to be yes
+    expect AppLsp.parse_args(["--state", "--check"]).ok to be no
+    expect AppLsp.parse_args(["--max-frame-bytes", "--schedule"]).ok to be no
+    expect AppLsp.parse_args(["--state="]).ok to be no
+    set s2r_literal to AppLsp.parse_args(["--check", "--", "-odd-name.rbl"])
+    expect s2r_literal.ok to be yes
+    expect s2r_literal.file to be "-odd-name.rbl"
+    set s2r_dash to AppLsp.parse_args(["--check", "-"])
+    expect s2r_dash.ok to be yes
+    expect s2r_dash.file to be "-"
+end
+
+test "slice2 state envelope rejects unsupported formats and versions"
+    import AppLsp
+    set s2s_path to "tests/.app_lsp_state_envelope.json"
+    set s2s_backup to s2s_path + ".bak"
+    if files.exists(s2s_path) then
+        files.delete(s2s_path)
+    end
+    if files.exists(s2s_backup) then
+        files.delete(s2s_backup)
+    end
+    set s2s_saved to AppLsp.save_state(s2s_path, AppLsp.new_state(4))
+    expect s2s_saved.ok to be yes
+    set s2s_envelope to json.parse(files.read(s2s_path))
+    set s2s_envelope.version to 99
+    files.write(s2s_path, json.stringify(s2s_envelope))
+    set s2s_bad_version to AppLsp.load_state(s2s_path)
+    expect s2s_bad_version.ok to be no
+    expect contains(s2s_bad_version.message, "version") to be yes
+    set s2s_envelope.version to 1
+    set s2s_envelope.format to "other-format"
+    files.write(s2s_path, json.stringify(s2s_envelope))
+    set s2s_bad_format to AppLsp.load_state(s2s_path)
+    expect s2s_bad_format.ok to be no
+    expect contains(s2s_bad_format.message, "format") to be yes
+    if files.exists(s2s_path) then
+        files.delete(s2s_path)
+    end
+    if files.exists(s2s_backup) then
+        files.delete(s2s_backup)
+    end
+end
+
+test "slice2 state backup keeps the previous valid snapshot"
+    import AppLsp
+    set s2t_path to "tests/.app_lsp_state_backup_content.json"
+    set s2t_backup to s2t_path + ".bak"
+    if files.exists(s2t_path) then
+        files.delete(s2t_path)
+    end
+    if files.exists(s2t_backup) then
+        files.delete(s2t_backup)
+    end
+    set s2t_state_first to AppLsp.new_state(0)
+    set s2t_state_first.received to 11
+    set s2t_first to AppLsp.save_state(s2t_path, s2t_state_first)
+    expect s2t_first.ok to be yes
+    set s2t_first_text to files.read(s2t_path)
+    set s2t_state_second to AppLsp.new_state(0)
+    set s2t_state_second.received to 12
+    set s2t_second to AppLsp.save_state(s2t_path, s2t_state_second)
+    expect s2t_second.ok to be yes
+    expect s2t_second.backed_up to be yes
+    expect files.read(s2t_backup) to be s2t_first_text
+    set s2t_restored to AppLsp.load_state(s2t_path)
+    expect s2t_restored.state.received to be 12
+    if files.exists(s2t_path) then
+        files.delete(s2t_path)
+    end
+    if files.exists(s2t_backup) then
+        files.delete(s2t_backup)
+    end
+end
+
+test "slice2 request queue enforces its bound"
+    import AppLsp
+    set s2u_state to AppLsp.new_state(0)
+    set s2u_index to 0
+    while s2u_index < 256
+        set s2u_queued to AppLsp.queue_request(s2u_state, {jsonrpc: "2.0", id: s2u_index, method: "workspace/symbol", params: {query: ""}})
+        expect s2u_queued.ok to be yes
+        set s2u_state to s2u_queued.state
+        set s2u_index to s2u_index + 1
+    end
+    expect length(s2u_state.pending) to be 256
+    set s2u_overflow to AppLsp.queue_request(s2u_state, {jsonrpc: "2.0", id: 999, method: "workspace/symbol", params: {query: ""}})
+    expect s2u_overflow.ok to be no
+    expect contains(s2u_overflow.message, "full") to be yes
+    expect s2u_overflow.state.stats.rejected to be 1
+end
+
+test "slice2 state save rejects snapshots over the size limit"
+    import AppLsp
+    set s2v_path to "tests/.app_lsp_state_oversize.json"
+    set s2v_backup to s2v_path + ".bak"
+    if files.exists(s2v_path) then
+        files.delete(s2v_path)
+    end
+    if files.exists(s2v_backup) then
+        files.delete(s2v_backup)
+    end
+    set s2v_seed to AppLsp.save_state(s2v_path, AppLsp.new_state(0))
+    expect s2v_seed.ok to be yes
+    set s2v_primary to files.read(s2v_path)
+    set s2v_text to "xxxxxxxxxx"
+    while length(s2v_text) < 8388608
+        set s2v_text to s2v_text + s2v_text
+    end
+    set s2v_state to AppLsp.new_state(0)
+    set s2v_state.documents to [{uri: "file:///big.rb", text: s2v_text, version: 1, language_id: "redblue"}]
+    set s2v_saved to AppLsp.save_state(s2v_path, s2v_state)
+    expect s2v_saved.ok to be no
+    expect contains(s2v_saved.message, "8 MiB") to be yes
+    expect s2v_saved.backed_up to be no
+    expect files.read(s2v_path) to be s2v_primary
+    expect files.exists(s2v_backup) to be no
+    if files.exists(s2v_path) then
+        files.delete(s2v_path)
+    end
+    if files.exists(s2v_backup) then
+        files.delete(s2v_backup)
+    end
+end
+
+test "slice2 hover returns symbol info and null for unknown"
+    import AppLsp
+    set s2u_source to "module Demo\n    to greet(name)\n        give back name\n    end\nend\n"
+    set s2u_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///hover.rb", version: 1, text: s2u_source}}}
+    set s2u_opened to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message(s2u_open))
+    set s2u_hover to {jsonrpc: "2.0", id: "h1", method: "textDocument/hover", params: {textDocument: {uri: "file:///hover.rb"}, position: {line: 1, character: 8}}}
+    set s2u_result to AppLsp.serve_stream(s2u_opened.state, AppLsp.frame_message(s2u_hover))
+    expect s2u_result.messages[0].id to be "h1"
+    expect s2u_result.messages[0].result.contents.kind to be "plaintext"
+    expect contains(s2u_result.messages[0].result.contents.value, "greet") to be yes
+    set s2u_none to {jsonrpc: "2.0", id: "h2", method: "textDocument/hover", params: {textDocument: {uri: "file:///hover.rb"}, position: {line: 3, character: 0}}}
+    set s2u_none_result to AppLsp.serve_stream(s2u_opened.state, AppLsp.frame_message(s2u_none))
+    expect s2u_none_result.messages[0].result to be nothing
+end
+
+test "slice2 definition and completion requests work through serve_stream"
+    import AppLsp
+    set s2v_source to "module Nav\n    to alpha()\n    end\n    to beta()\n        give back 1\n    end\nend\n"
+    set s2v_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///nav2.rb", version: 1, text: s2v_source}}}
+    set s2v_opened to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message(s2v_open))
+    set s2v_def to {jsonrpc: "2.0", id: 40, method: "textDocument/definition", params: {textDocument: {uri: "file:///nav2.rb"}, position: {line: 1, character: 8}}}
+    set s2v_def_result to AppLsp.serve_stream(s2v_opened.state, AppLsp.frame_message(s2v_def))
+    expect length(s2v_def_result.messages[0].result) to be 1
+    expect s2v_def_result.messages[0].result[0].uri to be "file:///nav2.rb"
+    set s2v_comp to {jsonrpc: "2.0", id: 41, method: "textDocument/completion", params: {textDocument: {uri: "file:///nav2.rb"}, position: {line: 1, character: 8}}}
+    set s2v_comp_result to AppLsp.serve_stream(s2v_opened.state, AppLsp.frame_message(s2v_comp))
+    expect length(s2v_comp_result.messages[0].result) to be 1
+    expect s2v_comp_result.messages[0].result[0].label to be "alpha"
+end
+
+test "slice2 shutdown rejects further requests but allows exit"
+    import AppLsp
+    set s2w_state to AppLsp.new_state(0)
+    set s2w_shutdown to {jsonrpc: "2.0", id: 1, method: "shutdown", params: nothing}
+    set s2w_stopped to AppLsp.serve_stream(s2w_state, AppLsp.frame_message(s2w_shutdown))
+    expect s2w_stopped.state.shutdown to be yes
+    set s2w_after to {jsonrpc: "2.0", id: 2, method: "textDocument/hover", params: {}}
+    set s2w_after_result to AppLsp.serve_stream(s2w_stopped.state, AppLsp.frame_message(s2w_after))
+    expect s2w_after_result.messages[0].error.code to be -32600
+    expect contains(s2w_after_result.messages[0].error.message, "shutting down") to be yes
+    expect s2w_after_result.state.stats.errors to be 1
+    set s2w_exit to {jsonrpc: "2.0", method: "exit"}
+    set s2w_exited to AppLsp.serve_stream(s2w_after_result.state, AppLsp.frame_message(s2w_exit))
+    expect s2w_exited.exit to be yes
+end
+
+test "slice2 scheduled serve reports persist failure without losing messages"
+    import AppLsp
+    set s2x_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///sched.rb", version: 1, text: "module S\nend\n"}}}
+    set s2x_result to AppLsp.serve_stream_scheduled(AppLsp.new_state(0), AppLsp.frame_message(s2x_open), {state_path: "tests/.app_lsp_missing_dir_sched/state.json"})
+    expect length(s2x_result.messages) to be 1
+    expect s2x_result.persist_error is not "" to be yes
+    expect length(s2x_result.errors) to be 1
+    expect s2x_result.errors[0].kind to be "persist-failed"
+    expect length(s2x_result.state.documents) to be 1
+end
+
+test "slice2 parse_frames_report handles mixed separators and incomplete tail"
+    import AppLsp
+    set s2y_body to "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+    set s2y_frame to "Content-Length: " + to_text(AppLsp.byte_length(s2y_body)) + "\n\n" + s2y_body
+    set s2y_report to AppLsp.parse_frames_report(s2y_frame + "Content-Length: 99", 1024)
+    expect length(s2y_report.bodies) to be 1
+    expect json.parse(s2y_report.bodies[0]).method to be "ping"
+    expect length(s2y_report.errors) to be 1
+    expect s2y_report.errors[0].kind to be "incomplete-headers"
+end
+
+test "slice2 run_command serve restore missing state and max-frame-bytes option"
+    import AppLsp
+    set s2z_replay_path to "tests/.app_lsp_cli_replay2.frames"
+    set s2z_state_path to "tests/.app_lsp_cli_missing_state.json"
+    if files.exists(s2z_replay_path) then
+        files.delete(s2z_replay_path)
+    end
+    if files.exists(s2z_state_path) then
+        files.delete(s2z_state_path)
+    end
+    if files.exists(s2z_state_path + ".bak") then
+        files.delete(s2z_state_path + ".bak")
+    end
+    set s2z_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///x.rb", version: 1, text: "module X\nend\n"}}}
+    files.write(s2z_replay_path, AppLsp.frame_message(s2z_open))
+    set s2z_restore_missing to AppLsp.run_command(["--serve", s2z_replay_path, "--state", s2z_state_path, "--restore"])
+    expect s2z_restore_missing.ok to be no
+    expect contains(s2z_restore_missing.error, "cannot load state") to be yes
+    set s2z_limited to AppLsp.run_command(["--serve", s2z_replay_path, "--max-frame-bytes", "5"])
+    expect s2z_limited.ok to be no
+    expect contains(s2z_limited.error, "configured byte limit") to be yes
+    if files.exists(s2z_replay_path) then
+        files.delete(s2z_replay_path)
+    end
+end
+
+test "slice2 cancel_request without id and drain_queue limit are safe"
+    import AppLsp
+    set s2aa_state to AppLsp.new_state(0)
+    set s2aa_cancel to AppLsp.cancel_request(s2aa_state, nothing)
+    expect s2aa_cancel.ok to be no
+    set s2aa_q1 to AppLsp.queue_request(s2aa_state, {jsonrpc: "2.0", id: 1, method: "workspace/symbol", params: {query: ""}})
+    set s2aa_q2 to AppLsp.queue_request(s2aa_q1.state, {jsonrpc: "2.0", id: 2, method: "workspace/symbol", params: {query: ""}})
+    expect s2aa_q2.ok to be yes
+    set s2aa_drained to AppLsp.drain_queue(s2aa_q2.state, 1)
+    expect s2aa_drained.processed to be 1
+    expect length(s2aa_drained.state.pending) to be 1
+    expect s2aa_drained.state.pending[0].id to be 2
+    set s2aa_drained2 to AppLsp.drain_queue(s2aa_drained.state, 0)
+    expect s2aa_drained2.processed to be 1
+    expect length(s2aa_drained2.state.pending) to be 0
+end
+
+test "slice2 workspace symbol is case insensitive and unknown doc navigation is empty"
+    import AppLsp
+    set s2ab_source to "module Demo\n    to MyFunc()\n    end\nend\n"
+    set s2ab_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///case.rb", version: 1, text: s2ab_source}}}
+    set s2ab_opened to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message(s2ab_open))
+    set s2ab_query to {jsonrpc: "2.0", id: 50, method: "workspace/symbol", params: {query: "myf"}}
+    set s2ab_result to AppLsp.serve_stream(s2ab_opened.state, AppLsp.frame_message(s2ab_query))
+    expect length(s2ab_result.messages[0].result) to be 1
+    expect s2ab_result.messages[0].result[0].name to be "MyFunc"
+    expect AppLsp.definition_result(s2ab_opened.state, {textDocument: {uri: "file:///missing.rb"}, position: {line: 0, character: 0}}) to be []
+    expect AppLsp.completion_result(s2ab_opened.state, {textDocument: {uri: "file:///missing.rb"}, position: {line: 0, character: 0}}) to be []
+    expect AppLsp.hover_result(s2ab_opened.state, {textDocument: {uri: "file:///missing.rb"}, position: {line: 0, character: 0}}) to be nothing
+end
+
+test "slice2 initialize advertises definition completion and hover capabilities"
+    import AppLsp
+    set s2ac_state to AppLsp.new_state(0)
+    set s2ac_init to {jsonrpc: "2.0", id: 1, method: "initialize", params: {}}
+    set s2ac_result to AppLsp.serve_stream(s2ac_state, AppLsp.frame_message(s2ac_init))
+    expect s2ac_result.messages[0].result.capabilities.definitionProvider to be yes
+    expect s2ac_result.messages[0].result.capabilities.hoverProvider to be yes
+    expect s2ac_result.messages[0].result.capabilities.completionProvider.resolveProvider to be no
+end
+
+test "slice2 guarded APIs tolerate malformed values without raising"
+    import AppLsp
+    expect AppLsp.analyze_source(nothing).diagnostics to be []
+    expect AppLsp.analyze_source(nothing).symbols to be []
+    expect AppLsp.diagnostics_for(nothing) to be []
+    expect AppLsp.outline_for(nothing) to be []
+    expect AppLsp.parse_frames(nothing) to be []
+    expect length(AppLsp.parse_frames_report(nothing, nothing).bodies) to be 0
+    expect AppLsp.parse_content_length(nothing) to be nothing
+    expect AppLsp.parse_content_length(["not a header", nothing]) to be nothing
+    expect AppLsp.byte_length(nothing) to be 0
+    expect AppLsp.take_bytes(nothing, 4) to be ""
+    expect AppLsp.render_messages(nothing) to be ""
+    expect AppLsp.find_document(nothing, "file:///none") to be nothing
+    expect AppLsp.remove_document(nothing, "file:///none") to be []
+    expect AppLsp.put_document(nothing, nothing) to be []
+    expect AppLsp.offset_for_position(nothing, nothing, nothing) to be 0
+    expect AppLsp.apply_edit(nothing, nothing, "replacement") to be "replacement"
+    set s2ad_range to json.parse("{\"start\":{\"line\":\"x\",\"character\":\"y\"},\"end\":{\"line\":0,\"character\":0}}")
+    expect AppLsp.apply_edit("abc", s2ad_range, "z") to be "zabc"
+    expect AppLsp.load_state(nothing).ok to be no
+    expect AppLsp.save_state(nothing, AppLsp.new_state(0)).ok to be no
+    expect AppLsp.state_info(nothing).ok to be no
+    expect AppLsp.cancel_request(AppLsp.new_state(0), yes).ok to be no
+    set s2ad_queue to AppLsp.queue_request(AppLsp.new_state(0), {jsonrpc: "2.0", id: yes, method: "workspace/symbol", params: {query: ""}})
+    expect s2ad_queue.ok to be no
+    expect contains(s2ad_queue.message, "string or number") to be yes
+    set s2ad_drain to AppLsp.drain_queue(nothing, nothing)
+    expect s2ad_drain.processed to be 0
+    expect length(s2ad_drain.state.documents) to be 0
+    set s2ad_report to AppLsp.parse_frames_report("Content-Length: 2\r\n\r\n{}", nothing)
+    expect length(s2ad_report.bodies) to be 1
+    expect s2ad_report.bodies[0] to be "{}"
+    expect AppLsp.run_command(nothing).ok to be no
+    expect AppLsp.parse_args(nothing).ok to be no
+    expect contains(AppLsp.parse_args(nothing).errors[0], "list") to be yes
+    expect AppLsp.parse_args([nothing]).ok to be no
+    expect contains(AppLsp.parse_args([nothing]).errors[0], "must be text") to be yes
+end
+
+test "slice2 rejects invalid JSON-RPC versions ids and parameter shapes"
+    import AppLsp
+    set s2ae_state to AppLsp.new_state(0)
+    set s2ae_version to AppLsp.handle_body(s2ae_state, "{\"jsonrpc\": \"1.0\", \"id\": 1, \"method\": \"initialize\"}")
+    expect s2ae_version.messages[0].error.code to be -32600
+    expect s2ae_version.messages[0].id to be 1
+    expect contains(s2ae_version.messages[0].error.message, "jsonrpc") to be yes
+    expect s2ae_version.state.stats.errors to be 1
+    set s2ae_missing to AppLsp.handle_body(s2ae_state, "{\"id\": 2, \"method\": \"initialize\"}")
+    expect s2ae_missing.messages[0].error.code to be -32600
+    expect s2ae_missing.messages[0].id to be 2
+    set s2ae_bad_id to AppLsp.handle_body(s2ae_state, "{\"jsonrpc\": \"2.0\", \"id\": true, \"method\": \"initialize\"}")
+    expect s2ae_bad_id.messages[0].error.code to be -32600
+    expect s2ae_bad_id.messages[0].id to be nothing
+    set s2ae_bad_params to AppLsp.handle_body(s2ae_state, "{\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"initialize\", \"params\": \"nope\"}")
+    expect s2ae_bad_params.messages[0].error.code to be -32602
+    expect s2ae_bad_params.messages[0].id to be 3
+    set s2ae_array_params to AppLsp.handle_body(s2ae_state, "{\"jsonrpc\": \"2.0\", \"id\": 4, \"method\": \"initialize\", \"params\": []}")
+    expect s2ae_array_params.messages[0].id to be 4
+    expect s2ae_array_params.messages[0].result.capabilities.hoverProvider to be yes
+end
+
+test "slice2 missing primary state recovers from a valid backup"
+    import AppLsp
+    set s2af_path to "tests/.app_lsp_state_missing_primary.json"
+    set s2af_backup to s2af_path + ".bak"
+    if files.exists(s2af_path) then
+        files.delete(s2af_path)
+    end
+    if files.exists(s2af_backup) then
+        files.delete(s2af_backup)
+    end
+    set s2af_state_one to AppLsp.new_state(0)
+    set s2af_state_one.received to 21
+    set s2af_first to AppLsp.save_state(s2af_path, s2af_state_one)
+    expect s2af_first.ok to be yes
+    set s2af_state_two to AppLsp.new_state(0)
+    set s2af_state_two.received to 22
+    set s2af_second to AppLsp.save_state(s2af_path, s2af_state_two)
+    expect s2af_second.backed_up to be yes
+    files.delete(s2af_path)
+    set s2af_recovered to AppLsp.load_state(s2af_path)
+    expect s2af_recovered.ok to be yes
+    expect s2af_recovered.recovered to be yes
+    expect s2af_recovered.source to be s2af_backup
+    expect s2af_recovered.state.received to be 21
+    expect files.exists(s2af_path) to be yes
+    set s2af_again to AppLsp.load_state(s2af_path)
+    expect s2af_again.ok to be yes
+    expect s2af_again.recovered to be no
+    expect s2af_again.state.received to be 21
+    if files.exists(s2af_path) then
+        files.delete(s2af_path)
+    end
+    if files.exists(s2af_backup) then
+        files.delete(s2af_backup)
+    end
+end
+
+test "slice2 CLI value options reject malformed argument containers"
+    import AppLsp
+    expect AppLsp.parse_args(["--state", nothing]).ok to be no
+    expect AppLsp.parse_args(["--check", nothing]).ok to be no
+    expect AppLsp.parse_args(["--max-frame-bytes", nothing]).ok to be no
+    expect AppLsp.parse_args(["--state", "x", nothing]).ok to be no
+    set s2ag_ok to AppLsp.parse_args(["--state", "x", "--max-frame-bytes", "8"])
+    expect s2ag_ok.ok to be yes
+    expect s2ag_ok.state_path to be "x"
+    expect s2ag_ok.max_frame_bytes to be 8
+end
+
+test "slice2 run_command rejects restore without state path"
+    import AppLsp
+    set s2ah_path to "tests/.app_lsp_cli_restore_only.frames"
+    if files.exists(s2ah_path) then
+        files.delete(s2ah_path)
+    end
+    files.write(s2ah_path, AppLsp.frame_message({jsonrpc: "2.0", method: "initialized", params: {}}))
+    set s2ah_result to AppLsp.run_command(["--serve", s2ah_path, "--restore"])
+    expect s2ah_result.ok to be no
+    expect contains(s2ah_result.error, "--restore needs --state") to be yes
+    if files.exists(s2ah_path) then
+        files.delete(s2ah_path)
+    end
+end
+
+test "slice2 ignored notifications do not emit errors"
+    import AppLsp
+    set s2ai_state to AppLsp.new_state(0)
+    set s2ai_trace to {jsonrpc: "2.0", method: "$/setTrace", params: {value: "verbose"}}
+    set s2ai_log to {jsonrpc: "2.0", method: "$/logTrace", params: {message: "hi"}}
+    set s2ai_tel to {jsonrpc: "2.0", method: "telemetry/event", params: {name: "x"}}
+    set s2ai_result to AppLsp.serve_stream(s2ai_state, AppLsp.frame_message(s2ai_trace) + AppLsp.frame_message(s2ai_log) + AppLsp.frame_message(s2ai_tel))
+    expect length(s2ai_result.messages) to be 0
+    expect s2ai_result.state.stats.notifications to be 3
+    expect s2ai_result.state.stats.errors to be 0
+end
+
+test "slice2 parse_frames_report handles empty input and zero max"
+    import AppLsp
+    set s2aj_empty to AppLsp.parse_frames_report("", 0)
+    expect s2aj_empty.bodies to be []
+    expect s2aj_empty.errors to be []
+    set s2aj_zero_max to AppLsp.parse_frames_report(AppLsp.frame_message({jsonrpc: "2.0", id: 1, method: "ping"}), 0)
+    expect length(s2aj_zero_max.bodies) to be 1
+    expect json.parse(s2aj_zero_max.bodies[0]).method to be "ping"
+end
+
+test "slice2 state_info on corrupt primary reports recovery metadata"
+    import AppLsp
+    set s2ak_path to "tests/.app_lsp_state_info_recover.json"
+    set s2ak_backup to s2ak_path + ".bak"
+    if files.exists(s2ak_path) then
+        files.delete(s2ak_path)
+    end
+    if files.exists(s2ak_backup) then
+        files.delete(s2ak_backup)
+    end
+    set s2ak_first to AppLsp.save_state(s2ak_path, AppLsp.new_state(0))
+    expect s2ak_first.ok to be yes
+    set s2ak_state2 to AppLsp.new_state(0)
+    set s2ak_state2.received to 5
+    set s2ak_second to AppLsp.save_state(s2ak_path, s2ak_state2)
+    expect s2ak_second.backed_up to be yes
+    files.write(s2ak_path, "{broken")
+    set s2ak_info to AppLsp.state_info(s2ak_path)
+    expect s2ak_info.ok to be yes
+    expect s2ak_info.recovered to be yes
+    expect s2ak_info.received to be 0
+    if files.exists(s2ak_path) then
+        files.delete(s2ak_path)
+    end
+    if files.exists(s2ak_backup) then
+        files.delete(s2ak_backup)
+    end
+end
+
+test "slice2 drain_queue returns empty on non-list pending state"
+    import AppLsp
+    set s2al_state to {documents: [], initialized: no, shutdown: no, received: 0, pending: nothing, cancelled: [], cache: [], journal: [], stats: {requests: 0, notifications: 0, errors: 0, cancellations: 0, persisted: 0, recovered: 0, rejected: 0, restarted: 0}}
+    set s2al_drained to AppLsp.drain_queue(s2al_state, 0)
+    expect s2al_drained.processed to be 0
+    expect s2al_drained.messages to be []
+    expect s2al_drained.state.pending to be []
+end
+
+test "slice3 workspace symbols carry locations and guard malformed state"
+    import AppLsp
+    expect AppLsp.symbols_result(nothing, {textDocument: {uri: "file:///none.rb"}}) to be []
+    expect AppLsp.workspace_symbols_result(nothing, {query: ""}) to be []
+    set s3a_source to "module Alpha\n    to greet()\n    end\nend\n"
+    set s3a_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///alpha.rb", version: 1, text: s3a_source}}}
+    set s3a_opened to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message(s3a_open))
+    set s3a_request to {jsonrpc: "2.0", id: 60, method: "workspace/symbol", params: {query: "gre"}}
+    set s3a_result to AppLsp.serve_stream(s3a_opened.state, AppLsp.frame_message(s3a_request))
+    expect length(s3a_result.messages[0].result) to be 1
+    set s3a_symbol to s3a_result.messages[0].result[0]
+    expect s3a_symbol.name to be "greet"
+    expect s3a_symbol.kind to be 12
+    expect s3a_symbol.detail to be "function"
+    expect s3a_symbol.location.uri to be "file:///alpha.rb"
+    expect s3a_symbol.location.range.start.line to be 1
+    expect s3a_symbol.range.start.line to be 1
+end
+
+test "slice3 references finds real uses and can exclude declarations"
+    import AppLsp
+    set s3b_source to "module Demo\n    to greet(name)\n        give back name\n    end\n    to run()\n        say \"greet\" // greet comment\n        give back greet(\"x\")\n    end\nend\n"
+    set s3b_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///refs.rb", version: 1, text: s3b_source}}}
+    set s3b_opened to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message(s3b_open))
+    expect s3b_opened.messages[0].result to be nothing
+    set s3b_init to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message({jsonrpc: "2.0", id: 61, method: "initialize", params: {}}))
+    expect s3b_init.messages[0].result.capabilities.referencesProvider to be yes
+    set s3b_all to AppLsp.references_result(s3b_opened.state, {textDocument: {uri: "file:///refs.rb"}, position: {line: 1, character: 8}})
+    expect length(s3b_all) to be 2
+    expect s3b_all[0].range.start.line to be 1
+    expect s3b_all[1].range.start.line to be 6
+    set s3b_no_decl to AppLsp.references_result(s3b_opened.state, {textDocument: {uri: "file:///refs.rb"}, position: {line: 1, character: 8}, context: {includeDeclaration: no}})
+    expect length(s3b_no_decl) to be 1
+    expect s3b_no_decl[0].range.start.line to be 6
+    set s3b_request to {jsonrpc: "2.0", id: 62, method: "textDocument/references", params: {textDocument: {uri: "file:///refs.rb"}, position: {line: 1, character: 8}, context: {includeDeclaration: yes}}}
+    set s3b_response to AppLsp.serve_stream(s3b_opened.state, AppLsp.frame_message(s3b_request))
+    expect s3b_response.messages[0].id to be 62
+    expect length(s3b_response.messages[0].result) to be 2
+    expect AppLsp.references_result(nothing, nothing) to be []
+    expect AppLsp.references_result(s3b_opened.state, {textDocument: {uri: "file:///missing.rb"}, position: {line: 0, character: 0}}) to be []
+    expect AppLsp.references_result(s3b_opened.state, {textDocument: {uri: 5}, position: {line: 0, character: 0}}) to be []
+end
+
+test "slice3 stale didChange is ignored while equal versions apply"
+    import AppLsp
+    set s3c_source to "module Stable\nend\n"
+    set s3c_open to {jsonrpc: "2.0", method: "textDocument/didOpen", params: {textDocument: {uri: "file:///stable.rb", version: 5, text: s3c_source}}}
+    set s3c_opened to AppLsp.serve_stream(AppLsp.new_state(0), AppLsp.frame_message(s3c_open))
+    set s3c_stale to {jsonrpc: "2.0", method: "textDocument/didChange", params: {textDocument: {uri: "file:///stable.rb", version: 4}, contentChanges: [{text: "module Broken\n    to oops(\nend\n"}]}}
+    set s3c_stale_result to AppLsp.serve_stream(s3c_opened.state, AppLsp.frame_message(s3c_stale))
+    set s3c_after_stale to AppLsp.find_document(s3c_stale_result.state.documents, "file:///stable.rb")
+    expect s3c_after_stale.text to be s3c_source
+    expect s3c_after_stale.version to be 5
+    expect s3c_stale_result.messages[0].params.version to be 5
+    set s3c_equal to {jsonrpc: "2.0", method: "textDocument/didChange", params: {textDocument: {uri: "file:///stable.rb", version: 5}, contentChanges: [{text: "module Equal\nend\n"}]}}
+    set s3c_equal_result to AppLsp.serve_stream(s3c_stale_result.state, AppLsp.frame_message(s3c_equal))
+    set s3c_after_equal to AppLsp.find_document(s3c_equal_result.state.documents, "file:///stable.rb")
+    expect s3c_after_equal.text to be "module Equal\nend\n"
+    expect s3c_after_equal.version to be 5
+end
+
+test "slice3 checked state saves reject concurrent writers"
+    import AppLsp
+    set s3d_path to "tests/.app_lsp_state_checked.json"
+    set s3d_backup to s3d_path + ".bak"
+    set s3d_absent to "tests/.app_lsp_state_checked_absent.json"
+    for each s3d_cleanup in [s3d_path, s3d_backup, s3d_absent, s3d_absent + ".bak"]
+        if files.exists(s3d_cleanup) then
+            files.delete(s3d_cleanup)
+        end
+    end
+    set s3d_first_state to AppLsp.new_state(0)
+    set s3d_first_state.received to 10
+    set s3d_first to AppLsp.save_state(s3d_path, s3d_first_state)
+    expect s3d_first.ok to be yes
+    set s3d_loaded to AppLsp.load_state(s3d_path)
+    expect s3d_loaded.ok to be yes
+    expect s3d_loaded.checksum is not "" to be yes
+    set s3d_external_state to AppLsp.new_state(0)
+    set s3d_external_state.received to 20
+    set s3d_external to AppLsp.save_state(s3d_path, s3d_external_state)
+    expect s3d_external.ok to be yes
+    set s3d_conflict_state to AppLsp.new_state(0)
+    set s3d_conflict_state.received to 30
+    set s3d_conflict to AppLsp.save_state_checked(s3d_path, s3d_conflict_state, s3d_loaded.checksum)
+    expect s3d_conflict.ok to be no
+    expect s3d_conflict.conflict to be yes
+    expect contains(s3d_conflict.message, "changed on disk") to be yes
+    set s3d_current to AppLsp.state_disk_checksum(s3d_path)
+    expect s3d_current.ok to be yes
+    expect s3d_current.checksum to be s3d_external.checksum
+    set s3d_success to AppLsp.save_state_checked(s3d_path, s3d_conflict_state, s3d_current.checksum)
+    expect s3d_success.ok to be yes
+    expect s3d_success.conflict to be no
+    set s3d_after to AppLsp.load_state(s3d_path)
+    expect s3d_after.state.received to be 30
+    set s3d_absent_save to AppLsp.save_state_checked(s3d_absent, s3d_conflict_state, "")
+    expect s3d_absent_save.ok to be yes
+    set s3d_bad_expected to AppLsp.save_state_checked(s3d_path, s3d_conflict_state, yes)
+    expect s3d_bad_expected.ok to be no
+    expect contains(s3d_bad_expected.message, "must be text") to be yes
+    set s3d_missing to AppLsp.state_disk_checksum(s3d_absent + ".missing")
+    expect s3d_missing.ok to be yes
+    expect s3d_missing.exists to be no
+    expect s3d_missing.checksum to be ""
+    for each s3d_cleanup in [s3d_path, s3d_backup, s3d_absent, s3d_absent + ".bak"]
+        if files.exists(s3d_cleanup) then
+            files.delete(s3d_cleanup)
+        end
+    end
+end
+
+test "slice3 malformed persisted documents and stats are sanitized on load"
+    import AppLsp
+    set s3e_path to "tests/.app_lsp_state_malformed.json"
+    set s3e_backup to s3e_path + ".bak"
+    for each s3e_cleanup in [s3e_path, s3e_backup]
+        if files.exists(s3e_cleanup) then
+            files.delete(s3e_cleanup)
+        end
+    end
+    set s3e_body_record to {documents: [{uri: "file:///ok.rb", text: "module Ok\nend\n", version: 1, language_id: "redblue"}, {uri: 5, text: "bad"}, "not a record", {uri: "file:///loose.rb", text: 7, version: "nope", language_id: no}], initialized: yes, shutdown: no, received: 2, stats: {requests: "nope", notifications: 2, errors: 3}}
+    set s3e_body to json.stringify(s3e_body_record)
+    set s3e_envelope to {format: "app-lsp-state", version: 1, server: "app-lsp", server_version: "0.1.0", saved_at: 0, checksum: hash_sha256(s3e_body), body: s3e_body}
+    files.write(s3e_path, json.stringify(s3e_envelope))
+    set s3e_loaded to AppLsp.load_state(s3e_path)
+    expect s3e_loaded.ok to be yes
+    expect s3e_loaded.recovered to be no
+    expect length(s3e_loaded.state.documents) to be 2
+    expect s3e_loaded.state.documents[0].uri to be "file:///ok.rb"
+    expect s3e_loaded.state.documents[1].uri to be "file:///loose.rb"
+    expect s3e_loaded.state.documents[1].text to be ""
+    expect s3e_loaded.state.documents[1].version to be nothing
+    expect s3e_loaded.state.documents[1].language_id to be ""
+    expect s3e_loaded.state.received to be 2
+    expect s3e_loaded.state.stats.requests to be 0
+    expect s3e_loaded.state.stats.notifications to be 2
+    expect s3e_loaded.state.stats.errors to be 3
+    for each s3e_cleanup in [s3e_path, s3e_backup]
+        if files.exists(s3e_cleanup) then
+            files.delete(s3e_cleanup)
+        end
+    end
+end
