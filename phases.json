@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -5111,11 +5111,13 @@
         "JSON, CSV, and Markdown exports are schema-stable and round-trip correctly for multiple commands.",
         "Tests verify quoting, timeout cleanup, SIGINT handling, non-TTY progress suppression, and zero-run validation."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 53,
       "attempts": 0,
       "deferred_attempts": 15,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T07:11:29Z"
     },
     {
       "id": "app-299",
