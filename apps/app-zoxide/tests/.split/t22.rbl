@@ -1,0 +1,36 @@
+test "database and export paths reject symlinks directories and sensitive targets"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set empty to app_zoxide_core.zx_empty_db(0)
+    set home to app_zoxide_core.zx_home_dir()
+    set symlink_path to home + "/.zx_adv_symlink_target"
+    set provider to app_zoxide_core.zx_test_os_provider_get()
+    set provider.symlinks to [symlink_path]
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    expect app_zoxide_core.zx_lstat_safe(symlink_path).is_symlink to be yes
+    expect app_zoxide_core.zx_private_state_path_trusted(symlink_path) to be no
+    expect app_zoxide_core.save_database(empty, "tests", {merge: no, now: 1000}).ok to be no
+    expect app_zoxide_core.save_database(empty, symlink_path, {merge: no, now: 1000}).ok to be no
+    expect app_zoxide_core.save_database(empty, "/dev/null", {merge: no, now: 1000}).ok to be no
+    expect app_zoxide_core.load_database("tests").ok to be no
+    expect app_zoxide_core.load_database(symlink_path).ok to be no
+    expect app_zoxide_core.load_database("/dev/null").ok to be no
+    expect app_zoxide_core.export_database(empty, "tests", {}).ok to be no
+    expect app_zoxide_core.export_database(empty, symlink_path, {}).ok to be no
+    expect app_zoxide_core.open_database("tests", {now: 1000}).ok to be no
+    expect app_zoxide_core.open_database(symlink_path, {now: 1000}).ok to be no
+    expect app_zoxide_core.add_visit(empty, "/work" + bytes.text([0]) + "x", 1000, {}).ok to be no
+    expect app_zoxide_core.zx_sensitive_path("/proc/self/stat") to be yes
+    expect app_zoxide_core.zx_sensitive_path("/sys/kernel") to be yes
+    // Over-deep unresolved paths must fail canonicalization instead of
+    // returning an unverified lexical path that bypasses root checks.
+    set deep_unresolved to "/"
+    set deep_i to 0
+    while deep_i < 70
+        set deep_unresolved to deep_unresolved + "missing" + to_text(deep_i) + "/"
+        set deep_i to deep_i + 1
+    end
+    set deep_unresolved to deep_unresolved + ".zoxide.db"
+    expect app_zoxide_core.zx_canonical_path(deep_unresolved) to be ""
+    expect app_zoxide_core.zx_sensitive_path(deep_unresolved) to be yes
+end

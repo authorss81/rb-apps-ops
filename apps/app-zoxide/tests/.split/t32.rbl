@@ -1,0 +1,35 @@
+test "unicode format bidi and line separator controls are rejected and sanitized"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set rlo to bytes.text([226, 128, 174])
+    set lri to bytes.text([226, 129, 166])
+    set ls to bytes.text([226, 128, 168])
+    set zwsp to bytes.text([226, 128, 139])
+    set bidi to bytes.text([226, 128, 174])
+    expect app_zoxide_core.zx_cp_is_control(8238) to be yes
+    expect app_zoxide_core.zx_cp_is_control(8294) to be yes
+    expect app_zoxide_core.zx_cp_is_control(8232) to be yes
+    expect app_zoxide_core.zx_cp_is_control(8203) to be yes
+    expect app_zoxide_core.zx_text_has_path_control("/safe" + rlo) to be yes
+    expect app_zoxide_core.zx_text_has_control("/safe" + lri) to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/safe" + rlo, rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/safe" + lri, rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.add_visit(app_zoxide_core.zx_empty_db(now), "/safe" + ls, now, {}).ok to be no
+    expect app_zoxide_core.add_visit(app_zoxide_core.zx_empty_db(now), "/safe" + zwsp, now, {}).ok to be no
+    set db to {entries: [{path: "/safe" + bidi, rank: 1, last_accessed: now}, {path: "/ok/path", rank: 1, last_accessed: now}]}
+    expect length(app_zoxide_core.query_entries(db, "", now, {})) to be 1
+    set sanitized to app_zoxide_core.zx_sanitize_output("a" + rlo + "b" + lri + "c" + ls + "d")
+    expect text.contains(sanitized, rlo) to be no
+    expect text.contains(sanitized, lri) to be no
+    expect text.contains(sanitized, ls) to be no
+    expect text.contains(sanitized, "?") to be yes
+    set picker to app_zoxide_core.zx_picker_new(db.entries, "/ok" + rlo, now)
+    expect picker.query to be ""
+    expect text.contains(picker.message, "control") to be yes
+    set picker_ok to app_zoxide_core.zx_picker_new(db.entries, "/ok", now)
+    set key_bidi to app_zoxide_core.zx_picker_apply(picker_ok, rlo)
+    expect key_bidi.query to be "/ok"
+    expect text.contains(key_bidi.message, "control") to be yes
+end
+

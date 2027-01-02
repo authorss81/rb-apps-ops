@@ -1,0 +1,31 @@
+test "constant time compare behavior is order and length independent"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set good to "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    set i to 0
+    while i < 64
+        set rep to "f"
+        if text.slice(good, i, 1) is "f" then
+            set rep to "0"
+        end
+        set mutated to text.slice(good, 0, i) + rep + text.slice(good, i + 1, 63 - i)
+        expect app_zoxide_core.zx_constant_time_equal(good, mutated) to be no
+        expect app_zoxide_core.zx_constant_time_equal(mutated, good) to be no
+        set upper_mutated to mutated
+        set bad_char to "g"
+        set bad_at to text.slice(good, 0, i) + bad_char + text.slice(good, i + 1, 63 - i)
+        expect app_zoxide_core.zx_constant_time_equal(good, bad_at) to be no
+        expect app_zoxide_core.zx_constant_time_equal(bad_at, good) to be no
+        expect app_zoxide_core.zx_constant_time_equal(bad_at, bad_at) to be no
+        set i to i + 1
+    end
+    set mixed_case to "0123456789AbCdEf0123456789aBcDeF0123456789AbCdEf0123456789aBcDeF"
+    expect app_zoxide_core.zx_constant_time_equal(good, mixed_case) to be yes
+    expect app_zoxide_core.zx_constant_time_equal(mixed_case, good) to be yes
+    expect app_zoxide_core.zx_constant_time_equal(good, text.slice(good, 0, 63)) to be no
+    expect app_zoxide_core.zx_constant_time_equal(good, good + "0") to be no
+    expect app_zoxide_core.zx_constant_time_equal(good, bytes.text([0]) + text.slice(good, 1, 63)) to be no
+    expect app_zoxide_core.zx_constant_time_equal(good, "é" + text.slice(good, 1, 63)) to be no
+    expect app_zoxide_core.zx_constant_time_equal(nothing, good) to be no
+    expect app_zoxide_core.zx_constant_time_equal(good, nothing) to be no
+end

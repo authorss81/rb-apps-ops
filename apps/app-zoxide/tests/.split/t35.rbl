@@ -1,0 +1,165 @@
+test "HMAC key validation handles long keys malformed key files and safe digest paths"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set a31 to ""
+    set a32 to ""
+    set a65 to ""
+    set a1024 to ""
+    set i to 0
+    while i < 1024
+        set a1024 to a1024 + "a"
+        if i < 31 then
+            set a31 to a31 + "a"
+        end
+        if i < 32 then
+            set a32 to a32 + "a"
+        end
+        if i < 65 then
+            set a65 to a65 + "a"
+        end
+        set i to i + 1
+    end
+    set a1025 to a1024 + "a"
+    set utf8_unit to bytes.text([195, 169])
+    set utf8_20 to ""
+    set i to 0
+    while i < 20
+        set utf8_20 to utf8_20 + utf8_unit
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_integrity_key_valid("a") to be no
+    expect app_zoxide_core.zx_integrity_key_valid(a31) to be no
+    expect app_zoxide_core.zx_integrity_key_valid(a32) to be yes
+    expect app_zoxide_core.zx_integrity_key_valid(a65) to be yes
+    expect app_zoxide_core.zx_integrity_key_valid(a1024) to be yes
+    expect app_zoxide_core.zx_integrity_key_valid(a1025) to be no
+    expect app_zoxide_core.zx_integrity_key_valid(a32 + "\n" + "b") to be no
+    expect app_zoxide_core.zx_integrity_key_valid(a32 + " ") to be no
+    expect app_zoxide_core.zx_integrity_key_valid(a31 + "!") to be no
+    expect app_zoxide_core.zx_integrity_key_valid(utf8_20) to be no
+    // RFC 4231 HMAC-SHA-256 test vectors (cases 1, 2, 4, 6, 7).
+    set rfc1_key to []
+    set i to 0
+    while i < 20
+        set rfc1_key to push(rfc1_key, 11)
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_hmac_sha256_bytes(rfc1_key, bytes.from_text("Hi There")) to be "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+    expect app_zoxide_core.zx_hmac_sha256(bytes.text(rfc1_key), "Hi There") to be "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+    expect app_zoxide_core.zx_hmac_sha256("Jefe", "what do ya want for nothing?") to be "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+    set rfc4_key to []
+    set i to 1
+    while i <= 25
+        set rfc4_key to push(rfc4_key, i)
+        set i to i + 1
+    end
+    set rfc4_msg to []
+    set i to 0
+    while i < 50
+        set rfc4_msg to push(rfc4_msg, 205)
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_hmac_sha256_bytes(rfc4_key, rfc4_msg) to be "82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b"
+    set rfc6_key to []
+    set i to 0
+    while i < 131
+        set rfc6_key to push(rfc6_key, 170)
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_hmac_sha256_bytes(rfc6_key, bytes.from_text("Test Using Larger Than Block-Size Key - Hash Key First")) to be "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+    expect app_zoxide_core.zx_hmac_sha256_bytes(rfc6_key, bytes.from_text("This is a test using a larger than block-size key and a larger than block-size data. The key needs to be hashed before being used by the HMAC algorithm.")) to be "9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2"
+    for each key_len in [32, 64, 65, 128, 1024]
+        set material to ""
+        set i to 0
+        while i < key_len
+            set material to material + "a"
+            set i to i + 1
+        end
+        set digest to app_zoxide_core.zx_hmac_sha256(material, "message")
+        expect length(digest) to be 64
+        set j to 0
+        while j < 64
+            expect text.index_of("0123456789abcdef", app_zoxide_core.zx_char_at(digest, j)) is not nothing to be yes
+            set j to j + 1
+        end
+    end
+    // Isolate key-file mutation tests from the live default key path.
+    set key_path to app_zoxide_core.zx_home_dir() + "/.zx_adv_key_iso"
+    if files.exists(key_path) then
+        files.delete(key_path)
+    end
+    set key_65 to ""
+    set i to 0
+    while i < 65
+        set key_65 to key_65 + "c"
+        set i to i + 1
+    end
+    set key_128 to ""
+    set key_1024 to ""
+    set i to 0
+    while i < 1024
+        if i < 128 then
+            set key_128 to key_128 + "d"
+        end
+        set key_1024 to key_1024 + "e"
+        set i to i + 1
+    end
+    for each valid_key in [key_65, key_128, key_1024]
+        files.write(key_path, valid_key + "\n")
+        expect app_zoxide_core.zx_integrity_key_at(key_path) to be valid_key
+    end
+    set k32 to ""
+    set i to 0
+    while i < 32
+        set k32 to k32 + "k"
+        set i to i + 1
+    end
+    set k1025 to ""
+    set i to 0
+    while i < 1025
+        set k1025 to k1025 + "k"
+        set i to i + 1
+    end
+    for each malformed_key in ["short", k32 + "\n" + "bad" + "\n", k32 + " ", utf8_20, k1025]
+        files.write(key_path, malformed_key + "\n")
+        expect app_zoxide_core.zx_integrity_key_at(key_path) to be ""
+    end
+    // A zero-byte crash-interrupted key file is recoverable rather than bricking state.
+    files.write(key_path, "")
+    set recovered_key to app_zoxide_core.zx_integrity_key_at(key_path)
+    expect app_zoxide_core.zx_integrity_key_valid(recovered_key) to be yes
+    expect app_zoxide_core.zx_integrity_key_at(key_path) to be recovered_key
+    // Missing key creation is atomic and stable across reads.
+    files.delete(key_path)
+    set created_key to app_zoxide_core.zx_integrity_key_at(key_path)
+    expect app_zoxide_core.zx_integrity_key_valid(created_key) to be yes
+    expect app_zoxide_core.zx_integrity_key_at(key_path) to be created_key
+    if files.exists(key_path) then
+        files.delete(key_path)
+    end
+    expect app_zoxide_core.zx_integrity_key() is not "" to be yes
+    // Exported HMAC byte API rejects malformed bytes instead of aliasing.
+    expect app_zoxide_core.zx_hmac_sha256_bytes([-1], []) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([256], []) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([1.5], []) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([65], ["a"]) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes(["65"], [1]) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([0], [-1]) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([0], [256]) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([0], [2.5]) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([nothing], [0]) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes({}, [0]) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([0], "message") to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([[65]], []) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([0], [{byte: 65}]) to be ""
+    expect app_zoxide_core.zx_hmac_sha256_bytes([10000000000000000], []) to be ""
+    set huge_key to []
+    set i to 0
+    while i < 65
+        set huge_key to push(huge_key, 170)
+        set i to i + 1
+    end
+    expect length(app_zoxide_core.zx_hmac_sha256_bytes(huge_key, [0])) to be 64
+    set bad_long_key to push(huge_key, 256)
+    expect app_zoxide_core.zx_hmac_sha256_bytes(bad_long_key, [0]) to be ""
+end

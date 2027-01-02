@@ -1,0 +1,20 @@
+test "database format round trips and detects checksum tampering"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set db to {format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/a", rank: 2, last_accessed: now}, {path: "/b", rank: 1, last_accessed: now}]}
+    set rendered to app_zoxide_core.format_database(db)
+    expect text.starts_with(rendered, "app-zoxide-db 1 ") to be yes
+    set parsed to app_zoxide_core.parse_database(rendered, now)
+    expect parsed.ok to be yes
+    expect parsed.legacy to be no
+    expect length(parsed.db.entries) to be 2
+    expect parsed.db.entries[0].path to be "/a"
+    set marker to text.index_of(rendered, "\n")
+    set body to text.slice(rendered, marker + 1, length(rendered) - marker - 1)
+    set tampered to "app-zoxide-db 1 " + "0000000000000000000000000000000000000000000000000000000000000000" + "\n" + body
+    set broken to app_zoxide_core.parse_database(tampered, now)
+    expect broken.ok to be no
+    expect broken.corrupt to be yes
+    expect broken.db is nothing to be yes
+end

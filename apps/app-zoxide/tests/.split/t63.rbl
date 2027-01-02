@@ -1,0 +1,39 @@
+test "lock raw normalization accepts trailing blank lines and CRLF for release and steal"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set lock_path to home + "/.zx_raw_normalize.lock"
+    if files.exists(lock_path) then
+        files.delete(lock_path)
+    end
+    // Release after a lock file has trailing blank lines.
+    set held to app_zoxide_core.zx_acquire_lock(lock_path, "raw-release-blanks")
+    expect held.ok to be yes
+    set payload to text.trim(files.read(lock_path))
+    files.write(lock_path, payload + "\n\n\n")
+    app_zoxide_core.zx_release_lock(held)
+    expect files.exists(lock_path) to be no
+    // Release after CRLF line endings and a blank CRLF line.
+    set held_crlf to app_zoxide_core.zx_acquire_lock(lock_path, "raw-release-crlf")
+    expect held_crlf.ok to be yes
+    set payload_crlf to text.trim(files.read(lock_path))
+    files.write(lock_path, payload_crlf + "\r\n\r\n")
+    app_zoxide_core.zx_release_lock(held_crlf)
+    expect files.exists(lock_path) to be no
+    // Stale steal with trailing blank lines.
+    set stale_raw to json.stringify({pid: 99999999, token: "stale-raw", started: 1, created: 1000})
+    files.write(lock_path, stale_raw + "\n\n\n")
+    set stolen to app_zoxide_core.zx_acquire_lock(lock_path, "raw-steal-blanks")
+    expect stolen.ok to be yes
+    expect text.contains(files.read(lock_path), "raw-steal-blanks") to be yes
+    app_zoxide_core.zx_release_lock(stolen)
+    expect files.exists(lock_path) to be no
+    // Stale steal with CRLF endings.
+    files.write(lock_path, stale_raw + "\r\n\r\n")
+    set stolen_crlf to app_zoxide_core.zx_acquire_lock(lock_path, "raw-steal-crlf")
+    expect stolen_crlf.ok to be yes
+    expect text.contains(files.read(lock_path), "raw-steal-crlf") to be yes
+    app_zoxide_core.zx_release_lock(stolen_crlf)
+    expect files.exists(lock_path) to be no
+end
+

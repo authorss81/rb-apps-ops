@@ -1,0 +1,15 @@
+import app_zoxide_core
+files.write("/tmp/opencode/marker", "start")
+set okp to app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests")))
+files.write("/tmp/opencode/marker", "provider " + to_text(okp))
+set path to app_zoxide_core.zx_home_dir() + "/.zoxide_dbg11.db"
+files.write("/tmp/opencode/marker", "path " + path)
+if files.exists(path) then
+    files.delete(path)
+end
+files.write("/tmp/opencode/marker", "deleted")
+set db_a to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/con/a", rank: 1, last_accessed: 1000}]}
+files.write("/tmp/opencode/marker", "before save a")
+set saved_a to app_zoxide_core.save_database(db_a, path, {merge: no, now: 1000})
+files.write("/tmp/opencode/marker", "after save a " + to_text(saved_a.ok))
+say to_text(saved_a)

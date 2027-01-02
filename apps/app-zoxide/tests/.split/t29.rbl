@@ -1,0 +1,64 @@
+test "picker case semantics query input and malformed states"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set entries to [{path: "/p/jay", rank: 3, last_accessed: now}, {path: "/p/kite", rank: 2, last_accessed: now}, {path: "/p/go", rank: 1, last_accessed: now}]
+    set state to app_zoxide_core.zx_picker_new(entries, "", now)
+    expect state.filtered[0].path to be "/p/jay"
+    set moved to app_zoxide_core.zx_picker_apply(state, "j")
+    expect moved.cursor to be 1
+    set moved to app_zoxide_core.zx_picker_apply(moved, "k")
+    expect moved.cursor to be 0
+    set moved to app_zoxide_core.zx_picker_apply(moved, "j")
+    set moved to app_zoxide_core.zx_picker_apply(moved, "g")
+    expect moved.cursor to be 0
+    set upper_j to app_zoxide_core.zx_picker_apply(state, "J")
+    expect upper_j.query to be "J"
+    expect upper_j.cursor to be 0
+    set upper_k to app_zoxide_core.zx_picker_apply(state, "K")
+    expect upper_k.query to be "K"
+    set upper_g to app_zoxide_core.zx_picker_apply(state, "G")
+    expect upper_g.query to be "G"
+    set q_typed to app_zoxide_core.zx_picker_apply(state, "q")
+    expect q_typed.query to be "q"
+    expect q_typed.cancelled to be no
+    set named_cancel to app_zoxide_core.zx_picker_apply(state, "Ctrl-C")
+    expect named_cancel.cancelled to be yes
+    set upper_cancel to app_zoxide_core.zx_picker_apply(state, "ESC")
+    expect upper_cancel.cancelled to be yes
+    set q_line to app_zoxide_core.zx_picker_line_step(state, "q", no)
+    expect q_line.query to be "q"
+    expect q_line.cancelled to be no
+    set long_query to ""
+    set i to 0
+    while i < 2048
+        set long_query to long_query + "a"
+        set i to i + 1
+    end
+    set full_state to app_zoxide_core.zx_picker_apply(state, long_query)
+    expect app_zoxide_core.zx_byte_length(full_state.query) to be 2048
+    set overflow to app_zoxide_core.zx_picker_apply(full_state, "b")
+    expect text.contains(overflow.message, "too long") to be yes
+    expect app_zoxide_core.zx_byte_length(overflow.query) to be 2048
+    set overflow_line to app_zoxide_core.zx_picker_line_step(full_state, "b", no)
+    expect text.contains(overflow_line.message, "too long") to be yes
+    set bad_init to app_zoxide_core.zx_picker_new(entries, "a" + bytes.text([27]), now)
+    expect bad_init.query to be ""
+    expect text.contains(bad_init.message, "control") to be yes
+    set long_init to app_zoxide_core.zx_picker_new(entries, long_query + "z", now)
+    expect long_init.query to be ""
+    expect text.contains(long_init.message, "too long") to be yes
+    set malformed to app_zoxide_core.zx_picker_new([nothing, 5, {path: 7}, {path: "/p/ok", rank: 1, last_accessed: now}], "", now)
+    expect length(malformed.entries) to be 1
+    expect malformed.entries[0].path to be "/p/ok"
+    set bad_state to app_zoxide_core.zx_picker_apply({entries: "bad", filtered: "bad", query: "x" + bytes.text([27]), cursor: 99}, "a")
+    expect bad_state.query is not nothing to be yes
+    set many_keys to []
+    set i to 0
+    while i < 10001
+        set many_keys to push(many_keys, "enter")
+        set i to i + 1
+    end
+    set key_limited to app_zoxide_core.zx_picker_apply_keys(state, many_keys)
+    expect text.contains(key_limited.message, "too many picker keys") to be yes
+end

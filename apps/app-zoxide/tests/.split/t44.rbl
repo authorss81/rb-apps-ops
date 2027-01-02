@@ -1,0 +1,76 @@
+test "newline floods key loss and incomplete lock recovery are bounded and fail safely"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set flood to "\n"
+    set i to 0
+    while i < 18
+        set flood to flood + flood
+        set i to i + 1
+    end
+    set flood_lines to app_zoxide_core.parse_database(flood + "/legacy/a|1|1000\n", now)
+    expect flood_lines.ok to be no
+    expect flood_lines.corrupt to be yes
+    expect text.contains(flood_lines.message, "too many lines") to be yes
+    set flood_legacy to app_zoxide_core.zx_parse_legacy_db(flood, now)
+    expect flood_legacy.ok to be no
+    expect text.contains(flood_legacy.message, "too many lines") to be yes
+
+    set key_path to app_zoxide_core.zx_home_dir() + "/.zx_adv_missing_key"
+    if files.exists(key_path) then
+        files.delete(key_path)
+    end
+    set known_key to "0123456789abcdef0123456789abcdef"
+    set other_key to "fedcba9876543210fedcba9876543210"
+    set db_text to app_zoxide_core.zx_format_database_with_key({format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/key/a", rank: 1, last_accessed: now}]}, known_key)
+    set missing_key_result to app_zoxide_core.zx_parse_database_at_key(db_text, now, key_path)
+    expect missing_key_result.ok to be no
+    expect missing_key_result.corrupt to be no
+    expect missing_key_result.key_error to be yes
+    files.write(key_path, "short\n")
+    set malformed_key_result to app_zoxide_core.zx_parse_database_at_key(db_text, now, key_path)
+    expect malformed_key_result.ok to be no
+    expect malformed_key_result.corrupt to be no
+    expect malformed_key_result.key_error to be yes
+    files.write(key_path, other_key + "\n")
+    set wrong_key_result to app_zoxide_core.zx_parse_database_at_key(db_text, now, key_path)
+    expect wrong_key_result.ok to be no
+    expect wrong_key_result.corrupt to be yes
+    expect wrong_key_result.key_error is not yes to be yes
+    files.write(key_path, known_key + "\n")
+    set good_key_result to app_zoxide_core.zx_parse_database_at_key(db_text, now, key_path)
+    expect good_key_result.ok to be yes
+    if files.exists(key_path) then
+        files.delete(key_path)
+    end
+
+    set lock_path to app_zoxide_core.zx_home_dir() + "/.zx_adv_incomplete_lock"
+    set claim_path to lock_path + ".claim"
+    for each cleanup_path in [lock_path, claim_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    files.write(lock_path, "")
+    expect app_zoxide_core.zx_lock_is_stale(lock_path) to be yes
+    set recovered_lock to app_zoxide_core.zx_acquire_lock(lock_path, "recover-token")
+    expect recovered_lock.ok to be yes
+    expect recovered_lock.token to be "recover-token"
+    app_zoxide_core.zx_release_lock(recovered_lock)
+    expect files.exists(lock_path) to be no
+    files.write(lock_path, "{truncated")
+    expect app_zoxide_core.zx_lock_is_stale(lock_path) to be yes
+    set recovered_two to app_zoxide_core.zx_acquire_lock(lock_path, "recover-two")
+    expect recovered_two.ok to be yes
+    app_zoxide_core.zx_release_lock(recovered_two)
+    expect files.exists(lock_path) to be no
+    files.write(claim_path, "")
+    expect app_zoxide_core.zx_reap_stale_claim(claim_path) to be yes
+    expect files.exists(claim_path) to be no
+    for each cleanup_path in [lock_path, claim_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

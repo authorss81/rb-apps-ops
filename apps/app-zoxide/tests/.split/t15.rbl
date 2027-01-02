@@ -1,0 +1,46 @@
+test "shell hooks for bash zsh and fish include exclusions"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set dl to bytes.text([36])
+    set lb to bytes.text([123])
+    set rb to bytes.text([125])
+    for each shell_name in ["bash", "zsh", "fish"]
+        set built to app_zoxide_core.build_shell_hook(shell_name, {exclusions: ["/tmp/*", "/var/cache"]})
+        expect built.ok to be yes
+        expect built.shell to be shell_name
+        expect text.contains(built.script, "app-zoxide shell integration for " + shell_name) to be yes
+        expect text.contains(built.script, "__zoxide_hook") to be yes
+        expect text.contains(built.script, "--exclude") to be yes
+        expect text.contains(built.script, "/tmp/*") to be yes
+        expect text.contains(built.script, "/var/cache") to be yes
+        expect text.contains(built.script, "@@ZX") to be no
+        expect text.contains(built.script, "command 'zoxide' --db '") to be yes
+        expect text.contains(built.script, "add --exclude") to be yes
+        if shell_name is "fish" then
+            expect text.contains(built.script, "function __zoxide_hook --on-event fish_prompt") to be yes
+            expect text.contains(built.script, "-- " + dl + "PWD >/dev/null 2>&1") to be yes
+            expect text.contains(built.script, "cd -- " + dl + "result") to be yes
+            expect text.contains(built.script, "if test -n \"" + dl + "result\"") to be yes
+            expect text.contains(built.script, "function z") to be yes
+            expect text.contains(built.script, "function zi") to be yes
+        else
+            expect text.contains(built.script, "return " + dl + "ret") to be yes
+            expect text.contains(built.script, "-- \"" + dl + lb + "PWD" + rb + "\" >/dev/null 2>&1") to be yes
+            expect text.contains(built.script, "cd -- \"" + dl + "result\" || return " + dl + "?") to be yes
+            expect text.contains(built.script, "z() {") to be yes
+            expect text.contains(built.script, "zi() {") to be yes
+            if shell_name is "bash" then
+                expect text.contains(built.script, "case \":" + dl + lb + "PROMPT_COMMAND:-" + rb + ":\" in") to be yes
+                expect text.contains(built.script, "[ -n \"" + dl + "result\" ] && cd -- \"" + dl + "result\"") to be yes
+            else
+                expect text.contains(built.script, "autoload -Uz add-zsh-hook") to be yes
+                expect text.contains(built.script, "add-zsh-hook precmd __zoxide_hook") to be yes
+                expect text.contains(built.script, "[[ -n \"" + dl + "result\" ]] && cd -- \"" + dl + "result\"") to be yes
+            end
+        end
+    end
+    set quoted to app_zoxide_core.build_shell_hook("bash", {exclusions: ["/tmp/it's"]})
+    expect quoted.ok to be yes
+    expect text.contains(quoted.script, "'\\''") to be yes
+    expect app_zoxide_core.build_shell_hook("powershell", {}).ok to be no
+end

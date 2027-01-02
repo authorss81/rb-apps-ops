@@ -1,0 +1,47 @@
+test "locks sanitize tokens use exclusive creation recover stale locks and verify ownership"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set path to app_zoxide_core.zx_home_dir() + "/.zx_adv_lock.db"
+    set db1 to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/lock/a", rank: 1, last_accessed: 1000}]}
+    set db2 to {format: "app-zoxide-db", version: 1, updated: 2000, entries: [{path: "/lock/a", rank: 2, last_accessed: 2000}]}
+    for each cleanup_path in [path, path + ".bak", path + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set saved to app_zoxide_core.save_database(db1, path, {merge: no, token: "../../escape/../evil", now: 1000})
+    expect saved.ok to be yes
+    expect files.exists(path) to be yes
+    expect files.exists(path + ".lock") to be no
+    expect app_zoxide_core.zx_sanitize_token("../evil") to be ""
+    expect app_zoxide_core.zx_sanitize_token("a/b") to be ""
+    expect app_zoxide_core.zx_sanitize_token("good-token_1.2") to be "good-token_1.2"
+    expect app_zoxide_core.zx_sanitize_token("good-token\n") to be ""
+    expect app_zoxide_core.zx_sanitize_token("good-token\r\n") to be ""
+    expect app_zoxide_core.zx_sanitize_token("good-token\t") to be ""
+    expect app_zoxide_core.zx_sanitize_token("good-token ") to be ""
+    expect app_zoxide_core.zx_sanitize_token("good-token" + bytes.text([127])) to be ""
+    expect app_zoxide_core.zx_sanitize_token("ok\nbad") to be ""
+    expect text.contains(app_zoxide_core.zx_effective_token("../evil"), "..") to be no
+    expect text.contains(app_zoxide_core.zx_effective_token("../evil"), "/") to be no
+    files.write(path + ".lock", json.stringify({pid: 99999999, token: "stale", started: 1, created: app_zoxide_core.zx_lock_now_seconds()}))
+    set recovered to app_zoxide_core.save_database(db2, path, {merge: yes, token: "fresh-token", now: 2000})
+    expect recovered.ok to be yes
+    expect files.exists(path + ".lock") to be no
+    set live_pid to app_zoxide_core.zx_current_pid()
+    files.write(path + ".lock", json.stringify({pid: live_pid, token: "held-token", started: app_zoxide_core.zx_proc_start_time(live_pid), created: app_zoxide_core.zx_lock_now_seconds()}))
+    set blocked to app_zoxide_core.save_database(db2, path, {merge: yes, token: "blocked", now: 3000})
+    expect blocked.ok to be no
+    expect text.contains(blocked.message, "locked") to be yes
+    expect files.exists(path + ".lock") to be yes
+    expect text.contains(files.read(path + ".lock"), "held-token") to be yes
+    app_zoxide_core.zx_release_lock({ok: yes, path: path + ".lock", token: "wrong-token"})
+    expect files.exists(path + ".lock") to be yes
+    app_zoxide_core.zx_release_lock({ok: yes, path: path + ".lock", token: "held-token"})
+    expect files.exists(path + ".lock") to be no
+    for each cleanup_path in [path, path + ".bak", path + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end

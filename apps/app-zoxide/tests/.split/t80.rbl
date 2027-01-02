@@ -1,0 +1,26 @@
+test "cli rejects empty option values invalid shells and surplus positional arguments"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set db_path to app_zoxide_core.zx_home_dir() + "/.zx_cli_invalid_args.db"
+    if files.exists(db_path) then
+        files.delete(db_path)
+    end
+    for each bad_argv in [["--db=", "--now", "1000", "list"], ["--database=", "--now", "1000", "list"], ["--db", " ", "--now", "1000", "list"], ["--shell=", "init"], ["--shell=bogus", "add", "/tmp/x"], ["--command=", "init", "bash"], ["--db", db_path, "--now", "1000", "add", "/a", "/b"], ["--db", db_path, "--now", "1000", "remove", "/a", "/b"], ["--db", db_path, "--now", "1000", "import", "one", "two"], ["--db", db_path, "--now", "1000", "export", "one", "two"], ["--db", db_path, "doctor", "extra"], ["init", "bash", "zsh"]]
+        set result to app_zoxide_core.main(bad_argv)
+        expect result.ok to be no
+        expect result.exit_code to be 2
+    end
+    expect files.exists(db_path) to be no
+    set valid to app_zoxide_core.main(["--db=" + db_path, "--now", "1000", "add", "/valid/arg"])
+    expect valid.ok to be yes
+    if files.exists(db_path) then
+        files.delete(db_path)
+    end
+    if files.exists(db_path + ".bak") then
+        files.delete(db_path + ".bak")
+    end
+    if files.exists(db_path + ".rollback.tmp") then
+        files.delete(db_path + ".rollback.tmp")
+    end
+end
+

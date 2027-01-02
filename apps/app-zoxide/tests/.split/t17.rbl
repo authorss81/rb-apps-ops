@@ -1,0 +1,46 @@
+test "cli adds queries lists exports and removes with exclusions"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set path to app_zoxide_core.zx_home_dir() + "/.zoxide_cli.db"
+    set exported to app_zoxide_core.zx_home_dir() + "/.zoxide_cli_export.txt"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    if files.exists(path + ".bak") then
+        files.delete(path + ".bak")
+    end
+    expect app_zoxide_core.main(["--db", path, "--now", "1000", "add", "/cli/alpha"]).ok to be yes
+    expect app_zoxide_core.main(["--db", path, "--now", "2000", "add", "/cli/alpha"]).ok to be yes
+    expect app_zoxide_core.main(["--db", path, "--now", "2000", "add", "/cli/beta"]).ok to be yes
+    set query to app_zoxide_core.main(["--db", path, "--now", "2000", "query", "alp"])
+    expect query.ok to be yes
+    expect query.output to be "/cli/alpha"
+    set listed to app_zoxide_core.main(["--db", path, "--now", "2000", "--list", "query"])
+    expect text.contains(listed.output, "/cli/alpha") to be yes
+    expect text.contains(listed.output, "/cli/beta") to be yes
+    set json_out to app_zoxide_core.main(["--db", path, "--now", "2000", "--json", "query", "alp"])
+    expect text.contains(json_out.output, "\"path\"") to be yes
+    set missing to app_zoxide_core.main(["--db", path, "--now", "2000", "query", "nomatch"])
+    expect missing.ok to be no
+    expect missing.exit_code to be 1
+    set picked to app_zoxide_core.main(["--db", path, "--now", "2000", "--keys", "down,enter", "zi"])
+    expect picked.ok to be yes
+    expect text.contains(picked.output, "/cli/") to be yes
+    set excluded to app_zoxide_core.main(["--db", path, "--now", "2000", "--exclude", "/tmp/*", "--json", "add", "/tmp/skip"])
+    expect excluded.ok to be yes
+    set after_skip to app_zoxide_core.main(["--db", path, "--now", "2000", "--list", "query", "tmp"])
+    expect after_skip.output to be ""
+    set removed to app_zoxide_core.main(["--db", path, "--now", "3000", "remove", "/cli/alpha"])
+    expect removed.ok to be yes
+    set after_remove to app_zoxide_core.main(["--db", path, "--now", "3000", "query", "alpha"])
+    expect after_remove.ok to be no
+    set did_export to app_zoxide_core.main(["--db", path, "--now", "3000", "export", exported])
+    expect did_export.ok to be yes
+    expect text.contains(files.read(exported), "/cli/beta|1|2000") to be yes
+    set init to app_zoxide_core.main(["init", "bash"])
+    expect init.ok to be yes
+    expect text.contains(init.output, "app-zoxide shell integration for bash") to be yes
+    files.delete(path)
+    files.delete(path + ".bak")
+    files.delete(exported)
+end

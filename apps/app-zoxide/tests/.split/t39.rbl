@@ -1,0 +1,22 @@
+test "uid parser handles tabs malformed fields and missing proc status safely"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    expect app_zoxide_core.zx_parse_proc_uid_text("Name:\tapp\nUid:\t1001\t1001\t1001\t1001\nGid:\t1001\t1001\t1001\t1001\n") to be "1001"
+    expect app_zoxide_core.zx_parse_proc_uid_text("Uid:\t0\t0\t0\t0\n") to be "0"
+    expect app_zoxide_core.zx_parse_proc_uid_text("Uid: 1234 1234 1234 1234") to be "1234"
+    expect app_zoxide_core.zx_parse_proc_uid_text("Uid:\t") to be ""
+    expect app_zoxide_core.zx_parse_proc_uid_text("Uid:\t1001\t1001\t1001") to be ""
+    expect app_zoxide_core.zx_parse_proc_uid_text("Uid:\ta\tb\tc\td") to be ""
+    expect app_zoxide_core.zx_parse_proc_uid_text("Uid:\t-1\t0\t0\t0") to be ""
+    expect app_zoxide_core.zx_parse_proc_uid_text("Uid:\t99999999999\t0\t0\t0") to be ""
+    expect app_zoxide_core.zx_parse_proc_uid_text("Uid:\t1001\t1001\t1001\t1001\textra") to be ""
+    expect app_zoxide_core.zx_parse_proc_uid_text("Name:\tapp\n") to be ""
+    expect app_zoxide_core.zx_parse_proc_uid_text("") to be ""
+    expect app_zoxide_core.zx_parse_proc_uid_text(nothing) to be ""
+    expect app_zoxide_core.zx_current_uid() to be "1001"
+    set provider to app_zoxide_core.zx_test_os_provider_get()
+    set provider.uid to 4321
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    expect app_zoxide_core.zx_current_uid() to be "4321"
+end
+

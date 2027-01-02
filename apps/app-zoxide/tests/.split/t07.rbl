@@ -1,0 +1,26 @@
+test "legacy zoxide databases are migrated and backed up"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set path to app_zoxide_core.zx_home_dir() + "/.zoxide_legacy.db"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    if files.exists(path + ".bak") then
+        files.delete(path + ".bak")
+    end
+    files.write(path, "/legacy/one|4|1000\n/legacy/two|1|900\n")
+    set opened to app_zoxide_core.open_database(path, {now: 2000})
+    expect opened.ok to be yes
+    expect opened.legacy to be yes
+    expect opened.migrated to be yes
+    expect opened.source to be "legacy"
+    expect length(opened.db.entries) to be 2
+    expect files.exists(path + ".bak") to be yes
+    expect text.starts_with(files.read(path), "app-zoxide-db 1 ") to be yes
+    set reloaded to app_zoxide_core.load_database(path)
+    expect reloaded.ok to be yes
+    expect reloaded.legacy to be no
+    expect length(reloaded.db.entries) to be 2
+    files.delete(path)
+    files.delete(path + ".bak")
+end

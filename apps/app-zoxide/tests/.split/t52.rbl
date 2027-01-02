@@ -1,0 +1,37 @@
+test "query terms preserve regex escapes and fold case only during matching"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set bs to bytes.text([92])
+    set db to {format: "app-zoxide-db", version: 1, updated: now, entries: [
+        {path: "/work/123", rank: 1, last_accessed: now},
+        {path: "/work/abc", rank: 1, last_accessed: now},
+        {path: "/work/MixedCase", rank: 1, last_accessed: now},
+        {path: "/work/a-b", rank: 1, last_accessed: now}
+    ]}
+    // Plain terms remain case-insensitive and preserve their original spelling.
+    expect app_zoxide_core.zx_query_words("RECENT Work") to be ["RECENT", "Work"]
+    expect length(app_zoxide_core.query_entries(db, "MIXEDCASE", now, {})) to be 1
+    expect app_zoxide_core.query_entries(db, "MIXEDCASE", now, {})[0].path to be "/work/MixedCase"
+    // \D must not be folded into \d, and must match non-digits only.
+    set d_matches to app_zoxide_core.query_entries(db, "/work/" + bs + "D+$", now, {})
+    expect length(d_matches) to be 3
+    for each entry in d_matches
+        expect entry.path is "/work/123" to be no
+    end
+    set d_only to app_zoxide_core.query_entries(db, "/work/" + bs + "d+$", now, {})
+    expect length(d_only) to be 1
+    expect d_only[0].path to be "/work/123"
+    // \S, \W, \B and \A/\Z retain their escape meaning while literals fold.
+    expect length(app_zoxide_core.query_entries(db, "^/work/" + bs + "S+$", now, {})) to be 4
+    set nonword_after_a to app_zoxide_core.query_entries(db, "^/work/a" + bs + "W", now, {})
+    expect length(nonword_after_a) to be 1
+    expect nonword_after_a[0].path to be "/work/a-b"
+    expect length(app_zoxide_core.query_entries(db, "o" + bs + "B", now, {})) to be 4
+    expect length(app_zoxide_core.query_entries(db, bs + "A/work/abc" + bs + "Z", now, {})) to be 1
+    expect length(app_zoxide_core.query_entries(db, bs + "Awork", now, {})) to be 0
+    // Mixed-case character classes and literals match case-insensitively.
+    expect length(app_zoxide_core.query_entries(db, "/work/[a-z]+", now, {})) to be 3
+    expect length(app_zoxide_core.query_entries(db, "/work/[A-Z][a-z]+case", now, {})) to be 1
+    expect length(app_zoxide_core.query_entries(db, "/work/" + bs + "D*Mixed", now, {})) to be 1
+end

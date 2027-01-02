@@ -1,0 +1,40 @@
+test "shell hooks validate quote commands and bind absolute databases"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set hook to app_zoxide_core.build_shell_hook("bash", {exclusions: ["/tmp/*", "$(touch /tmp/pwn)"]})
+    expect hook.ok to be yes
+    expect text.contains(hook.script, "--db '") to be yes
+    expect text.contains(hook.script, ".zoxide.db'") to be yes
+    expect text.contains(hook.script, "'zoxide'") to be yes
+    expect text.contains(hook.script, "--exclude '$(touch /tmp/pwn)'") to be yes
+    for each bad_command in ["zoxide; rm -rf /", "zoxide $(id)", "zoxide`id`", "zoxide --flag", "zoxide" + bytes.text([10]) + "id", ""]
+        expect app_zoxide_core.build_shell_hook("bash", {command: bad_command}).ok to be no
+    end
+    set explicit to app_zoxide_core.build_shell_hook("fish", {db: app_zoxide_core.zx_home_dir() + "/.zx_adv_hook.db", command: "my-zoxide"})
+    expect explicit.ok to be yes
+    expect text.contains(explicit.script, "'my-zoxide'") to be yes
+    expect text.contains(explicit.script, "--db '") to be yes
+    expect text.contains(explicit.script, app_zoxide_core.zx_home_dir() + "/.zx_adv_hook.db'") to be yes
+    set fish_quote to app_zoxide_core.zx_shell_quote("it's" + bytes.text([92]) + "x", "fish")
+    expect text.contains(fish_quote, "\\'") to be yes
+    expect text.contains(fish_quote, bytes.text([92]) + bytes.text([92])) to be yes
+    expect app_zoxide_core.build_shell_hook("bash", {db: "/dev/null"}).ok to be no
+    set init to app_zoxide_core.main(["--db", app_zoxide_core.zx_home_dir() + "/.zx_adv_hook.db", "--command", "my-zoxide", "init", "zsh"])
+    expect init.ok to be yes
+    expect text.contains(init.output, "'my-zoxide'") to be yes
+    expect text.contains(init.output, "--db '") to be yes
+    expect text.contains(init.output, app_zoxide_core.zx_home_dir() + "/.zx_adv_hook.db'") to be yes
+    set bad_init to app_zoxide_core.main(["--command", "zoxide;id", "init", "bash"])
+    expect bad_init.ok to be no
+    expect bad_init.exit_code to be 2
+    expect text.contains(bad_init.message, "unsafe") to be yes
+    set quote_db to app_zoxide_core.build_shell_hook("bash", {db: app_zoxide_core.zx_home_dir() + "/.zx_adv_hook.db", exclusions: ["/tmp/'quoted'; touch /tmp/pwn"]})
+    expect quote_db.ok to be yes
+    set sq to bytes.text([39])
+    set bs to bytes.text([92])
+    expect text.contains(quote_db.script, sq + bs + sq + sq) to be yes
+    expect text.contains(quote_db.script, "touch /tmp/pwn") to be yes
+    set ctrl_hook to app_zoxide_core.build_shell_hook("bash", {exclusions: ["/tmp/ok" + bytes.text([27])]})
+    expect ctrl_hook.ok to be yes
+    expect text.contains(ctrl_hook.script, bytes.text([27])) to be no
+end

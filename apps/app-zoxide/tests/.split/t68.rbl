@@ -1,0 +1,25 @@
+test "constant-time comparison covers fixed positions case folding and scan-free source"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set good to "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    for each pos in [0, 1, 15, 16, 31, 32, 47, 62]
+        set rep to "f"
+        if text.slice(good, pos, 1) is "f" then
+            set rep to "0"
+        end
+        set mutated to text.slice(good, 0, pos) + rep + text.slice(good, pos + 1, 63 - pos)
+        expect app_zoxide_core.zx_byte_length(mutated) is 64 to be yes
+        expect app_zoxide_core.zx_constant_time_equal(good, mutated) to be no
+        expect app_zoxide_core.zx_constant_time_equal(mutated, good) to be no
+    end
+    set mixed_case to "0123456789AbCdEf0123456789aBcDeF0123456789AbCdEf0123456789aBcDeF"
+    expect app_zoxide_core.zx_constant_time_equal(good, mixed_case) to be yes
+    set source to files.read("src/modules/app_zoxide_core.rb")
+    set after_marker to text.split(source, "to zx_constant_time_equal(")
+    expect length(after_marker) > 1 to be yes
+    set body to text.split(after_marker[1], "to zx_normalize_path(")[0]
+    expect text.contains(body, "text.index_of(") to be no
+    expect text.contains(body, "zx_hex_nibble") to be no
+    expect text.contains(body, "char_at(") to be no
+end
+

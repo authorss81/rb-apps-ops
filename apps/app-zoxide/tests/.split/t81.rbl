@@ -1,0 +1,35 @@
+test "doctor rebuild reloads latest database under a single lock"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set db_path to home + "/.zx_doctor_rebuild_race.db"
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", db_path + ".rollback.tmp"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set seed to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/doctor/a", rank: 1, last_accessed: 1000}]}
+    expect app_zoxide_core.save_database(seed, db_path, {merge: no, now: 1000}).ok to be yes
+    set stale to app_zoxide_core.open_database(db_path, {now: 1000})
+    expect stale.ok to be yes
+    set added to app_zoxide_core.add_visit(stale.db, "/doctor/concurrent", 2000, {})
+    expect app_zoxide_core.save_database(added.db, db_path, {merge: yes, base: stale.db, now: 2000}).ok to be yes
+    set rebuilt to app_zoxide_core.zx_rebuild_database_locked(db_path, {now: 3000, token: "doctor-race"})
+    expect rebuilt.ok to be yes
+    set final to app_zoxide_core.open_database(db_path, {now: 3000})
+    expect final.ok to be yes
+    expect app_zoxide_core.zx_find_entry(final.db.entries, "/doctor/a") is not nothing to be yes
+    expect app_zoxide_core.zx_find_entry(final.db.entries, "/doctor/concurrent") is not nothing to be yes
+    set held to app_zoxide_core.zx_acquire_lock(db_path + ".lock", "held-rebuild-token")
+    expect held.ok to be yes
+    set blocked to app_zoxide_core.zx_rebuild_database_locked(db_path, {now: 4000, token: "blocked-rebuild"})
+    expect blocked.ok to be no
+    expect text.contains(blocked.message, "lock") to be yes
+    app_zoxide_core.zx_release_lock(held)
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", db_path + ".rollback.tmp"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

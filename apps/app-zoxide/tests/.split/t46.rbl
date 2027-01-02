@@ -1,0 +1,40 @@
+test "integrity key creation locks contention and recovers incomplete keys safely"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set key_path to app_zoxide_core.zx_home_dir() + "/.zx_key_lock_target"
+    set lock_path to key_path + ".lock"
+    for each cleanup_path in [key_path, lock_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    files.write(key_path, "")
+    files.write(lock_path, app_zoxide_core.zx_lock_payload("foreign-key-holder"))
+    set blocked to app_zoxide_core.zx_integrity_key_at(key_path)
+    expect blocked to be ""
+    expect files.exists(lock_path) to be yes
+    expect files.read(key_path) to be ""
+    expect text.contains(files.read(lock_path), "foreign-key-holder") to be yes
+    set stale_key_lock_raw to json.stringify({pid: 99999999, token: "stale-key-holder", started: 1, created: app_zoxide_core.zx_lock_now_seconds() - 1000})
+    set stale_claim_path to lock_path + ".stale." + hash.sha256(stale_key_lock_raw)
+    files.write(lock_path, stale_key_lock_raw)
+    set recovered to app_zoxide_core.zx_integrity_key_at(key_path)
+    expect app_zoxide_core.zx_integrity_key_valid(recovered) to be yes
+    expect files.exists(lock_path) to be no
+    expect files.exists(stale_claim_path) to be no
+    expect app_zoxide_core.zx_integrity_key_at(key_path) to be recovered
+    files.write(lock_path, app_zoxide_core.zx_lock_payload("another-holder"))
+    expect app_zoxide_core.zx_integrity_key_at(key_path) to be recovered
+    expect files.exists(lock_path) to be yes
+    files.delete(lock_path)
+    files.write(key_path, "bad-key\n")
+    expect app_zoxide_core.zx_integrity_key_at(key_path) to be ""
+    expect files.read(key_path) to be "bad-key\n"
+    expect files.exists(lock_path) to be no
+    for each cleanup_path in [key_path, lock_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

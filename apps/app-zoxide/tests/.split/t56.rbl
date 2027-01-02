@@ -1,0 +1,27 @@
+test "HMAC helpers reject oversized key and message inputs before expansion"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set big_key to []
+    set i to 0
+    while i <= 4096
+        set big_key to push(big_key, 65)
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_hmac_sha256_bytes(big_key, [0]) to be ""
+    expect length(app_zoxide_core.zx_hmac_sha256_bytes([65], [0])) to be 64
+    set big_key_text to ""
+    set i to 0
+    while i < 4097
+        set big_key_text to big_key_text + "a"
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_hmac_sha256(big_key_text, "m") to be ""
+    set big_msg to "x"
+    set i to 0
+    while i < 25
+        set big_msg to big_msg + big_msg
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_hmac_sha256("key", big_msg) to be ""
+end
+

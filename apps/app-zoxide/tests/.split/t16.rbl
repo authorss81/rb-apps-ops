@@ -1,0 +1,22 @@
+test "cli option parser handles the full surface and errors"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set options to app_zoxide_core.zx_parse_args(["--db", "x.db", "--now", "1000", "--exclude", "/tmp/*", "--exclude-file", "pats", "--score", "4", "--keys", "down,enter", "--pick", "1", "--list", "--json", "query", "alpha"])
+    expect options.db to be "x.db"
+    expect options.now to be 1000
+    expect length(options.exclusions) to be 1
+    expect length(options.exclude_files) to be 1
+    expect options.score to be 4
+    expect options.keys to be ["down", "enter"]
+    expect options.pick_index to be 1
+    expect options.list to be yes
+    expect options.json to be yes
+    expect options.command to be "query"
+    expect options.args to be ["alpha"]
+    expect length(app_zoxide_core.zx_parse_args(["--exclude"]).errors) to be 1
+    expect length(app_zoxide_core.zx_parse_args(["--db"]).errors) to be 1
+    expect length(app_zoxide_core.zx_parse_args(["--now"]).errors) to be 1
+    expect length(app_zoxide_core.zx_parse_args(["--bogus"]).errors) to be 1
+    expect app_zoxide_core.zx_parse_args(["z", "foo"]).command to be "z"
+    expect app_zoxide_core.zx_parse_args(["--theme=dark"]).errors[0] to be "Unknown option: --theme=dark"
+end

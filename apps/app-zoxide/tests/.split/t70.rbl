@@ -1,0 +1,15 @@
+test "private mode policy rejects setuid setgid and sticky special bits"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set uid to app_zoxide_core.zx_int_value(app_zoxide_core.zx_current_uid())
+    // Decimal 2432/1408/896 are octal 04600/02600/01600 (0600 plus
+    // setuid/setgid/sticky), and must be rejected even though low 9 bits match.
+    for each special_mode in [2432, 1408, 896, 2432 + 128 + 16 + 2, 7777]
+        expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: special_mode, uid: uid}, yes) to be no
+    end
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: 384, uid: uid}, yes) to be yes
+    expect app_zoxide_core.zx_directory_trusted_nonwritable({kind: "directory", is_symlink: no, mode: 448 + 2048, uid: uid}) to be no
+    expect app_zoxide_core.zx_directory_trusted_nonwritable({kind: "directory", is_symlink: no, mode: 448 + 512, uid: uid}) to be no
+    expect app_zoxide_core.zx_directory_trusted_nonwritable({kind: "directory", is_symlink: no, mode: 448, uid: uid}) to be yes
+end
+

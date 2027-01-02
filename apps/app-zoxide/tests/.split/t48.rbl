@@ -1,0 +1,29 @@
+test "regex exclusion compilation shares aggregate work budget and fails closed"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set literal to ""
+    set i to 0
+    while i < 200
+        set literal to literal + "x"
+        set i to i + 1
+    end
+    set patterns to []
+    set i to 0
+    while i < 20
+        set patterns to push(patterns, "/nomatch" + to_text(i) + "/" + literal)
+        set i to i + 1
+    end
+    set prep to app_zoxide_core.zx_prepare_exclusions_budget(patterns, app_zoxide_core.zx_work_budget_new(20000, 2097152))
+    expect prep.budget.exhausted to be yes
+    expect length(prep.prepared) < 20 to be yes
+    set many_patterns to []
+    set i to 0
+    while i < 200
+        set many_patterns to push(many_patterns, "/none" + to_text(i) + "/" + literal)
+        set i to i + 1
+    end
+    set db to {entries: [{path: "/work/safe", rank: 1, last_accessed: now}]}
+    expect length(app_zoxide_core.query_entries(db, "", now, {exclusions: many_patterns})) to be 0
+end
+

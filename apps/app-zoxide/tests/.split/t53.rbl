@@ -1,0 +1,22 @@
+test "oversized query lists are rejected before concatenation grows without bound"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set db to {format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/work/a", rank: 1, last_accessed: now}]}
+    set words to []
+    set i to 0
+    while i < 3000
+        set words to push(words, "a")
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_query_words(words) to be []
+    expect length(app_zoxide_core.query_entries(db, words, now, {})) to be 0
+    set empties to []
+    set i to 0
+    while i < 5000
+        set empties to push(empties, "")
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_query_words(empties) to be []
+    expect length(app_zoxide_core.query_entries(db, empties, now, {})) to be 0
+end

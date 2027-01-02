@@ -1,0 +1,40 @@
+test "concurrent saves merge paths and concurrent increments"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set path to app_zoxide_core.zx_home_dir() + "/.zoxide_concurrent.db"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    if files.exists(path + ".bak") then
+        files.delete(path + ".bak")
+    end
+    set db_a to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/con/a", rank: 1, last_accessed: 1000}]}
+    set db_b to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/con/b", rank: 1, last_accessed: 1000}]}
+    set saved_a to app_zoxide_core.save_database(db_a, path, {merge: no, now: 1000})
+    expect saved_a.ok to be yes
+    set saved_b to app_zoxide_core.save_database(db_b, path, {merge: yes, now: 1000})
+    expect saved_b.ok to be yes
+    set merged to app_zoxide_core.load_database(path)
+    expect length(merged.db.entries) to be 2
+    set same_path to app_zoxide_core.zx_home_dir() + "/.zoxide_concurrent_same.db"
+    if files.exists(same_path) then
+        files.delete(same_path)
+    end
+    if files.exists(same_path + ".bak") then
+        files.delete(same_path + ".bak")
+    end
+    set base to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/same", rank: 1, last_accessed: 1000}]}
+    set base_saved to app_zoxide_core.save_database(base, same_path, {merge: no, now: 1000})
+    expect base_saved.ok to be yes
+    set left to app_zoxide_core.add_visit(base, "/same", 1100, {}).db
+    set right to app_zoxide_core.add_visit(base, "/same", 1200, {}).db
+    expect app_zoxide_core.save_database(left, same_path, {base: base, merge: yes, now: 1100}).ok to be yes
+    expect app_zoxide_core.save_database(right, same_path, {base: base, merge: yes, now: 1200}).ok to be yes
+    set final_state to app_zoxide_core.load_database(same_path)
+    expect final_state.db.entries[0].rank to be 3
+    expect final_state.db.entries[0].last_accessed to be 1200
+    files.delete(path)
+    files.delete(path + ".bak")
+    files.delete(same_path)
+    files.delete(same_path + ".bak")
+end

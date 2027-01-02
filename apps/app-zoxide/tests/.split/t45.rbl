@@ -1,0 +1,21 @@
+test "picker enforces normalized absolute bounded path invariants"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set overlong to "/"
+    set i to 0
+    while i < 4100
+        set overlong to overlong + "a"
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_picker_copy_entry({path: "relative/path", rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_picker_copy_entry({path: "/bad" + bytes.text([0]) + "x", rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_picker_copy_entry({path: "/bad" + bytes.text([27]) + "x", rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_picker_copy_entry({path: "/work/../escape", rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_picker_copy_entry({path: overlong, rank: 1, last_accessed: now}) is nothing to be yes
+    set state to app_zoxide_core.zx_picker_new([{path: "/ok/path", rank: 1, last_accessed: now}, {path: "relative", rank: 2, last_accessed: now}, {path: "/work/../escape", rank: 3, last_accessed: now}], "", now)
+    expect length(state.entries) to be 1
+    expect state.entries[0].path to be "/ok/path"
+    expect state.filtered[0].path to be "/ok/path"
+end
+

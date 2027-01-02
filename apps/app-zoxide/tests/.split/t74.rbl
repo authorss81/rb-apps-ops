@@ -1,0 +1,23 @@
+test "regex class and exclusion prepayments exhaust shared work budget before amplification"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set chars to ""
+    set i to 0
+    while i < 600
+        set chars to chars + "a"
+        set i to i + 1
+    end
+    set cls to "[" + chars + "]"
+    set class_budget to app_zoxide_core.zx_work_budget_new(120, 1000000)
+    set class_res to app_zoxide_core.zx_regex_class_match_charged(cls, "z", no, class_budget)
+    expect class_res.budget.exhausted to be yes
+    expect class_res.budget.steps >= 120 to be yes
+    set big_path to "/" + chars
+    set prep_budget to app_zoxide_core.zx_work_budget_new(100000, 10000000)
+    set prepared to app_zoxide_core.zx_prepare_exclusions_budget(["/" + chars], prep_budget).prepared
+    set ex_budget to app_zoxide_core.zx_work_budget_new(200, 10000000)
+    set ex_res to app_zoxide_core.zx_excluded_prepared_budget(big_path, prepared, ex_budget)
+    expect ex_res.excluded to be yes
+    expect ex_res.budget.exhausted to be yes
+end
+

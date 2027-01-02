@@ -1,0 +1,21 @@
+test "namespace policy blocks nested state targets across create claim lock and restore"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set nested to home + "/.ssh/authorized_keys"
+    expect app_zoxide_core.zx_private_state_path_trusted(nested) to be no
+    expect app_zoxide_core.zx_create_private_file(nested, "deny") to be no
+    expect app_zoxide_core.zx_claim_create(nested, "claim-token").ok to be no
+    expect app_zoxide_core.zx_lock_gate_acquire(nested, "gate-token").ok to be no
+    expect app_zoxide_core.zx_acquire_lock_hooked(nested + ".lock", "lock-token", {}).ok to be no
+    expect app_zoxide_core.zx_write_text_atomic(nested, "deny", "tok").ok to be no
+    expect files.exists(home + "/.ssh") to be no
+    set key_nested to home + "/.zoxide.key.evil"
+    expect app_zoxide_core.zx_private_state_path_trusted(key_nested) to be no
+    expect app_zoxide_core.zx_create_private_file(key_nested, "deny") to be no
+    expect files.exists(key_nested) to be no
+    expect app_zoxide_core.zx_state_root_path_allowed("/var/home/alice/.zoxide.db") to be yes
+    expect app_zoxide_core.zx_state_root_path_allowed("/var/lib/alice/.zoxide.db") to be no
+    expect app_zoxide_core.zx_state_root_path_allowed("/var/tmp/.zoxide.db") to be no
+end
+

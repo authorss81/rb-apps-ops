@@ -1,0 +1,68 @@
+test "real filesystem symlinks are rejected for save export open backup and quarantine"
+    import app_zoxide_core
+    set fixture to to_text(path.resolve("tests/fixtures/real_symlink_state"))
+    expect app_zoxide_core.zx_test_os_provider_default(fixture) to be yes
+    set target to fixture + "/target"
+    set expected_target to "secret-target\n"
+    expect files.read(target) to be expected_target
+    set save_link to fixture + "/.zoxide.save_target"
+    set export_link to fixture + "/.zoxide.export_target"
+    set open_link to fixture + "/.zoxide.open_target"
+    set quarantine_link to fixture + "/.zx_quarantine_target"
+    set backup_db to fixture + "/.zoxide.backup_target"
+    set recover_db to fixture + "/.zoxide.recover_target"
+    for each link_path in [save_link, export_link, open_link, quarantine_link, backup_db + ".bak", recover_db + ".bak"]
+        set link_stat to path.lstat(link_path)
+        expect link_stat.kind to be "symlink"
+        expect link_stat.is_symlink to be yes
+    end
+    for each cleanup_path in [fixture + "/.zoxide.key", fixture + "/.zoxide.key.lock", backup_db, backup_db + ".lock", backup_db + ".rollback.tmp", recover_db, recover_db + ".lock", recover_db + ".rollback.tmp"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set db to app_zoxide_core.zx_empty_db(1000)
+    set saved to app_zoxide_core.save_database(db, save_link, {merge: no, now: 1000})
+    expect saved.ok to be no
+    expect files.read(target) to be expected_target
+    set exported to app_zoxide_core.export_database(db, export_link, {token: "real-sym-export"})
+    expect exported.ok to be no
+    expect files.read(target) to be expected_target
+    set opened_link to app_zoxide_core.open_database(open_link, {now: 1000})
+    expect opened_link.ok to be no
+    expect files.read(target) to be expected_target
+    expect app_zoxide_core.zx_quarantine(quarantine_link, "raw", "real-sym-quarantine") to be ""
+    expect files.read(target) to be expected_target
+    expect path.lstat(quarantine_link).kind to be "symlink"
+    // Backup symlink: save must fail before replacing the live database.
+    set first to app_zoxide_core.save_database(db, backup_db, {merge: no, backup: yes, token: "real-backup-1", now: 1000})
+    expect first.ok to be yes
+    set before_backup_failure to files.read(backup_db)
+    set changed to app_zoxide_core.add_visit(db, "/backup/change", 2000, {})
+    set second to app_zoxide_core.save_database(changed.db, backup_db, {merge: no, backup: yes, token: "real-backup-2", now: 2000})
+    expect second.ok to be no
+    expect files.read(backup_db) to be before_backup_failure
+    expect files.read(target) to be expected_target
+    // Corrupt database with a symlink backup must fail closed without
+    // quarantining the corrupt database or following the backup symlink.
+    files.write(recover_db, "corrupt-real-backup")
+    set recovered to app_zoxide_core.open_database(recover_db, {now: 3000})
+    expect recovered.ok to be no
+    expect recovered.source to be "backup"
+    expect text.contains(recovered.message, "backup") to be yes
+    expect files.read(recover_db) to be "corrupt-real-backup"
+    expect files.read(target) to be expected_target
+    set found_quarantine to no
+    for each entry in path.list(fixture)
+        if text.contains(to_text(entry), ".zoxide.recover_target.corrupt.") then
+            set found_quarantine to yes
+        end
+    end
+    expect found_quarantine to be no
+    for each cleanup_path in [fixture + "/.zoxide.key", fixture + "/.zoxide.key.lock", backup_db, backup_db + ".lock", backup_db + ".rollback.tmp", recover_db, recover_db + ".lock", recover_db + ".rollback.tmp"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

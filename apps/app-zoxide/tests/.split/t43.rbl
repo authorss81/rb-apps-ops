@@ -1,0 +1,62 @@
+test "lock race simulations verify stale claim takeover tombstone restores and pid reuse"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set lock_payload to app_zoxide_core.zx_lock_payload("payload-token")
+    expect text.contains(lock_payload, "\"pid\"") to be yes
+    expect text.contains(lock_payload, "\"token\"") to be yes
+    expect text.contains(lock_payload, "\"started\"") to be yes
+    expect text.contains(lock_payload, "\"created\"") to be yes
+    expect text.contains(lock_payload, "payload-token") to be yes
+    set lock_path to app_zoxide_core.zx_home_dir() + "/.zx_race.lock"
+    set claim_path to app_zoxide_core.zx_home_dir() + "/.zx_race.claim"
+    for each cleanup_path in [lock_path, claim_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set fresh_created to app_zoxide_core.zx_lock_now_seconds()
+    expect app_zoxide_core.zx_lock_owner_stale_eval({pid: 123, started: 500, created: fresh_created}, yes, 500) to be no
+    expect app_zoxide_core.zx_lock_owner_stale_eval({pid: 123, started: 500, created: fresh_created}, yes, 501) to be yes
+    expect app_zoxide_core.zx_lock_owner_stale_eval({pid: 123, started: 500, created: fresh_created}, no, nothing) to be yes
+    expect app_zoxide_core.zx_lock_owner_stale_eval({pid: 123}, yes, 501) to be no
+    // Lease age never overrides a proven live PID and start-time match.
+    expect app_zoxide_core.zx_lock_owner_stale_eval({pid: 123, started: 500, created: fresh_created - 1000}, yes, 500) to be no
+    expect app_zoxide_core.zx_lock_owner_stale_eval({pid: 123, started: 500, created: fresh_created + 999999}, yes, 500) to be no
+    expect app_zoxide_core.zx_lock_owner_stale_eval({pid: 1, started: 1, created: fresh_created - 1000}, yes, 1) to be no
+    expect app_zoxide_core.zx_lock_owner_stale_eval({pid: 1, started: 1, created: fresh_created}, yes, 1) to be no
+    expect app_zoxide_core.zx_lock_owner_stale_eval({pid: 1, started: 1, created: fresh_created + 3600}, yes, 1) to be no
+    expect app_zoxide_core.zx_lock_owner_stale_eval({pid: 0, started: 1, created: fresh_created}, yes, 2) to be no
+    expect app_zoxide_core.zx_lock_owner_stale_eval(nothing, no, nothing) to be no
+    expect app_zoxide_core.zx_claim_create(claim_path, "claim-one").ok to be yes
+    expect app_zoxide_core.zx_claim_create(claim_path, "claim-two").ok to be no
+    files.write(claim_path, json.stringify({pid: 99999999, token: "dead-claim", started: 1, created: 1000}))
+    expect app_zoxide_core.zx_reap_stale_claim(claim_path) to be yes
+    expect files.exists(claim_path) to be no
+    files.write(claim_path, json.stringify({pid: app_zoxide_core.zx_current_pid(), token: "live-claim", started: app_zoxide_core.zx_proc_start_time(app_zoxide_core.zx_current_pid()), created: floor(time.now().seconds)}))
+    expect app_zoxide_core.zx_reap_stale_claim(claim_path) to be no
+    expect files.exists(claim_path) to be yes
+    files.delete(claim_path)
+    set stale_raw to json.stringify({pid: 99999999, token: "stale-token", started: 1, created: 1000})
+    set fresh_claim to json.stringify({pid: app_zoxide_core.zx_current_pid(), token: "fresh-claim", started: app_zoxide_core.zx_proc_start_time(app_zoxide_core.zx_current_pid()), created: app_zoxide_core.zx_lock_now_seconds()})
+    files.write(lock_path, stale_raw)
+    set claim_race to app_zoxide_core.zx_acquire_lock_hooked(lock_path, "racer", {replace_before_claim: fresh_claim})
+    expect claim_race.ok to be no
+    expect files.exists(lock_path) to be yes
+    expect text.contains(files.read(lock_path), "fresh-claim") to be yes
+    files.delete(lock_path)
+    set fresh_steal to json.stringify({pid: app_zoxide_core.zx_current_pid(), token: "fresh-steal", started: app_zoxide_core.zx_proc_start_time(app_zoxide_core.zx_current_pid()), created: app_zoxide_core.zx_lock_now_seconds()})
+    files.write(lock_path, stale_raw)
+    set steal_race to app_zoxide_core.zx_acquire_lock_hooked(lock_path, "stealer", {replace_before_steal_rename: fresh_steal})
+    expect steal_race.ok to be no
+    expect files.exists(lock_path) to be yes
+    expect text.contains(files.read(lock_path), "fresh-steal") to be yes
+    files.delete(lock_path)
+    set held to app_zoxide_core.zx_acquire_lock_hooked(lock_path, "orig-token", {})
+    expect held.ok to be yes
+    set fresh_release to json.stringify({pid: app_zoxide_core.zx_current_pid(), token: "fresh-release", started: app_zoxide_core.zx_proc_start_time(app_zoxide_core.zx_current_pid()), created: app_zoxide_core.zx_lock_now_seconds()})
+    app_zoxide_core.zx_release_lock_hooked(held, {replace_before_release_rename: fresh_release})
+    expect files.exists(lock_path) to be yes
+    expect text.contains(files.read(lock_path), "fresh-release") to be yes
+    files.delete(lock_path)
+end
+

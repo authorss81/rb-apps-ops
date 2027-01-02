@@ -1,0 +1,27 @@
+test "atomic replacement hooks preserve both raced pre-detach and post-detach files"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set target to home + "/.zx_gate_atomic.db"
+    set swapped to home + "/.zx_gate_atomic_swap.db"
+    for each cleanup_path in [target, swapped]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    expect app_zoxide_core.zx_create_private_file(target, "original-bytes") to be yes
+    expect app_zoxide_core.zx_create_private_file(swapped, "swapped-before-detach") to be yes
+    set before_race to app_zoxide_core.zx_write_text_atomic_inner_hooked(target, "new-bytes", "tok-before", {replace_before_detach: swapped})
+    expect before_race.ok to be no
+    expect files.exists(target) to be yes
+    expect files.read(target) to be "swapped-before-detach"
+    expect files.exists(swapped) to be no
+    files.delete(target)
+    expect app_zoxide_core.zx_create_private_file(target, "original-again") to be yes
+    set after_race to app_zoxide_core.zx_write_text_atomic_inner_hooked(target, "new-again", "tok-after", {replace_after_detach: "raced-after-detach"})
+    expect after_race.ok to be no
+    expect files.exists(target) to be yes
+    expect files.read(target) to be "raced-after-detach"
+    files.delete(target)
+end
+

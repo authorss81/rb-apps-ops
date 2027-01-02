@@ -1,0 +1,53 @@
+test "anchored bounded reads pin descriptors and enforce identity and size caps"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set path to app_zoxide_core.zx_home_dir() + "/.zx_anchored_adv.txt"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    files.write(path, "line-one\nline-two\n")
+    set read_ok to app_zoxide_core.zx_read_bounded_regular_file(path, 4096)
+    expect read_ok.ok to be yes
+    expect read_ok.text to be "line-one\nline-two"
+    expect read_ok.path to be path
+    set read_small to app_zoxide_core.zx_read_bounded_regular_file(path, 4)
+    expect read_small.ok to be no
+    expect read_small.too_large to be yes
+    expect app_zoxide_core.zx_read_bounded_regular_file("", 1024).ok to be no
+    expect app_zoxide_core.zx_read_bounded_regular_file(path + ".missing", 1024).missing to be yes
+    // Every bounded-reader public boundary rejects non-finite/non-integer,
+    // negative, string and over-cap limits with a structured error instead of
+    // letting raw comparisons or clamping bypass caps.
+    for each bad_limit in [-1, -0.5, 1.5, "4096", nothing, 20000000, 16777217]
+        set bad_read to app_zoxide_core.zx_read_bounded_regular_file(path, bad_limit)
+        expect bad_read.ok to be no
+        expect bad_read.invalid_limit to be yes
+        expect text.contains(bad_read.message, "invalid read limit") to be yes
+        set bad_anchored to app_zoxide_core.zx_read_anchored_regular_hooked(path, bad_limit, {})
+        expect bad_anchored.ok to be no
+        expect bad_anchored.invalid_limit to be yes
+        expect app_zoxide_core.zx_read_bounded_text(path, bad_limit) is "" to be yes
+        set bad_stream to app_zoxide_core.zx_str_stream_fd_text(path, bad_limit)
+        expect bad_stream.ok to be no
+        expect bad_stream.invalid_limit to be yes
+    end
+    set zero_read to app_zoxide_core.zx_read_bounded_regular_file(path, 0)
+    expect zero_read.ok to be no
+    expect zero_read.too_large to be yes
+    set cap_read to app_zoxide_core.zx_read_bounded_regular_file(path, 16777216)
+    expect cap_read.ok to be yes
+    set bad_handle to files.open_lines(path)
+    set bad_handle_read to app_zoxide_core.zx_read_handle_bounded_text(bad_handle, 1.5)
+    files.close(bad_handle)
+    expect bad_handle_read.ok to be no
+    set bad_stream_read to app_zoxide_core.zx_read_stream_bounded_text(path, "nan")
+    expect bad_stream_read.ok to be no
+    expect app_zoxide_core.zx_valid_read_limit("nan") is nothing to be yes
+    expect app_zoxide_core.zx_valid_read_limit(1.5) is nothing to be yes
+    expect app_zoxide_core.zx_valid_read_limit(-1) is nothing to be yes
+    expect app_zoxide_core.zx_valid_read_limit(16777217) is nothing to be yes
+    expect app_zoxide_core.zx_valid_read_limit(16777216) to be 16777216
+    expect app_zoxide_core.zx_valid_read_limit(0) to be 0
+    files.delete(path)
+end
+

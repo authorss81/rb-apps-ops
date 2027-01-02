@@ -1,0 +1,16 @@
+test "path containment rejects traversal dot segments and malformed lexical paths"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    expect app_zoxide_core.zx_path_under_root("/root", "/root") to be yes
+    expect app_zoxide_core.zx_path_under_root("/root/a/b", "/root") to be yes
+    expect app_zoxide_core.zx_path_under_root("/root/../etc", "/root") to be no
+    expect app_zoxide_core.zx_path_under_root("/root/./a", "/root") to be no
+    expect app_zoxide_core.zx_path_under_root("/root/..", "/root") to be no
+    expect app_zoxide_core.zx_path_under_root("/root//a", "/root") to be no
+    expect app_zoxide_core.zx_path_under_root("/root/", "/root") to be no
+    expect app_zoxide_core.zx_path_under_root("/rooted/a", "/root") to be no
+    expect app_zoxide_core.zx_path_under_root("/root/a/../..", "/root") to be no
+    expect app_zoxide_core.zx_path_under_root("/a/../root/x", "/root") to be no
+    expect app_zoxide_core.zx_path_under_root("/root", "/root/../root") to be no
+end
+

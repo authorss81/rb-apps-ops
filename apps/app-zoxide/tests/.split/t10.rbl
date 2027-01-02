@@ -1,0 +1,34 @@
+test "a valid backup restores after corruption"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set path to app_zoxide_core.zx_home_dir() + "/.zoxide_backup.db"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    if files.exists(path + ".bak") then
+        files.delete(path + ".bak")
+    end
+    set db1 to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/backup/a", rank: 1, last_accessed: 1000}]}
+    set db2 to {format: "app-zoxide-db", version: 1, updated: 2000, entries: [{path: "/backup/a", rank: 2, last_accessed: 2000}]}
+    set save1 to app_zoxide_core.save_database(db1, path, {merge: no, now: 1000})
+    expect save1.ok to be yes
+    set save2 to app_zoxide_core.save_database(db2, path, {merge: no, now: 2000})
+    expect save2.ok to be yes
+    expect files.exists(path + ".bak") to be yes
+    files.write(path, "completely broken")
+    set opened to app_zoxide_core.open_database(path, {now: 3000})
+    expect opened.ok to be yes
+    expect opened.corrupt to be yes
+    expect opened.recovered to be yes
+    expect opened.source to be "backup"
+    expect length(opened.db.entries) to be 1
+    expect opened.db.entries[0].path to be "/backup/a"
+    expect opened.db.entries[0].rank to be 1
+    files.delete(path)
+    files.delete(path + ".bak")
+    if opened.quarantine is not "" then
+        if files.exists(opened.quarantine) then
+            files.delete(opened.quarantine)
+        end
+    end
+end

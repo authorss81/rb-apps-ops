@@ -1,0 +1,31 @@
+test "entrypoint wrapper delegates to CLI and source wiring uses validated exit code"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set version_entry to app_zoxide_core.zx_entrypoint_argv(["--version"])
+    expect version_entry.exit_code to be 0
+    expect version_entry.result.ok to be yes
+    expect text.contains(version_entry.result.output, "app-zoxide") to be yes
+    set alias_entry to app_zoxide_core.entrypoint(["--version"])
+    expect alias_entry.exit_code to be 0
+    set bad_entry to app_zoxide_core.zx_entrypoint_argv(["--definitely-invalid"])
+    expect bad_entry.exit_code to be 2
+    expect bad_entry.result.ok to be no
+    set db_path to app_zoxide_core.zx_home_dir() + "/.zx_entrypoint.db"
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set missing_entry to app_zoxide_core.zx_entrypoint_argv(["--db", db_path, "--now", "1000", "query", "missing"])
+    expect missing_entry.exit_code to be 1
+    expect missing_entry.result.ok to be no
+    set source to files.read("src/app-zoxide.rb")
+    expect text.contains(source, "app_zoxide_core.entrypoint(sys.argv())") to be yes
+    expect text.contains(source, "sys.exit(zx_entry.exit_code)") to be yes
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

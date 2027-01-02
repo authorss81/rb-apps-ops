@@ -1,0 +1,47 @@
+test "legacy newline and CR paths cannot inject extra CLI output records"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set bs to bytes.text([92])
+    set nl to bytes.text([10])
+    set cr to bytes.text([13])
+    set legacy_file to app_zoxide_core.zx_home_dir() + "/.zx_adv_inject_legacy.txt"
+    set db_path to app_zoxide_core.zx_home_dir() + "/.zx_adv_inject.db"
+    for each cleanup_path in [legacy_file, db_path, db_path + ".bak"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    // Real raw LF and CR line breaks are rejected, and escaped legacy
+    // newline/CR sequences must not re-introduce raw controls into stored paths.
+    for each injected_line in ["/safe" + nl + "injected|1|1000" + nl + "/other|2|1000" + nl, "/safe" + cr + "injected|1|1000" + nl + "/other|2|1000" + nl, "/safe" + bs + "ninjected|1|1000" + nl + "/other|2|1000" + nl, "/safe" + bs + "rinjected|1|1000" + nl + "/other|2|1000" + nl]
+        files.write(legacy_file, injected_line)
+        set imported to app_zoxide_core.import_database(legacy_file, {db: db_path, now: 2000})
+        expect imported.ok to be no
+        if files.exists(db_path) then
+            set listed_bad to app_zoxide_core.main(["--db", db_path, "--now", "3000", "list"])
+            expect text.contains(listed_bad.output, "injected") to be no
+        end
+    end
+    // Literal backslash-n remains distinguishable from a real newline.
+    files.write(legacy_file, "/safe" + bs + bs + "ninjected|1|1000" + nl + "/other|2|1000" + nl)
+    set imported_literal to app_zoxide_core.import_database(legacy_file, {db: db_path, now: 2000})
+    expect imported_literal.ok to be yes
+    expect imported_literal.imported to be 2
+    set listed to app_zoxide_core.main(["--db", db_path, "--now", "3000", "list"])
+    expect listed.ok to be yes
+    expect length(text.split(listed.output, nl)) to be 2
+    expect text.contains(listed.output, "safe" + bs + "ninjected") to be yes
+    set queried to app_zoxide_core.main(["--db", db_path, "--now", "3000", "query", "safe"])
+    expect queried.ok to be yes
+    expect length(text.split(queried.output, nl)) to be 1
+    expect queried.output to be "/safe" + bs + "ninjected"
+    set direct to app_zoxide_core.zx_sanitize_output("one" + nl + "two")
+    expect length(text.split(direct, nl)) to be 1
+    expect text.contains(direct, bs + "n") to be yes
+    for each cleanup_path in [legacy_file, db_path, db_path + ".bak"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

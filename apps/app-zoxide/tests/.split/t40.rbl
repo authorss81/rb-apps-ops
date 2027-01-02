@@ -1,0 +1,41 @@
+test "private path policy fails closed without metadata and rejects shared roots"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set my_uid to app_zoxide_core.zx_int_value(app_zoxide_core.zx_current_uid())
+    expect app_zoxide_core.zx_stat_private_compatible({kind: "file", is_symlink: no}) to be no
+    expect app_zoxide_core.zx_stat_private_compatible({kind: "file", is_symlink: no, mode: 384}) to be no
+    expect app_zoxide_core.zx_stat_private_compatible({kind: "file", is_symlink: no, uid: my_uid}) to be no
+    expect app_zoxide_core.zx_stat_private_compatible({kind: "file", is_symlink: no, mode: 384, uid: my_uid}) to be yes
+    expect app_zoxide_core.zx_stat_private_compatible({kind: "file", is_symlink: no, mode: 420, uid: my_uid}) to be no
+    expect app_zoxide_core.zx_directory_trusted_compatible({kind: "directory", is_symlink: no}) to be no
+    expect app_zoxide_core.zx_directory_trusted_compatible({kind: "directory", is_symlink: no, mode: 493}) to be no
+    expect app_zoxide_core.zx_directory_trusted_compatible({kind: "directory", is_symlink: no, uid: my_uid}) to be no
+    expect app_zoxide_core.zx_directory_trusted_compatible({kind: "directory", is_symlink: no, mode: 493, uid: my_uid}) to be yes
+    expect app_zoxide_core.zx_directory_trusted_compatible({kind: "directory", is_symlink: no, mode: 511, uid: my_uid}) to be no
+    for each bad_path in ["/tmp/.zoxide.db", "/var/tmp/.zoxide.db", "/dev/shm/.zoxide.db", "/srv/.zoxide.db", "/opt/zoxide/.zoxide.db", "/mnt/share/.zoxide.db", "/media/usb/.zoxide.db", "/home/someone/.zoxide.db", "/root/.zoxide.db", "/etc/zoxide.db", "/proc/self/.zoxide.db", "/sys/zoxide.db", "/dev/null"]
+        expect app_zoxide_core.zx_private_state_path_trusted(bad_path) to be no
+        expect app_zoxide_core.zx_parent_path_trusted(bad_path) to be no
+    end
+    expect app_zoxide_core.zx_stat_private_for_path("/tmp/.zoxide.key", {kind: "file", is_symlink: no}) to be no
+    expect app_zoxide_core.zx_stat_private_for_path("/srv/.zoxide.key", {kind: "file", is_symlink: no}) to be no
+    set key_path to app_zoxide_core.zx_integrity_key_path()
+    set home to app_zoxide_core.zx_home_dir()
+    expect app_zoxide_core.zx_stat_private_for_path(key_path, {kind: "file", is_symlink: no}) to be no
+    expect app_zoxide_core.zx_stat_private_for_path(key_path, {kind: "file", is_symlink: no, mode: 384, uid: 1001}) to be yes
+    expect app_zoxide_core.zx_stat_private_for_path(key_path, {kind: "file", is_symlink: yes, mode: 384, uid: 1001}) to be no
+    expect app_zoxide_core.zx_stat_private_for_path(key_path, {kind: "directory", is_symlink: no, mode: 384, uid: 1001}) to be no
+    expect app_zoxide_core.zx_state_root_trusted(home) to be yes
+    set runtime_root to "/run/user/" + app_zoxide_core.zx_current_uid()
+    expect app_zoxide_core.zx_state_root_trusted(runtime_root) to be no
+    set provider to app_zoxide_core.zx_test_os_provider_get()
+    set provider.directories to [runtime_root]
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    expect app_zoxide_core.zx_state_root_trusted(runtime_root) to be yes
+    expect app_zoxide_core.zx_state_root_trusted("/srv/share") to be no
+    expect app_zoxide_core.zx_test_os_provider_set(nothing) to be yes
+    expect app_zoxide_core.zx_home_dir() to be ""
+    expect app_zoxide_core.zx_state_root_trusted(home) to be no
+    expect app_zoxide_core.zx_parent_path_trusted(home + "/.zoxide.db") to be no
+    expect app_zoxide_core.zx_private_state_path_trusted(key_path) to be no
+end
+

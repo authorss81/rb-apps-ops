@@ -1,0 +1,47 @@
+test "adversarial regex constructs are rejected and pure matcher is bounded"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set bs to bytes.text([92])
+    set ob to "{"
+    set cb to "}"
+    set unsafe_patterns to ["(?=a)", "(?!a)", "(?<=a)", "(?<!a)", "(?:a)", "(?i:a)", "(?<name>a)", "(a)" + bs + "1", bs + "1", "a" + ob + "1,2" + cb + ob + "3" + cb, "(a+)+$", "(a|aa)+$", "((a+))+$", "a**", "a++", "a+*", "*a", "(", ")", "[", "]", "}", "a" + ob + "1,17" + cb, "a" + ob + "17" + cb, "a" + ob + "1,2" + cb + "b" + ob + "3,4" + cb + "c" + ob + "5,6" + cb, ""]
+    for each pat in unsafe_patterns
+        expect app_zoxide_core.zx_regex_pattern_safe(pat) to be no
+    end
+    set deep to ""
+    set i to 0
+    while i < 40
+        set deep to deep + "("
+        set i to i + 1
+    end
+    set deep to deep + "a"
+    set i to 0
+    while i < 40
+        set deep to deep + ")"
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_regex_pattern_safe(deep) to be no
+    expect app_zoxide_core.zx_regex_match_safe("/work/123", "/work/" + bs + "d+") to be yes
+    expect app_zoxide_core.zx_regex_match_safe("/work/abc", "/work/" + bs + "d+") to be no
+    expect app_zoxide_core.zx_regex_match_safe("abc123", "c[0-9]+$") to be yes
+    expect app_zoxide_core.zx_regex_match_safe("/a/b", "/a.b") to be yes
+    expect app_zoxide_core.zx_regex_match_safe("ba", "^a") to be no
+    expect app_zoxide_core.zx_regex_match_safe("ba", "a$") to be yes
+    expect app_zoxide_core.zx_regex_match_safe("aaab", "a?b") to be yes
+    expect app_zoxide_core.zx_regex_match_safe("ab", "a*b") to be yes
+    expect app_zoxide_core.zx_regex_match_safe("b", "a*b") to be yes
+    expect app_zoxide_core.zx_regex_match_safe("aaa", "^a+$") to be yes
+    expect app_zoxide_core.zx_regex_match_safe("/x/ABC123", "[A-Z][0-9]" + ob + "3" + cb) to be yes
+    expect app_zoxide_core.zx_regex_match_safe("/x/abc123", "[A-Z][0-9]" + ob + "3" + cb) to be no
+    expect app_zoxide_core.zx_regex_match_safe("baaa", "(a)" + ob + "1,2" + cb + "$") to be yes
+    expect app_zoxide_core.zx_regex_match_safe("baaaa", "^(a)" + ob + "1,2" + cb + "$") to be no
+    set long_path to "/"
+    set i to 0
+    while i < 1200
+        set long_path to long_path + "a"
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_excluded(long_path, ["a*z"]) to be no
+    expect app_zoxide_core.zx_excluded("/work/safe", ["(?=a)", "a+*", "(a+)+$"]) to be no
+end
+

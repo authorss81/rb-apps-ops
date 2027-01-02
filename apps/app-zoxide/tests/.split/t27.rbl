@@ -1,0 +1,61 @@
+test "database authentication is keyed strict and rejects unchecksummed payloads"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set key1 to app_zoxide_core.zx_integrity_key()
+    set key2 to app_zoxide_core.zx_integrity_key()
+    expect app_zoxide_core.zx_byte_length(key1) >= 32 to be yes
+    expect key1 is key2 to be yes
+    set key_path to app_zoxide_core.zx_integrity_key_path()
+    expect text.starts_with(key_path, "/") to be yes
+    set key_stat to app_zoxide_core.zx_lstat_safe(key_path)
+    expect key_stat is not nothing to be yes
+    expect key_stat.kind to be "file"
+    expect key_stat.is_symlink to be no
+    expect app_zoxide_core.zx_private_state_path_trusted(key_path) to be yes
+    expect app_zoxide_core.zx_private_state_path_trusted("/tmp/.zoxide.key") to be no
+    expect app_zoxide_core.zx_private_state_path_trusted("/dev/shm/.zoxide.key") to be no
+    set symlink_path to app_zoxide_core.zx_home_dir() + "/.zx_auth_symlink"
+    set provider to app_zoxide_core.zx_test_os_provider_get()
+    set provider.symlinks to [symlink_path]
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    set symlink_stat to app_zoxide_core.zx_lstat_safe(symlink_path)
+    expect symlink_stat.is_symlink to be yes
+    expect app_zoxide_core.zx_stat_private_ok(symlink_stat, yes) to be no
+    expect app_zoxide_core.zx_stat_private_ok(app_zoxide_core.zx_lstat_safe("tests"), yes) to be no
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: 420}, yes) to be no
+    set my_uid to app_zoxide_core.zx_int_value(app_zoxide_core.zx_current_uid())
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no}, yes) to be no
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: 384}, yes) to be no
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: 384, uid: my_uid}, yes) to be yes
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: 384, uid: 999999}, yes) to be no
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, uid: 999999}, yes) to be no
+    set db to {format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/auth/a", rank: 2, last_accessed: now}]}
+    set rendered to app_zoxide_core.format_database(db)
+    set marker to text.index_of(rendered, "\n")
+    set header to text.slice(rendered, 0, marker)
+    set body to text.slice(rendered, marker + 1, length(rendered) - marker - 1)
+    expect app_zoxide_core.parse_database(rendered, now).ok to be yes
+    expect text.contains(header, hash.sha256(body)) to be no
+    set unkeyed to "app-zoxide-db 1 " + hash.sha256(body) + "\n" + body
+    set forged to app_zoxide_core.parse_database(unkeyed, now)
+    expect forged.ok to be no
+    expect forged.corrupt to be yes
+    set wrong_version to "app-zoxide-db 2 " + text.slice(header, length("app-zoxide-db 1 "), length(header) - length("app-zoxide-db 1 ")) + "\n" + body
+    set version_result to app_zoxide_core.parse_database(wrong_version, now)
+    expect version_result.ok to be no
+    expect text.contains(version_result.message, "unsupported database version") to be yes
+    set stripped to app_zoxide_core.parse_database(body, now)
+    expect stripped.ok to be no
+    expect stripped.corrupt to be yes
+    expect text.contains(stripped.message, "unchecksummed JSON") to be yes
+    set array_json to app_zoxide_core.parse_database("[{\"path\":\"/auth/a\",\"rank\":1,\"last_accessed\":1}]", now)
+    expect array_json.ok to be no
+    expect array_json.corrupt to be yes
+    set tampered_body to text.replace(body, "/auth/a", "/auth/b")
+    set tampered to "app-zoxide-db 1 " + text.slice(header, length("app-zoxide-db 1 "), 64) + "\n" + tampered_body
+    expect app_zoxide_core.parse_database(tampered, now).ok to be no
+    set legacy to app_zoxide_core.parse_database("/auth/legacy|3|900\n", now)
+    expect legacy.ok to be yes
+    expect legacy.legacy to be yes
+end

@@ -1,0 +1,52 @@
+test "exclusion budgets and grouped regexes are bounded and fail closed"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    expect app_zoxide_core.zx_regex_match_safe("/var/foo", "^(/tmp|/var)/") to be yes
+    expect app_zoxide_core.zx_regex_match_safe("/home/foo", "^(/tmp|/var)/") to be no
+    expect app_zoxide_core.is_excluded("/var/foo", ["^(/tmp|/var)/"]) to be yes
+    expect app_zoxide_core.is_excluded("/tmp/foo", ["^(/tmp|/var)/"]) to be yes
+    expect app_zoxide_core.is_excluded("/home/foo", ["^(/tmp|/var)/"]) to be no
+    expect app_zoxide_core.is_excluded("/aaaa", ["(a){1,2}$"]) to be yes
+    expect app_zoxide_core.is_excluded("/safe", ["(a+)+$"]) to be no
+    set patterns to []
+    set i to 0
+    while i < 100
+        set patterns to push(patterns, "/nomatch" + to_text(i) + "/*")
+        set i to i + 1
+    end
+    set entries to []
+    set i to 0
+    while i < 220
+        set entries to push(entries, {path: "/work/item" + to_text(i), rank: 1, last_accessed: now})
+        set i to i + 1
+    end
+    set db to {entries: entries}
+    set bounded to app_zoxide_core.query_entries(db, "", now, {exclusions: patterns})
+    expect length(bounded) to be 0
+    set small_db to {entries: [{path: "/work/one", rank: 1, last_accessed: now}, {path: "/work/two", rank: 1, last_accessed: now}]}
+    set small_patterns to ["/nomatch/*", "/also-nomatch/*"]
+    expect length(app_zoxide_core.query_entries(small_db, "", now, {exclusions: small_patterns})) to be 2
+    set long_path to "/"
+    set i to 0
+    while i < 2500
+        set long_path to long_path + "a"
+        set i to i + 1
+    end
+    set long_entries to []
+    set i to 0
+    while i < 80
+        set long_entries to push(long_entries, {path: long_path, rank: 1, last_accessed: now})
+        set i to i + 1
+    end
+    set step_bounded to app_zoxide_core.query_entries({entries: long_entries}, "", now, {exclusions: ["a*z"]})
+    expect length(step_bounded) to be 0
+    set capped_patterns to []
+    set i to 0
+    while i < 2050
+        set capped_patterns to push(capped_patterns, "/nomatch-pattern")
+        set i to i + 1
+    end
+    expect length(app_zoxide_core.query_entries(small_db, "", now, {exclusions: capped_patterns})) to be 0
+end
+

@@ -1,0 +1,42 @@
+test "grapheme backspace handles VS16 keycaps modifiers tags Hangul Indic and CRLF clusters"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set state to app_zoxide_core.zx_picker_new([{path: "/p/a", rank: 1, last_accessed: now}], "", now)
+    set vs16 to bytes.text([239, 184, 143])
+    set keycap_base to bytes.text([49, 239, 184, 143, 226, 131, 163])
+    set heart_vs16 to bytes.text([226, 157, 164, 239, 184, 143])
+    set skin_tone to bytes.text([240, 159, 145, 141, 240, 159, 143, 189])
+    set tag_flag to bytes.text([240, 159, 143, 180, 243, 160, 129, 167, 243, 160, 129, 191])
+    set hangul to bytes.text([225, 132, 128, 225, 133, 161, 225, 134, 168])
+    set indic to bytes.text([224, 164, 149, 224, 165, 141, 224, 164, 183])
+    set ri_a to bytes.text([240, 159, 135, 166])
+    set ri_b to bytes.text([240, 159, 135, 167])
+    set two_flags to ri_a + ri_b + ri_a + ri_b
+    for each cluster in [keycap_base, heart_vs16, skin_tone, hangul, indic]
+        set typed to app_zoxide_core.zx_picker_apply(state, cluster)
+        expect typed.query is cluster to be yes
+        set cut to app_zoxide_core.zx_picker_apply(typed, "backspace")
+        expect cut.query is "" to be yes
+    end
+    set tag_typed to app_zoxide_core.zx_picker_apply(state, tag_flag)
+    expect tag_typed.query is tag_flag to be yes
+    expect app_zoxide_core.zx_text_has_control("/emoji/" + tag_flag) to be no
+    set tag_cut to app_zoxide_core.zx_picker_apply(tag_typed, "backspace")
+    expect tag_cut.query is "" to be yes
+    set flags_typed to app_zoxide_core.zx_picker_apply(state, two_flags)
+    set flags_cut to app_zoxide_core.zx_picker_apply(flags_typed, "backspace")
+    expect flags_cut.query is ri_a + ri_b to be yes
+    set combo to app_zoxide_core.zx_picker_apply(state, "a" + heart_vs16 + keycap_base)
+    set combo to app_zoxide_core.zx_picker_apply(combo, "backspace")
+    expect combo.query is "a" + heart_vs16 to be yes
+    set combo to app_zoxide_core.zx_picker_apply(combo, "backspace")
+    expect combo.query is "a" to be yes
+    set combo to app_zoxide_core.zx_picker_apply(combo, "backspace")
+    expect combo.query is "" to be yes
+    set crlf to bytes.text([13, 10])
+    expect app_zoxide_core.zx_prev_grapheme_index("a" + crlf) to be 1
+    expect app_zoxide_core.zx_prev_grapheme_index("a" + crlf + "b") to be 3
+    expect app_zoxide_core.zx_prev_grapheme_index("a" + vs16) to be 0
+end
+

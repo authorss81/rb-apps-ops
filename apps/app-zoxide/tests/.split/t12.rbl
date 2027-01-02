@@ -1,0 +1,37 @@
+test "persistent add remove and import export round trip"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set path to app_zoxide_core.zx_home_dir() + "/.zoxide_persist.db"
+    set legacy to app_zoxide_core.zx_home_dir() + "/.zoxide_import_legacy.txt"
+    set exported to app_zoxide_core.zx_home_dir() + "/.zoxide_export.txt"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    if files.exists(path + ".bak") then
+        files.delete(path + ".bak")
+    end
+    set a to app_zoxide_core.add_persistent("/persist/a", {db: path, now: 1000})
+    set b to app_zoxide_core.add_persistent("/persist/b", {db: path, now: 1000})
+    expect a.ok to be yes
+    expect b.ok to be yes
+    set removed to app_zoxide_core.remove_persistent("/persist/a", {db: path, now: 2000})
+    expect removed.ok to be yes
+    expect removed.removed to be yes
+    expect length(app_zoxide_core.load_database(path).db.entries) to be 1
+    expect app_zoxide_core.remove_persistent("/persist/missing", {db: path, now: 2000}).removed to be no
+    files.write(legacy, "/persist/c|3|1500\n/persist/b|2|1500\n")
+    set imported to app_zoxide_core.import_database(legacy, {db: path, now: 2000})
+    expect imported.ok to be yes
+    expect imported.imported to be 2
+    set loaded to app_zoxide_core.load_database(path)
+    expect length(loaded.db.entries) to be 2
+    expect app_zoxide_core.zx_find_entry(loaded.db.entries, "/persist/b").rank to be 3
+    set did_export to app_zoxide_core.export_database(loaded.db, exported, {})
+    expect did_export.ok to be yes
+    set text_out to files.read(exported)
+    expect text.contains(text_out, "/persist/c|3|1500") to be yes
+    files.delete(path)
+    files.delete(path + ".bak")
+    files.delete(legacy)
+    files.delete(exported)
+end

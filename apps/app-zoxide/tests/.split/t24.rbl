@@ -1,0 +1,65 @@
+test "picker state is immutable and handles graphemes malformed keys and line mode"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set entries to [{path: "/p/alpha", rank: 1, last_accessed: now}, {path: "/p/beta", rank: 3, last_accessed: now}, {path: "/p/cafe", rank: 2, last_accessed: now}]
+    set state to app_zoxide_core.zx_picker_new(entries, "", now)
+    expect state.filtered[0].path to be "/p/beta"
+    set moved to app_zoxide_core.zx_picker_apply(state, "down")
+    expect moved.cursor to be 1
+    expect state.cursor to be 0
+    set typed to app_zoxide_core.zx_picker_apply(state, "p/al")
+    expect typed.query to be "p/al"
+    expect state.query to be ""
+    expect length(state.filtered) to be 3
+    set combining to bytes.text([204, 129])
+    set grapheme to app_zoxide_core.zx_picker_apply(state, "e" + combining)
+    expect grapheme.query to be "e" + combining
+    set grapheme to app_zoxide_core.zx_picker_apply(grapheme, "backspace")
+    expect grapheme.query to be ""
+    set family to bytes.text([240, 159, 145, 168, 226, 128, 141, 240, 159, 145, 169, 226, 128, 141, 240, 159, 145, 167])
+    set grapheme to app_zoxide_core.zx_picker_apply(state, family)
+    expect length(grapheme.query) > 1 to be yes
+    set grapheme to app_zoxide_core.zx_picker_apply(grapheme, "backspace")
+    expect grapheme.query to be ""
+    set flag to bytes.text([240, 159, 135, 186, 240, 159, 135, 184])
+    set grapheme to app_zoxide_core.zx_picker_apply(state, flag)
+    set grapheme to app_zoxide_core.zx_picker_apply(grapheme, "backspace")
+    expect grapheme.query to be ""
+    set malformed to app_zoxide_core.zx_picker_apply(state, 123)
+    expect malformed.query to be ""
+    expect text.contains(malformed.message, "invalid picker input") to be yes
+    set control to app_zoxide_core.zx_picker_apply(state, bytes.text([1]))
+    expect control.query to be ""
+    expect text.contains(control.message, "control") to be yes
+    set long_key to ""
+    set i to 0
+    while i < 3000
+        set long_key to long_key + "a"
+        set i to i + 1
+    end
+    set oversized to app_zoxide_core.zx_picker_apply(state, long_key)
+    expect oversized.query to be ""
+    expect text.contains(oversized.message, "too long") to be yes
+    set raw_escape to app_zoxide_core.zx_picker_apply(state, bytes.text([27]))
+    expect raw_escape.cancelled to be yes
+    set blank_line to app_zoxide_core.zx_picker_line_step(state, "", no)
+    expect blank_line.done to be yes
+    expect blank_line.selected to be "/p/beta"
+    set eof_step to app_zoxide_core.zx_picker_line_step(state, "", yes)
+    expect eof_step.cancelled to be yes
+    expect eof_step.done to be no
+    set cancel_step to app_zoxide_core.zx_picker_line_step(state, "esc", no)
+    expect cancel_step.cancelled to be yes
+    set down_step to app_zoxide_core.zx_picker_line_step(state, "down", no)
+    expect down_step.cursor to be 1
+    set accept_step to app_zoxide_core.zx_picker_line_step(down_step, "", no)
+    expect accept_step.done to be yes
+    expect accept_step.selected to be "/p/cafe"
+    set filter_step to app_zoxide_core.zx_picker_line_step(state, "p/al", no)
+    expect filter_step.query to be "p/al"
+    expect length(filter_step.filtered) to be 1
+    expect filter_step.filtered[0].path to be "/p/alpha"
+    set esc_char_step to app_zoxide_core.zx_picker_line_step(state, bytes.text([27]), no)
+    expect esc_char_step.cancelled to be yes
+end

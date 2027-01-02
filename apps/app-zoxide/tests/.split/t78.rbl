@@ -1,0 +1,44 @@
+test "rollback head persistence failure fails closed during load open and save"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set db_path to home + "/.zx_rollback_fail.db"
+    set head_path to app_zoxide_core.zx_rollback_head_path(db_path)
+    set head_lock to head_path + ".lock"
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", head_path, head_lock]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set seed to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/rollback/fail", rank: 1, last_accessed: 1000}]}
+    expect app_zoxide_core.save_database(seed, db_path, {merge: no, now: 1000}).ok to be yes
+    expect app_zoxide_core.save_database(seed, db_path, {merge: no, now: 1001}).ok to be yes
+    set stable_bytes to files.read(db_path)
+    if files.exists(head_path) then
+        files.delete(head_path)
+    end
+    files.write(head_lock, app_zoxide_core.zx_lock_payload("head-lock-holder"))
+    set loaded to app_zoxide_core.load_database(db_path)
+    expect loaded.ok to be no
+    expect loaded.rollback to be yes
+    expect loaded.rollback_persist to be yes
+    expect text.contains(loaded.message, "rollback") to be yes
+    set opened to app_zoxide_core.open_database(db_path, {now: 3000})
+    expect opened.ok to be no
+    expect opened.corrupt to be no
+    expect opened.source to be "rollback"
+    expect files.read(db_path) to be stable_bytes
+    set saved to app_zoxide_core.save_database(seed, db_path, {merge: no, now: 3000})
+    expect saved.ok to be no
+    expect files.read(db_path) to be stable_bytes
+    files.delete(head_lock)
+    set healed to app_zoxide_core.load_database(db_path)
+    expect healed.ok to be yes
+    expect files.exists(head_path) to be yes
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", head_path, head_lock]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

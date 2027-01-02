@@ -1,0 +1,102 @@
+test "byte limits malformed database shapes and bounded regex and export"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set mb to bytes.text([195, 169])
+    set multibyte to mb
+    while length(multibyte) < 2100
+        set multibyte to multibyte + multibyte
+    end
+    set multibyte to text.slice(multibyte, 0, 2100)
+    expect length(multibyte) < 4096 to be yes
+    expect app_zoxide_core.zx_byte_length(multibyte) > 4096 to be yes
+    set long_path to "/" + multibyte
+    expect app_zoxide_core.zx_normalize_path(long_path, {}) to be ""
+    set empty to app_zoxide_core.zx_empty_db(now)
+    expect app_zoxide_core.add_visit(empty, long_path, now, {}).ok to be no
+    set long_ex to app_zoxide_core.zx_load_exclusions({exclusions: [multibyte]})
+    expect length(long_ex.errors) > 0 to be yes
+    set huge_query to ""
+    set i to 0
+    while i < 5000
+        set huge_query to huge_query + "a"
+        set i to i + 1
+    end
+    set db to {format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/work/a", rank: 1, last_accessed: now}]}
+    set no_huge to app_zoxide_core.query_entries(db, huge_query, now, {})
+    set no_multibyte to app_zoxide_core.query_entries(db, multibyte, now, {})
+    expect length(no_huge) to be 0
+    expect length(no_multibyte) to be 0
+    set ob to "{"
+    set cb to "}"
+    set exact17 to "a" + ob + "17" + cb
+    set range17 to "a" + ob + "1,17" + cb
+    set too_many to "a" + ob + "1,2" + cb + "b" + ob + "3,4" + cb + "c" + ob + "5,6" + cb
+    set safe_range to "a" + ob + "1,2" + cb + "b+"
+    expect app_zoxide_core.zx_regex_pattern_safe(exact17) to be no
+    expect app_zoxide_core.zx_regex_pattern_safe(range17) to be no
+    expect app_zoxide_core.zx_regex_pattern_safe(too_many) to be no
+    expect app_zoxide_core.zx_regex_pattern_safe("a+b+") to be yes
+    expect app_zoxide_core.zx_regex_pattern_safe(safe_range) to be yes
+    expect app_zoxide_core.zx_regex_pattern_safe("(a|aa)+$") to be no
+    expect app_zoxide_core.is_excluded("/work/aaaa", ["a+*"]) to be no
+    expect app_zoxide_core.is_excluded("/work/aaaa", ["a+"]) to be yes
+    expect app_zoxide_core.is_excluded("/work/xyz", ["^/work"]) to be yes
+    expect app_zoxide_core.zx_glob_match("/a/b/c", "/a/*/c") to be yes
+    expect app_zoxide_core.zx_glob_match("/a" + multibyte, "/a*") to be no
+    set no_db to app_zoxide_core.query_entries(nothing, "x", now, {})
+    set no_entries to app_zoxide_core.query_entries({entries: "bad"}, "x", now, {})
+    expect length(no_db) to be 0
+    expect length(no_entries) to be 0
+    set mixed to {entries: [nothing, 4, {path: 7}, {path: "/ok", rank: 1, last_accessed: now}, {path: "/bad", rank: "no"}, {path: "/neg", rank: -5, last_accessed: -10}]}
+    set mixed_matches to app_zoxide_core.query_entries(mixed, "", now, {})
+    expect length(mixed_matches) to be 1
+    expect mixed_matches[0].path to be "/ok"
+    // Strict non-negative database validation: malformed negative, fractional,
+    // non-finite or oversized ranks/timestamps are rejected, never clamped.
+    expect app_zoxide_core.zx_normalize_entry({path: "/neg/rank", rank: -1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/neg/time", rank: 1, last_accessed: -1}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/neg/both", rank: -5, last_accessed: -10}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/too/rank", rank: 1000000000001, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/too/time", rank: 1, last_accessed: 9007199254740992}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/frac/rank", rank: 1.5, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/frac/time", rank: 1, last_accessed: 1.5}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/text/rank", rank: "nan", last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/text/time", rank: 1, last_accessed: "inf"}) is nothing to be yes
+    set neg_db to {entries: [{path: "/ok", rank: 1, last_accessed: now}, {path: "/neg/rank", rank: -1, last_accessed: now}, {path: "/neg/time", rank: 1, last_accessed: -1}]}
+    expect length(app_zoxide_core.query_entries(neg_db, "neg", now, {})) to be 0
+    set neg_export to app_zoxide_core.export_database(neg_db, app_zoxide_core.zx_home_dir() + "/.zx_adv_neg_export.txt", {})
+    expect neg_export.ok to be no
+    expect text.contains(neg_export.message, "malformed database entry") to be yes
+    expect app_zoxide_core.add_visit({entries: "notalist"}, "/shape/a", now, {}).ok to be yes
+    set norm_mixed to app_zoxide_core.zx_normalize_db({entries: [nothing, {path: "/x", rank: 1, last_accessed: 1}]}, now)
+    expect length(norm_mixed.entries) to be 1
+    expect app_zoxide_core.zx_frecency(nothing, now) to be 0
+    expect app_zoxide_core.zx_before_entry(nothing, "bad", now) to be no
+    set sel_bad to app_zoxide_core.interactive_select({entries: [nothing, {path: "/p/ok", rank: 1, last_accessed: now}]}, "", ["enter"], now, {})
+    expect sel_bad.ok to be yes
+    expect sel_bad.selected to be "/p/ok"
+    set base to "a"
+    while length(base) < 4096
+        set base to base + base
+    end
+    set big_path to "/" + text.slice(base, 0, 4094)
+    set export_path to app_zoxide_core.zx_home_dir() + "/.zx_adv_huge_export.txt"
+    if files.exists(export_path) then
+        files.delete(export_path)
+    end
+    set too_big to app_zoxide_core.export_database({entries: [{path: big_path, rank: 1, last_accessed: now}]}, export_path, {max_bytes: 128})
+    expect too_big.ok to be no
+    expect text.contains(too_big.message, "too large") to be yes
+    expect files.exists(export_path) to be no
+    set clamped_export to app_zoxide_core.export_database({entries: [{path: "/ok", rank: 1, last_accessed: now}]}, export_path, {max_bytes: 999999999})
+    expect clamped_export.ok to be yes
+    if files.exists(export_path) then
+        files.delete(export_path)
+    end
+    set long_line to "/legacy/" + base + base + base + base + base + "|1|1000\n"
+    set legacy_cap to app_zoxide_core.parse_database(long_line, now)
+    expect legacy_cap.ok to be no
+    expect legacy_cap.corrupt to be yes
+end
+

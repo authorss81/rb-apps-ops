@@ -1,0 +1,33 @@
+test "common permissive umasks do not block key lock or database operations"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests/fixtures"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set key_path to app_zoxide_core.zx_integrity_key_path()
+    set lock_path to home + "/.zx_umask_probe.lock"
+    set db_path to home + "/.zoxide_umask_probe.db"
+    for each um in ["0002", "0022", "020", "0077"]
+        set provider to app_zoxide_core.zx_test_os_provider_get()
+        set provider.umask to um
+        expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+        for each cleanup_path in [key_path, key_path + ".lock", lock_path, db_path, db_path + ".bak", db_path + ".lock", db_path + ".rollback.tmp"]
+            if files.exists(cleanup_path) then
+                files.delete(cleanup_path)
+            end
+        end
+        set key to app_zoxide_core.zx_integrity_key()
+        expect app_zoxide_core.zx_integrity_key_valid(key) to be yes
+        set held to app_zoxide_core.zx_acquire_lock(lock_path, "umask-token-" + um)
+        expect held.ok to be yes
+        app_zoxide_core.zx_release_lock(held)
+        expect files.exists(lock_path) to be no
+        set saved to app_zoxide_core.save_database(app_zoxide_core.zx_empty_db(0), db_path, {merge: no, now: 1000})
+        expect saved.ok to be yes
+        expect app_zoxide_core.load_database(db_path).ok to be yes
+    end
+    for each cleanup_path in [key_path, key_path + ".lock", lock_path, db_path, db_path + ".bak", db_path + ".lock", db_path + ".rollback.tmp"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

@@ -1,0 +1,45 @@
+test "numeric validation rejects invalid timestamps scores indexes and entries"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set db to app_zoxide_core.zx_empty_db(0)
+    expect app_zoxide_core.add_visit(db, "/num/a", 1000, {}).ok to be yes
+    expect app_zoxide_core.add_visit(db, "/num/a", "not-a-number", {}).ok to be no
+    expect app_zoxide_core.add_visit(db, "/num/a", 1000.5, {}).ok to be no
+    expect app_zoxide_core.add_visit(db, "/num/a", -1, {}).ok to be no
+    expect app_zoxide_core.add_visit(db, "/num/a", 1000, {increment: 0}).ok to be no
+    expect app_zoxide_core.add_visit(db, "/num/a", 1000, {increment: 1.5}).ok to be no
+    expect app_zoxide_core.add_visit(db, "/num/a", 1000, {increment: 1000000000001}).ok to be no
+    expect app_zoxide_core.zx_normalize_entry({path: "/num/b", rank: 1.5, last_accessed: 1000}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/num/b", rank: 1, last_accessed: 1.5}) is nothing to be yes
+    for each bad_now in ["nan", "inf", "1.5", "-1", "10000000000000000", "1e3", "0x10", "+5", "1_000", " 5", ""]
+        expect length(app_zoxide_core.zx_parse_args(["--now", bad_now]).errors) > 0 to be yes
+        expect length(app_zoxide_core.zx_parse_args(["--now=" + bad_now]).errors) > 0 to be yes
+    end
+    for each bad_score in ["0", "1.5", "nan", "1000000000001", "1e3", "0x10", "+5", "2_0"]
+        expect length(app_zoxide_core.zx_parse_args(["--score", bad_score]).errors) > 0 to be yes
+        expect length(app_zoxide_core.zx_parse_args(["--score=" + bad_score]).errors) > 0 to be yes
+    end
+    for each bad_pick in ["-1", "1.5", "nan", "100001", "1e3", "0x10", "+1"]
+        expect length(app_zoxide_core.zx_parse_args(["--pick", bad_pick]).errors) > 0 to be yes
+        expect length(app_zoxide_core.zx_parse_args(["--pick=" + bad_pick]).errors) > 0 to be yes
+    end
+    expect app_zoxide_core.zx_normalize_entry({path: "/num/e", rank: "1e3", last_accessed: 1000}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/num/x", rank: "0x10", last_accessed: 1000}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/num/p", rank: 1, last_accessed: "+5"}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/num/t", rank: 1, last_accessed: " 5"}) is nothing to be yes
+    expect app_zoxide_core.zx_int_value("1e3") is nothing to be yes
+    expect app_zoxide_core.zx_int_value("0x10") is nothing to be yes
+    expect app_zoxide_core.zx_int_value("+5") is nothing to be yes
+    expect app_zoxide_core.zx_int_value("42") to be 42
+    set valid to app_zoxide_core.zx_parse_args(["--now", "1000", "--score", "2", "--pick", "0", "query"])
+    expect length(valid.errors) to be 0
+    set direct to app_zoxide_core.zx_run_cli({command: "query", db: app_zoxide_core.zx_home_dir() + "/.zx_adv_num.db", now: 1.5, errors: [], args: []})
+    expect direct.ok to be no
+    expect direct.exit_code to be 2
+    expect text.contains(direct.message, "invalid --now") to be yes
+    set bad_direct to app_zoxide_core.zx_run_cli({command: "query", db: app_zoxide_core.zx_home_dir() + "/.zx_adv_num.db", now: "nan", errors: [], args: []})
+    expect bad_direct.ok to be no
+    set invalid_index to app_zoxide_core.interactive_select({entries: [{path: "/num/a", rank: 1, last_accessed: 1000}]}, "", nothing, 1000, {pick_index: "bad"})
+    expect invalid_index.ok to be no
+    expect invalid_index.message to be "invalid selection index"
+end

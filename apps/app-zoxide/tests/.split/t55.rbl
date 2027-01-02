@@ -1,0 +1,17 @@
+test "constant-time hex comparison normalizes adversarial inputs without exceptions"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set good to "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    set other to "1123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    expect app_zoxide_core.zx_constant_time_equal(good, good) to be yes
+    expect app_zoxide_core.zx_constant_time_equal(good, other) to be no
+    expect app_zoxide_core.zx_constant_time_equal(good, "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF") to be yes
+    for each bad in ["", "abc", "0", good + "0", text.slice(good, 0, 63), text.pad("", 64, "z"), "g" + text.slice(good, 1, 63), "é" + text.slice(good, 0, 63), "\n" + text.slice(good, 1, 63)]
+        expect app_zoxide_core.zx_constant_time_equal(bad, good) to be no
+        expect app_zoxide_core.zx_constant_time_equal(good, bad) to be no
+        expect app_zoxide_core.zx_constant_time_equal(bad, bad) to be no
+    end
+    expect app_zoxide_core.zx_constant_time_equal(good, nothing) to be no
+    expect app_zoxide_core.zx_constant_time_equal(nothing, good) to be no
+end
+

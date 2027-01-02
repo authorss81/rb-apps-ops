@@ -1,0 +1,24 @@
+test "suite starts from clean transient state directories"
+    // Repeated rb test runs leave dot-state files behind; stale native
+    // databases or rollback heads without a matching integrity key make key
+    // minting fail closed. Clean only transient dot-files in the two state
+    // roots used by tests, never committed fixtures or source files.
+    set roots to [to_text(path.resolve("tests")), to_text(path.resolve("tests/fixtures"))]
+    for each root in roots
+        for each entry in path.list(root)
+            set name to to_text(entry)
+            if text.starts_with(name, ".") then
+                set full to root + "/" + name
+                set st to nothing
+                try
+                    set st to path.lstat(full)
+                catch cleanup_stat_problem
+                    set st to nothing
+                end
+                if is_record(st) and st.kind is "file" and (name is ".zoxide.key" or name is ".zoxide.key.lock" or text.ends_with(name, ".db") or text.ends_with(name, ".bak") or text.ends_with(name, ".lock") or text.ends_with(name, ".rollback.tmp") or text.contains(name, ".corrupt.") or text.contains(name, ".lock.release.") or text.starts_with(name, ".zx_") or text.starts_with(name, ".zoxide_") or text.starts_with(name, ".probe")) then
+                    files.delete(full)
+                end
+            end
+        end
+    end
+end

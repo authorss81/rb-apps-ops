@@ -1,0 +1,43 @@
+test "budget copy helpers do not mutate caller-visible shared budget records"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set original to app_zoxide_core.zx_work_budget_new(5, 100)
+    set step_res to app_zoxide_core.zx_budget_step_copy(original)
+    expect step_res.ok to be yes
+    expect step_res.budget.steps to be 1
+    expect original.steps to be 0
+    expect original.exhausted to be no
+    set bytes_res to app_zoxide_core.zx_budget_bytes_copy(original, 40)
+    expect bytes_res.ok to be yes
+    expect bytes_res.budget.bytes to be 40
+    expect original.bytes to be 0
+    set exhausted to {steps: 5, bytes: 100, max_steps: 5, max_bytes: 100, exhausted: yes}
+    set ex_step to app_zoxide_core.zx_budget_step_copy(exhausted)
+    expect ex_step.ok to be no
+    expect ex_step.budget.steps to be 5
+    set ex_step_budget to ex_step.budget
+    set ex_step_budget.steps to 99
+    expect ex_step_budget.steps to be 99
+    expect exhausted.steps to be 5
+    set over to app_zoxide_core.zx_budget_steps_copy(original, 6)
+    expect over.ok to be no
+    expect over.budget.exhausted to be yes
+    expect original.steps to be 0
+    expect original.exhausted to be no
+    // Exhaustion in bulk preparation must not leak into the shared input.
+    set many_patterns to []
+    set i to 0
+    while i <= 2048
+        set many_patterns to push(many_patterns, "")
+        set i to i + 1
+    end
+    set prep_input to app_zoxide_core.zx_work_budget_new(500000, 2097152)
+    set prep_res to app_zoxide_core.zx_prepare_exclusions_budget(many_patterns, prep_input)
+    expect prep_res.budget.exhausted to be yes
+    expect prep_input.exhausted to be no
+    // Reusing the same original twice yields identical independent accounting.
+    set again to app_zoxide_core.zx_budget_step_copy(original)
+    expect again.ok to be yes
+    expect again.budget.steps to be 1
+end
+

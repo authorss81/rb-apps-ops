@@ -1,0 +1,15 @@
+test "pid helpers fail closed instead of impersonating pid one"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set provider to app_zoxide_core.zx_test_os_provider_get()
+    set provider.current_pid to 0
+    set provider.current_start to 0
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    expect app_zoxide_core.zx_current_pid() to be 0
+    expect app_zoxide_core.zx_lock_payload("tok") to be ""
+    expect app_zoxide_core.zx_pid_alive(0) to be yes
+    expect app_zoxide_core.zx_pid_alive(-1) to be yes
+    expect app_zoxide_core.zx_pid_alive(nothing) to be yes
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+end
+

@@ -1,0 +1,55 @@
+test "terminal control input is rejected and all output is sanitized"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set esc to bytes.text([27])
+    set c1 to bytes.text([194, 133])
+    set db to {format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/safe/place", rank: 1, last_accessed: now}]}
+    expect app_zoxide_core.add_visit(db, "/bad" + esc + "[31m", now, {}).ok to be no
+    expect app_zoxide_core.add_visit(db, "/bad" + c1, now, {}).ok to be no
+    expect app_zoxide_core.zx_normalize_entry({path: "/bad" + esc, rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/bad" + c1, rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_text_has_control("ok" + c1) to be yes
+    expect app_zoxide_core.zx_contains_control_char("ok" + c1) to be yes
+    set bad_legacy to app_zoxide_core.parse_database("/bad" + esc + "x|1|1000\n", now)
+    expect bad_legacy.ok to be no
+    expect bad_legacy.corrupt to be yes
+    set sanitized to app_zoxide_core.zx_sanitize_output("a" + esc + "[31m" + c1 + "\nb\tc")
+    expect text.contains(sanitized, esc) to be no
+    expect text.contains(sanitized, c1) to be no
+    expect text.contains(sanitized, "\\e[31m") to be yes
+    expect text.contains(sanitized, "a") to be yes
+    set msg to app_zoxide_core.zx_sanitize_message("m" + esc + c1 + "\n")
+    expect text.contains(msg, esc) to be no
+    expect text.contains(msg, c1) to be no
+    set no_esc_matches to app_zoxide_core.query_entries(db, "/safe" + esc, now, {})
+    set no_c1_matches to app_zoxide_core.query_entries(db, "/safe" + c1, now, {})
+    expect length(no_esc_matches) to be 0
+    expect length(no_c1_matches) to be 0
+    set state to app_zoxide_core.zx_picker_new(db.entries, "", now)
+    set c1_key to app_zoxide_core.zx_picker_apply(state, c1)
+    expect c1_key.query to be ""
+    expect text.contains(c1_key.message, "control") to be yes
+    set line_c1 to app_zoxide_core.zx_picker_line_step(state, "x" + c1, no)
+    expect line_c1.query to be ""
+    expect text.contains(line_c1.message, "control") to be yes
+    set cli_db to app_zoxide_core.zx_home_dir() + "/.zx_adv_sanitize.db"
+    if files.exists(cli_db) then
+        files.delete(cli_db)
+    end
+    if files.exists(cli_db + ".bak") then
+        files.delete(cli_db + ".bak")
+    end
+    set added to app_zoxide_core.main(["--db", cli_db, "--now", "1000", "add", "/safe/place"])
+    expect added.ok to be yes
+    set no_match to app_zoxide_core.main(["--db", cli_db, "--now", "1000", "query", "missing" + esc])
+    expect no_match.ok to be no
+    expect text.contains(no_match.message, esc) to be no
+    expect text.contains(no_match.output, esc) to be no
+    if files.exists(cli_db) then
+        files.delete(cli_db)
+    end
+    if files.exists(cli_db + ".bak") then
+        files.delete(cli_db + ".bak")
+    end
+end

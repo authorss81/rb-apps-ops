@@ -1,0 +1,43 @@
+test "exclusions are bounded and reject unsafe regex and symlink files"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set many_file to app_zoxide_core.zx_home_dir() + "/.zx_adv_many_excludes.txt"
+    if files.exists(many_file) then
+        files.delete(many_file)
+    end
+    expect app_zoxide_core.zx_regex_pattern_safe("(a+)+$") to be no
+    expect app_zoxide_core.zx_regex_pattern_safe("a++") to be no
+    expect app_zoxide_core.zx_regex_pattern_safe("(a){1,2}") to be yes
+    expect app_zoxide_core.zx_regex_pattern_safe("^/work$") to be yes
+    expect app_zoxide_core.is_excluded("/work/safe", ["(a+)+$"]) to be no
+    expect app_zoxide_core.is_excluded("/work/safe", ["^/work"]) to be yes
+    set symlink_path to app_zoxide_core.zx_home_dir() + "/.zx_adv_exclude_symlink"
+    set provider to app_zoxide_core.zx_test_os_provider_get()
+    set provider.symlinks to [symlink_path]
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    set symlink_result to app_zoxide_core.zx_load_exclusions({exclude_files: [symlink_path]})
+    expect length(symlink_result.errors) > 0 to be yes
+    set directory_result to app_zoxide_core.zx_load_exclusions({exclude_files: ["tests"]})
+    expect length(directory_result.errors) > 0 to be yes
+    set long_pattern to ""
+    set i to 0
+    while i < 4100
+        set long_pattern to long_pattern + "a"
+        set i to i + 1
+    end
+    set long_result to app_zoxide_core.zx_load_exclusions({exclusions: [long_pattern]})
+    expect length(long_result.errors) > 0 to be yes
+    set many_content to ""
+    set i to 0
+    while i < 10001
+        set many_content to many_content + "pattern" + to_text(i) + "\n"
+        set i to i + 1
+    end
+    files.write(many_file, many_content)
+    set many_result to app_zoxide_core.zx_load_exclusions({exclude_files: [many_file]})
+    expect length(many_result.errors) > 0 to be yes
+    files.delete(many_file)
+    expect text.starts_with(app_zoxide_core.zx_default_db_path(), "/") to be yes
+    expect app_zoxide_core.zx_default_db_path() is not ".zoxide.db" to be yes
+    expect text.starts_with(app_zoxide_core.zx_parse_args([]).db, "/") to be yes
+end

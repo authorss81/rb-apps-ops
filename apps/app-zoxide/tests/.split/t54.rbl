@@ -1,0 +1,34 @@
+test "production has no user-activatable test seam and provider opt-in is explicit"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_set(nothing) to be yes
+    expect app_zoxide_core.zx_test_os_provider_get() is nothing to be yes
+    // Creating a user-writable "seal" file must never activate the provider.
+    set fake_seal to app_zoxide_core.zx_home_dir() + "/.app-zoxide-test-build.seal"
+    set fake_seal_path to "tests/.app-zoxide-test-build.seal"
+    files.write(fake_seal_path, "app-zoxide:test-build:v1\n")
+    try
+        expect app_zoxide_core.zx_test_os_provider_get() is nothing to be yes
+        expect app_zoxide_core.zx_home_dir() is "" to be yes
+    finally
+        files.delete(fake_seal_path)
+    end
+    // The production source must not contain filesystem/argv-activated seam hooks.
+    set core_source to files.read("src/modules/app_zoxide_core.rb")
+    expect text.contains(core_source, "app-zoxide-test-build.seal") to be no
+    expect text.contains(core_source, "zx_test_auto_bootstrap") to be no
+    expect text.contains(core_source, "zx_test_seam_active") to be no
+    expect text.contains(core_source, "zx_test_seal_install") to be no
+    expect app_zoxide_core.zx_test_os_provider_default("relative/path") to be no
+    expect app_zoxide_core.zx_test_os_provider_default("") to be no
+    expect app_zoxide_core.zx_test_os_provider_set({root: "/tmp"}) to be yes
+    expect app_zoxide_core.zx_test_os_provider_set(nothing) to be yes
+    expect app_zoxide_core.zx_test_lock_hooks(nothing) to be {}
+    expect app_zoxide_core.zx_test_lock_hooks({replace_before_claim: "x"}) to be {replace_before_claim: "x"}
+    expect app_zoxide_core.zx_test_lock_hooks_if({replace_before_claim: "x"}, no) to be {}
+    expect app_zoxide_core.zx_test_lock_hooks_if({replace_before_claim: "x"}, yes) to be {replace_before_claim: "x"}
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    expect app_zoxide_core.zx_test_os_provider_get() is nothing to be no
+    expect app_zoxide_core.zx_test_os_provider_set(nothing) to be yes
+    expect app_zoxide_core.zx_test_os_provider_get() is nothing to be yes
+end
+

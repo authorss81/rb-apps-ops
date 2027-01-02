@@ -1,0 +1,20 @@
+test "exclusion patterns filter adds and queries"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 5000
+    set patterns to ["/tmp/*", "/work"]
+    expect app_zoxide_core.is_excluded("/tmp/scratch", patterns) to be yes
+    expect app_zoxide_core.is_excluded("/work/repo", patterns) to be yes
+    expect app_zoxide_core.is_excluded("/home/user", patterns) to be no
+    expect app_zoxide_core.glob_match("/a/b/c", "/a/*/c") to be yes
+    expect app_zoxide_core.glob_match("/a/b/c", "/a/*/d") to be no
+    expect app_zoxide_core.glob_match("/a/b", "/a/?") to be yes
+    set db to {format: "app-zoxide-db", version: 1, updated: 0, entries: [{path: "/tmp/x", rank: 9, last_accessed: now}, {path: "/work/x", rank: 9, last_accessed: now}, {path: "/home/x", rank: 1, last_accessed: now}]}
+    set matches to app_zoxide_core.query_entries(db, "", now, {exclusions: patterns})
+    expect length(matches) to be 1
+    expect matches[0].path to be "/home/x"
+    set skipped to app_zoxide_core.add_visit(app_zoxide_core.zx_empty_db(0), "/tmp/skip", now, {exclusions: patterns})
+    expect skipped.ok to be yes
+    expect skipped.excluded to be yes
+    expect length(skipped.db.entries) to be 0
+end

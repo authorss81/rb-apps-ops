@@ -1,0 +1,392 @@
+// Host-harness helper for real multi-process lock/quarantine races. Normal
+// `rb run` discovery of this file without arguments exits cleanly.
+// tests/multiprocess_race.sh invokes it with explicit arguments.
+import app_zoxide_core
+
+set zxmp_args to sys.argv()
+if length(zxmp_args) >= 2 then
+    if app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) is no then
+        say "provider setup failed"
+        sys.exit(1)
+    end
+    set zxmp_mode to to_text(zxmp_args[0])
+    set zxmp_db to to_text(zxmp_args[1])
+    if zxmp_mode is "seed" then
+        set zxmp_seed to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/mp/seed", rank: 1, last_accessed: 1000}, {path: "/mp/shared", rank: 1, last_accessed: 1000}]}
+        set zxmp_saved to app_zoxide_core.save_database(zxmp_seed, zxmp_db, {merge: no, now: 1000})
+        if zxmp_saved.ok is no then
+            say "seed save failed: " + zxmp_saved.message
+            sys.exit(1)
+        end
+    else if zxmp_mode is "write" and length(zxmp_args) >= 4 then
+        set zxmp_worker to to_text(zxmp_args[2])
+        set zxmp_rounds to to_number(to_text(zxmp_args[3]))
+        set zxmp_i to 0
+        while zxmp_i < zxmp_rounds
+            set zxmp_path to "/mp/worker/" + zxmp_worker + "/" + to_text(zxmp_i)
+            set zxmp_db_value to {format: "app-zoxide-db", version: 1, updated: 2000 + zxmp_i, entries: [{path: zxmp_path, rank: 1, last_accessed: 2000 + zxmp_i}]}
+            set zxmp_saved to {ok: no, message: "not attempted"}
+            set zxmp_attempt to 0
+            while zxmp_saved.ok is no and zxmp_attempt < 200
+                set zxmp_saved to app_zoxide_core.save_database(zxmp_db_value, zxmp_db, {merge: yes, now: 2000 + zxmp_i})
+                if zxmp_saved.ok is no then
+                    if text.contains(to_text(zxmp_saved.message), "locked") is no then
+                        say "worker save failed: " + zxmp_saved.message
+                        sys.exit(1)
+                    end
+                    time.sleep(0.02)
+                end
+                set zxmp_attempt to zxmp_attempt + 1
+            end
+            if zxmp_saved.ok is no then
+                say "worker save failed: " + zxmp_saved.message
+                sys.exit(1)
+            end
+            set zxmp_i to zxmp_i + 1
+        end
+    else if zxmp_mode is "open" then
+        set zxmp_rounds to 1
+        if length(zxmp_args) >= 3 then
+            set zxmp_rounds to to_number(to_text(zxmp_args[2]))
+        end
+        set zxmp_i to 0
+        while zxmp_i < zxmp_rounds
+            set zxmp_opened to {ok: no, message: "not attempted"}
+            set zxmp_attempt to 0
+            while zxmp_opened.ok is no and zxmp_attempt < 200
+                set zxmp_opened to app_zoxide_core.open_database(zxmp_db, {now: 3000 + zxmp_i})
+                if zxmp_opened.ok is no then
+                    if text.contains(to_text(zxmp_opened.message), "locked") is no then
+                        say "open failed: " + zxmp_opened.message
+                        sys.exit(1)
+                    end
+                    time.sleep(0.02)
+                end
+                set zxmp_attempt to zxmp_attempt + 1
+            end
+            if zxmp_opened.ok is no then
+                say "open failed: " + zxmp_opened.message
+                sys.exit(1)
+            end
+            set zxmp_i to zxmp_i + 1
+        end
+    else if zxmp_mode is "shared" and length(zxmp_args) >= 4 then
+        set zxmp_worker to to_text(zxmp_args[2])
+        set zxmp_rounds to to_number(to_text(zxmp_args[3]))
+        set zxmp_i to 0
+        while zxmp_i < zxmp_rounds
+            set zxmp_saved to {ok: no, message: "not attempted"}
+            set zxmp_attempt to 0
+            set zxmp_last_error to ""
+            while zxmp_saved.ok is no and zxmp_attempt < 200
+                set zxmp_loaded to app_zoxide_core.load_database(zxmp_db)
+                if zxmp_loaded.ok is no or zxmp_loaded.db is nothing then
+                    set zxmp_last_error to to_text(zxmp_loaded.message)
+                    time.sleep(0.02)
+                else
+                    set zxmp_base to zxmp_loaded.db
+                    set zxmp_added to app_zoxide_core.add_visit(zxmp_base, "/mp/shared", 2000 + zxmp_i, {increment: 1})
+                    if zxmp_added.ok is no then
+                        say "shared worker add failed: " + zxmp_added.message
+                        sys.exit(1)
+                    end
+                    set zxmp_saved to app_zoxide_core.save_database(zxmp_added.db, zxmp_db, {merge: yes, base: zxmp_base, now: 2000 + zxmp_i, token: "mp-shared-" + zxmp_worker + "-" + to_text(zxmp_i)})
+                    if zxmp_saved.ok is no then
+                        set zxmp_last_error to to_text(zxmp_saved.message)
+                        if text.contains(zxmp_last_error, "locked") is no and text.contains(zxmp_last_error, "changed") is no then
+                            say "shared worker save failed: " + zxmp_last_error
+                            sys.exit(1)
+                        end
+                        time.sleep(0.02)
+                    end
+                end
+                set zxmp_attempt to zxmp_attempt + 1
+            end
+            if zxmp_saved.ok is no then
+                say "shared worker save failed: " + zxmp_last_error
+                sys.exit(1)
+            end
+            set zxmp_i to zxmp_i + 1
+        end
+    else if zxmp_mode is "fdleak" then
+        set zxmp_lock to zxmp_db + ".fdleak.lock"
+        if files.exists(zxmp_lock) then
+            files.delete(zxmp_lock)
+        end
+        set zxmp_fds_before to length(path.list("/proc/self/fd"))
+        set zxmp_stale to json.stringify({pid: 99999999, token: "mp-stale", started: 1, created: 1000})
+        set zxmp_fresh to json.stringify({pid: app_zoxide_core.zx_current_pid(), token: "mp-fresh-anchor", started: app_zoxide_core.zx_proc_start_time(app_zoxide_core.zx_current_pid()), created: app_zoxide_core.zx_lock_now_seconds()})
+        set zxmp_i to 0
+        while zxmp_i < 12
+            files.write(zxmp_lock, zxmp_stale)
+            set zxmp_raced to app_zoxide_core.zx_acquire_lock_hooked(zxmp_lock, "mp-fd-" + to_text(zxmp_i), {replace_before_stale_anchor: zxmp_fresh})
+            if zxmp_raced.ok is yes then
+                say "fdleak race unexpectedly acquired lock"
+                sys.exit(1)
+            end
+            set zxmp_open to app_zoxide_core.zx_fd_names_for_path(zxmp_lock)
+            if zxmp_open is nothing or length(zxmp_open) > 0 then
+                say "fd leak detected on stale-anchor raw mismatch"
+                sys.exit(1)
+            end
+            set zxmp_i to zxmp_i + 1
+        end
+        if files.exists(zxmp_lock) then
+            files.delete(zxmp_lock)
+        end
+        set zxmp_fds_after to length(path.list("/proc/self/fd"))
+        if zxmp_fds_after > zxmp_fds_before + 1 then
+            say "process fd count grew during race loop: " + to_text(zxmp_fds_before) + " -> " + to_text(zxmp_fds_after)
+            sys.exit(1)
+        end
+    else if zxmp_mode is "check" then
+        set zxmp_loaded to app_zoxide_core.load_database(zxmp_db)
+        if zxmp_loaded.ok is no or zxmp_loaded.corrupt is yes then
+            say "database did not remain valid after multiprocess saves"
+            sys.exit(1)
+        end
+        set zxmp_found_seed to no
+        set zxmp_found_worker to 0
+        set zxmp_shared_rank to 0
+        for each zxmp_entry in zxmp_loaded.db.entries
+            if zxmp_entry.path is "/mp/seed" then
+                set zxmp_found_seed to yes
+            end
+            if zxmp_entry.path is "/mp/shared" then
+                set zxmp_shared_rank to zxmp_entry.rank
+            end
+            if text.starts_with(zxmp_entry.path, "/mp/worker/") then
+                set zxmp_found_worker to zxmp_found_worker + 1
+            end
+        end
+        if zxmp_found_seed is no or zxmp_found_worker < 32 then
+            say "lost concurrent entries: seed=" + to_text(zxmp_found_seed) + " workers=" + to_text(zxmp_found_worker)
+            sys.exit(1)
+        end
+        if length(zxmp_args) >= 3 then
+            set zxmp_expected_rank to to_number(to_text(zxmp_args[2]))
+            if zxmp_shared_rank is not zxmp_expected_rank then
+                say "lost same-path rank increments: expected=" + to_text(zxmp_expected_rank) + " got=" + to_text(zxmp_shared_rank)
+                sys.exit(1)
+            end
+        end
+    else if zxmp_mode is "realos" and length(zxmp_args) >= 3 then
+        // Exercise real symlink and mode fixtures without the synthetic
+        // metadata provider (the runtime cannot expose real mode/uid, so
+        // metadata-gated writes must fail closed).
+        set zxmp_dir to to_text(zxmp_args[2])
+        if app_zoxide_core.zx_test_os_provider_set(nothing) is no then
+            say "cannot clear provider"
+            sys.exit(1)
+        end
+        set zxmp_link_read to app_zoxide_core.zx_read_bounded_regular_file(zxmp_dir + "/link.db", 4096)
+        if zxmp_link_read.ok is yes then
+            say "real symlink was read"
+            sys.exit(1)
+        end
+        set zxmp_private_read to app_zoxide_core.zx_read_bounded_regular_file(zxmp_dir + "/private.db", 4096)
+        if zxmp_private_read.ok is no or zxmp_private_read.text is not "real-private" then
+            say "real private fixture read failed"
+            sys.exit(1)
+        end
+        set zxmp_world_lstat to path.lstat(zxmp_dir + "/world.db")
+        if zxmp_world_lstat.kind is not "file" or zxmp_world_lstat.is_symlink is yes then
+            say "real world fixture lstat mismatch"
+            sys.exit(1)
+        end
+        set zxmp_link_lstat to path.lstat(zxmp_dir + "/link.db")
+        if zxmp_link_lstat.kind is not "symlink" or zxmp_link_lstat.is_symlink is no then
+            say "real symlink lstat mismatch"
+            sys.exit(1)
+        end
+        // Metadata-gated paths must reject the world-readable/world-writable
+        // fixtures rather than only inspecting their fixture setup. Production
+        // has no numeric mode/uid metadata, so private state also fails closed.
+        set zxmp_world_path to zxmp_dir + "/world.db"
+        set zxmp_world_state to zxmp_dir + "/.zoxide.world.db"
+        set zxmp_private_state to zxmp_dir + "/.zoxide.private.db"
+        set zxmp_world_anchor to app_zoxide_core.zx_anchor_regular_handle(zxmp_world_path, yes)
+        if zxmp_world_anchor.ok is yes then
+            app_zoxide_core.zx_anchor_close(zxmp_world_anchor)
+            say "real world file was opened through private metadata gate"
+            sys.exit(1)
+        end
+        set zxmp_world_lock_read to app_zoxide_core.zx_lock_read(zxmp_world_path)
+        if zxmp_world_lock_read.ok is yes then
+            say "real world file was read through private lock metadata gate"
+            sys.exit(1)
+        end
+        set zxmp_world_write to app_zoxide_core.zx_write_text_atomic(zxmp_world_state, "realos-overwrite", "realos-token")
+        if zxmp_world_write.ok is yes then
+            say "real world state file was overwritten"
+            sys.exit(1)
+        end
+        if files.read(zxmp_world_state) is not "real-world-state\n" then
+            say "real world state file changed after rejected write"
+            sys.exit(1)
+        end
+        set zxmp_private_anchor to app_zoxide_core.zx_anchor_regular_handle(zxmp_private_state, yes)
+        if zxmp_private_anchor.ok is yes then
+            app_zoxide_core.zx_anchor_close(zxmp_private_anchor)
+            say "metadata-less production path accepted private state file"
+            sys.exit(1)
+        end
+        if app_zoxide_core.zx_private_state_path_trusted(zxmp_private_state) is yes then
+            say "metadata-less production path trusted private state path"
+            sys.exit(1)
+        end
+        // Now provide explicit metadata for the real fixtures: a world-readable
+        // mode must still be rejected on read/write gates, while the same
+        // metadata policy accepts a private 0600 fixture when it is private.
+        if app_zoxide_core.zx_test_os_provider_default(zxmp_dir) is no then
+            say "cannot install fixture provider"
+            sys.exit(1)
+        end
+        set zxmp_provider to app_zoxide_core.zx_test_os_provider_get()
+        set zxmp_provider.directories to [zxmp_dir]
+        set zxmp_provider.file_mode to 420
+        if app_zoxide_core.zx_test_os_provider_set(zxmp_provider) is no then
+            say "cannot set world metadata provider"
+            sys.exit(1)
+        end
+        set zxmp_world_anchor_meta to app_zoxide_core.zx_anchor_regular_handle(zxmp_world_state, yes)
+        if zxmp_world_anchor_meta.ok is yes then
+            app_zoxide_core.zx_anchor_close(zxmp_world_anchor_meta)
+            say "0644 metadata accepted by private read gate"
+            sys.exit(1)
+        end
+        set zxmp_world_lock_meta to app_zoxide_core.zx_lock_read(zxmp_world_path)
+        if zxmp_world_lock_meta.ok is yes then
+            say "0644 metadata accepted by lock read gate"
+            sys.exit(1)
+        end
+        set zxmp_world_write_meta to app_zoxide_core.zx_write_text_atomic(zxmp_world_state, "realos-overwrite-2", "realos-token-2")
+        if zxmp_world_write_meta.ok is yes then
+            say "0644 metadata accepted by metadata-gated write"
+            sys.exit(1)
+        end
+        if files.read(zxmp_world_state) is not "real-world-state\n" then
+            say "0644 metadata state file changed after rejected write"
+            sys.exit(1)
+        end
+        set zxmp_private_anchor_bad to app_zoxide_core.zx_anchor_regular_handle(zxmp_private_state, yes)
+        if zxmp_private_anchor_bad.ok is yes then
+            app_zoxide_core.zx_anchor_close(zxmp_private_anchor_bad)
+            say "0644 metadata accepted private state path"
+            sys.exit(1)
+        end
+        set zxmp_provider.file_mode to 384
+        if app_zoxide_core.zx_test_os_provider_set(zxmp_provider) is no then
+            say "cannot set private metadata provider"
+            sys.exit(1)
+        end
+        set zxmp_private_anchor_ok to app_zoxide_core.zx_anchor_regular_handle(zxmp_private_state, yes)
+        if zxmp_private_anchor_ok.ok is no then
+            say "0600 metadata rejected by private read gate"
+            sys.exit(1)
+        end
+        app_zoxide_core.zx_anchor_close(zxmp_private_anchor_ok)
+    else if zxmp_mode is "realsym" and length(zxmp_args) >= 3 then
+        // End-to-end real filesystem symlink rejection for state operations.
+        set zxmp_sym_dir to to_text(zxmp_args[2])
+        if app_zoxide_core.zx_test_os_provider_default(zxmp_sym_dir) is no then
+            say "cannot install real symlink fixture provider"
+            sys.exit(1)
+        end
+        set zxmp_sym_target to zxmp_sym_dir + "/target"
+        set zxmp_sym_expected to "real-symlink-target\n"
+        if files.read(zxmp_sym_target) is not zxmp_sym_expected then
+            say "real symlink target fixture changed"
+            sys.exit(1)
+        end
+        set zxmp_sym_db to app_zoxide_core.zx_empty_db(1000)
+        set zxmp_sym_save to app_zoxide_core.save_database(zxmp_sym_db, zxmp_sym_dir + "/.zoxide.save_link", {merge: no, now: 1000})
+        if zxmp_sym_save.ok is yes then
+            say "save_database followed a real filesystem symlink"
+            sys.exit(1)
+        end
+        set zxmp_sym_export to app_zoxide_core.export_database(zxmp_sym_db, zxmp_sym_dir + "/.zoxide.export_link", {token: "realsym-export"})
+        if zxmp_sym_export.ok is yes then
+            say "export_database followed a real filesystem symlink"
+            sys.exit(1)
+        end
+        set zxmp_sym_open to app_zoxide_core.open_database(zxmp_sym_dir + "/.zoxide.open_link", {now: 1000})
+        if zxmp_sym_open.ok is yes then
+            say "open_database followed a real filesystem symlink"
+            sys.exit(1)
+        end
+        if app_zoxide_core.zx_quarantine(zxmp_sym_dir + "/.zx_quarantine_link", "raw", "realsym-quarantine") is not "" then
+            say "quarantine followed a real filesystem symlink"
+            sys.exit(1)
+        end
+        set zxmp_sym_bak_db to zxmp_sym_dir + "/.zoxide.backup_link_target"
+        set zxmp_sym_first to app_zoxide_core.save_database(zxmp_sym_db, zxmp_sym_bak_db, {merge: no, backup: yes, token: "realsym-bak-1", now: 1000})
+        if zxmp_sym_first.ok is no then
+            say "real symlink backup fixture seed failed"
+            sys.exit(1)
+        end
+        set zxmp_sym_before to files.read(zxmp_sym_bak_db)
+        set zxmp_sym_changed to app_zoxide_core.add_visit(zxmp_sym_db, "/real/sym/backup", 2000, {})
+        set zxmp_sym_second to app_zoxide_core.save_database(zxmp_sym_changed.db, zxmp_sym_bak_db, {merge: no, backup: yes, token: "realsym-bak-2", now: 2000})
+        if zxmp_sym_second.ok is yes then
+            say "database save followed a real backup symlink"
+            sys.exit(1)
+        end
+        if files.read(zxmp_sym_bak_db) is not zxmp_sym_before then
+            say "database changed after rejected real backup symlink"
+            sys.exit(1)
+        end
+        set zxmp_sym_recover to zxmp_sym_dir + "/.zoxide.recover_link_target"
+        files.write(zxmp_sym_recover, "corrupt-real-symlink-backup")
+        set zxmp_sym_recovered to app_zoxide_core.open_database(zxmp_sym_recover, {now: 3000})
+        if zxmp_sym_recovered.ok is yes then
+            say "open_database accepted real symlink backup"
+            sys.exit(1)
+        end
+        if zxmp_sym_recovered.source is not "backup" then
+            say "open_database misclassified real symlink backup"
+            sys.exit(1)
+        end
+        if files.read(zxmp_sym_recover) is not "corrupt-real-symlink-backup" then
+            say "corrupt database was modified despite symlink backup"
+            sys.exit(1)
+        end
+        if files.read(zxmp_sym_target) is not zxmp_sym_expected then
+            say "real symlink target was modified by state operation"
+            sys.exit(1)
+        end
+        if path.lstat(zxmp_sym_dir + "/.zx_quarantine_link").kind is not "symlink" then
+            say "quarantine symlink was renamed or removed"
+            sys.exit(1)
+        end
+    else if zxmp_mode is "entrypoint" then
+        // Exercise the real entrypoint -> sys.exit wiring in a separate
+        // process with explicit test metadata. Production has no metadata
+        // provider, so its CLI process can only reach 0/2/3 exit statuses;
+        // the runtime-error exit 1 path requires this provider-backed harness.
+        set zxmp_entry to app_zoxide_core.entrypoint(["--db", zxmp_db, "--now", "1000", "query", "missing"])
+        if zxmp_entry.exit_code is not 1 or zxmp_entry.result.ok is yes then
+            say "entrypoint did not produce runtime error exit 1"
+            sys.exit(9)
+        end
+        sys.exit(zxmp_entry.exit_code)
+    else if zxmp_mode is "entrymalformed" then
+        set zxmp_entry_bad to app_zoxide_core.entrypoint(nothing)
+        if zxmp_entry_bad.exit_code is not 2 or zxmp_entry_bad.result.ok is yes then
+            say "malformed entrypoint did not fail with exit 2"
+            sys.exit(9)
+        end
+        sys.exit(zxmp_entry_bad.exit_code)
+    else if zxmp_mode is "swapstress" and length(zxmp_args) >= 4 then
+        set zxmp_target to to_text(zxmp_args[2])
+        set zxmp_rounds to to_number(to_text(zxmp_args[3]))
+        set zxmp_i to 0
+        while zxmp_i < zxmp_rounds
+            set zxmp_w to app_zoxide_core.zx_write_text_atomic(zxmp_target, "worker-round-" + to_text(zxmp_i), "swap-token-" + to_text(zxmp_i))
+            set zxmp_i to zxmp_i + 1
+        end
+    else
+        say "unknown worker mode"
+        sys.exit(2)
+    end
+end

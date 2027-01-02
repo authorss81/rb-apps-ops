@@ -1,0 +1,49 @@
+test "relative and traversal paths are rejected from legacy imports and keyed payloads"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    expect app_zoxide_core.zx_normalize_entry({path: "relative/path", rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "./local", rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: "/work/../escape", rank: 1, last_accessed: now}) is nothing to be yes
+    expect app_zoxide_core.add_visit(app_zoxide_core.zx_empty_db(now), "relative/path", now, {}).ok to be no
+    set parsed_rel to app_zoxide_core.zx_parse_legacy_db("relative/path|1|1000\n", now)
+    expect parsed_rel.ok to be no
+    expect parsed_rel.corrupt to be yes
+    expect parsed_rel.invalid_lines to be 1
+    set parsed_mixed to app_zoxide_core.zx_parse_legacy_db("relative/path|1|1000\n/abs/path|2|1000\n", now)
+    expect parsed_mixed.ok to be no
+    expect parsed_mixed.invalid_lines to be 1
+    set key_path to app_zoxide_core.zx_home_dir() + "/.zx_rel_key"
+    if files.exists(key_path) then
+        files.delete(key_path)
+    end
+    set key to "0123456789abcdef0123456789abcdef"
+    files.write(key_path, key + "\n")
+    set body to "{\"format\":\"app-zoxide-db\",\"version\":1,\"updated\":1000,\"entries\":[{\"path\":\"relative/path\",\"rank\":1,\"last_accessed\":1000},{\"path\":\"/abs/path\",\"rank\":2,\"last_accessed\":1000}]}"
+    set payload to "app-zoxide-db 1 " + app_zoxide_core.zx_db_checksum_with_key(body, key) + "\n" + body + "\n"
+    set parsed to app_zoxide_core.zx_parse_database_at_key(payload, now, key_path)
+    expect parsed.ok to be yes
+    expect length(parsed.db.entries) to be 1
+    expect parsed.db.entries[0].path to be "/abs/path"
+    set queried to app_zoxide_core.query_entries(parsed.db, "", now, {})
+    expect length(queried) to be 1
+    expect queried[0].path to be "/abs/path"
+    files.delete(key_path)
+    set legacy_file to app_zoxide_core.zx_home_dir() + "/.zx_rel_legacy.txt"
+    set db_path to app_zoxide_core.zx_home_dir() + "/.zx_rel_import.db"
+    for each cleanup_path in [legacy_file, db_path, db_path + ".bak", db_path + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    files.write(legacy_file, "relative/path|1|1000\n")
+    set imported to app_zoxide_core.import_database(legacy_file, {db: db_path, now: 2000})
+    expect imported.ok to be no
+    expect files.exists(db_path) to be no
+    for each cleanup_path in [legacy_file, db_path, db_path + ".bak", db_path + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

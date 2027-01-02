@@ -1,0 +1,16 @@
+test "metadata-less production cli fails closed with exit code three"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_set(nothing) to be yes
+    try
+        expect app_zoxide_core.zx_home_dir() to be ""
+        expect app_zoxide_core.zx_default_db_path() to be ""
+        for each argv in [["add", "/tmp/prod-fail-closed"], ["remove", "/tmp/prod-fail-closed"], ["import", "/tmp/prod-fail-closed"], ["list"], ["query", "prod"], ["doctor"], ["export", "/tmp/prod-fail-closed.out"]]
+            set res to app_zoxide_core.main(argv)
+            expect res.ok to be no
+            expect res.exit_code to be 3
+        end
+    finally
+        expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    end
+end
+

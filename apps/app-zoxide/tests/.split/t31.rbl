@@ -1,0 +1,22 @@
+test "integrity path policy enforces private modes owner uid and trusted parent"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set my_uid to app_zoxide_core.zx_int_value(app_zoxide_core.zx_current_uid())
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no}, yes) to be no
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: 384}, yes) to be no
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: 384, uid: my_uid}, yes) to be yes
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: 420, uid: my_uid}, yes) to be no
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: 416, uid: my_uid}, yes) to be no
+    expect app_zoxide_core.zx_stat_private_ok({kind: "file", is_symlink: no, mode: 384, uid: 999999}, yes) to be no
+    expect app_zoxide_core.zx_directory_trusted_nonwritable({kind: "directory", is_symlink: no}, yes) to be no
+    expect app_zoxide_core.zx_directory_trusted_nonwritable({kind: "directory", is_symlink: no, mode: 493}, yes) to be no
+    expect app_zoxide_core.zx_directory_trusted_nonwritable({kind: "directory", is_symlink: no, mode: 493, uid: my_uid}, yes) to be yes
+    expect app_zoxide_core.zx_directory_trusted_nonwritable({kind: "directory", is_symlink: no, mode: 511, uid: my_uid}, yes) to be no
+    expect app_zoxide_core.zx_directory_trusted_nonwritable({kind: "directory", is_symlink: no, mode: 509, uid: my_uid}, yes) to be no
+    expect app_zoxide_core.zx_directory_trusted_nonwritable({kind: "directory", is_symlink: no, mode: 493, uid: 999999}, yes) to be no
+    expect app_zoxide_core.zx_parent_path_trusted("/.zoxide.key") to be no
+    expect app_zoxide_core.zx_parent_path_trusted("/etc/zoxide.key") to be no
+    expect app_zoxide_core.zx_stat_private_for_path(app_zoxide_core.zx_integrity_key_path(), {kind: "file", is_symlink: no}) to be no
+    expect app_zoxide_core.zx_private_state_path_trusted(app_zoxide_core.zx_integrity_key_path()) to be yes
+end
+

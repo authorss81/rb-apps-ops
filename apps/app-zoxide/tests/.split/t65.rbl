@@ -1,0 +1,41 @@
+test "malformed lock metadata is incomplete and recoverable"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set lock_path to home + "/.zx_bad_lock_meta.lock"
+    if files.exists(lock_path) then
+        files.delete(lock_path)
+    end
+    set pid to app_zoxide_core.zx_current_pid()
+    set variants to [
+        json.stringify({pid: pid, token: "meta-token"}),
+        json.stringify({pid: pid, token: "meta-token", started: 1}),
+        json.stringify({pid: pid, token: "meta-token", created: 1000}),
+        json.stringify({pid: pid, token: "meta-token", started: "1", created: 1000}),
+        json.stringify({pid: pid, token: "meta-token", started: 1, created: 1.5}),
+        json.stringify({pid: pid, token: "meta-token", started: -1, created: 1000}),
+        json.stringify({pid: pid, token: "bad token", started: 1, created: 1000})
+    ]
+    for each payload in variants
+        set parsed to app_zoxide_core.zx_lock_parse_raw(payload)
+        expect parsed.ok to be no
+        expect parsed.incomplete to be yes
+        files.write(lock_path, payload)
+        set read to app_zoxide_core.zx_lock_read(lock_path)
+        expect read.ok to be no
+        expect read.incomplete to be yes
+        expect app_zoxide_core.zx_lock_is_stale(lock_path) to be yes
+        set acquired to app_zoxide_core.zx_acquire_lock(lock_path, "recover-meta")
+        expect acquired.ok to be yes
+        app_zoxide_core.zx_release_lock(acquired)
+        expect files.exists(lock_path) to be no
+    end
+    set valid to json.stringify({pid: pid, token: "meta-token", started: 1, created: 1000})
+    set valid_parsed to app_zoxide_core.zx_lock_parse_raw(valid)
+    expect valid_parsed.ok to be yes
+    expect valid_parsed.incomplete to be no
+    if files.exists(lock_path) then
+        files.delete(lock_path)
+    end
+end
+

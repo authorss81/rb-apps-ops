@@ -1,0 +1,25 @@
+test "interactive selection fails closed on exclusion budget exhaustion"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set long_path to "/"
+    set i to 0
+    while i < 2500
+        set long_path to long_path + "a"
+        set i to i + 1
+    end
+    set entries to []
+    set i to 0
+    while i < 80
+        set entries to push(entries, {path: long_path, rank: 1, last_accessed: now})
+        set i to i + 1
+    end
+    set db to {entries: entries}
+    set selected to app_zoxide_core.interactive_select(db, "", ["enter"], now, {exclusions: ["a*z"]})
+    expect selected.ok to be no
+    expect selected.selected is nothing to be yes
+    expect selected.message to be "exclusion work budget exceeded"
+    expect length(selected.matches) to be 0
+    expect length(app_zoxide_core.query_entries(db, "", now, {exclusions: ["a*z"]})) to be 0
+end
+

@@ -1,0 +1,41 @@
+test "metadata-less paths fail closed and parent trust is limited to exact per-user roots"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set uid to app_zoxide_core.zx_current_uid()
+    set runtime_root to "/run/user/" + uid
+    set provider to app_zoxide_core.zx_test_os_provider_get()
+    set provider.directories to [runtime_root]
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    expect app_zoxide_core.zx_per_user_root_exact(home) to be yes
+    expect app_zoxide_core.zx_per_user_root_exact(home + "/nested") to be no
+    expect app_zoxide_core.zx_per_user_root_exact(runtime_root) to be yes
+    expect app_zoxide_core.zx_per_user_root_exact(runtime_root + "/nested") to be no
+    expect app_zoxide_core.zx_parent_path_trusted(home + "/.zoxide.probe") to be yes
+    expect app_zoxide_core.zx_stat_private_for_path(home + "/.zoxide.probe", {kind: "file", is_symlink: no}) to be no
+    expect app_zoxide_core.zx_stat_private_for_path(home + "/.zoxide.probe", {kind: "file", is_symlink: no, mode: 384, uid: 1001}) to be yes
+    set repair_path to home + "/.zx_repair_fail_closed"
+    if files.exists(repair_path) then
+        files.delete(repair_path)
+    end
+    // No provider means no proven parent metadata: both repair and trust fail.
+    expect app_zoxide_core.zx_test_os_provider_set(nothing) to be yes
+    expect app_zoxide_core.zx_home_dir() to be ""
+    expect app_zoxide_core.zx_parent_path_trusted(home + "/.zx_repair_fail_closed") to be no
+    expect app_zoxide_core.zx_repair_private_file(repair_path, "new") to be no
+    expect files.exists(repair_path) to be no
+    expect app_zoxide_core.zx_per_user_root_exact(home) to be no
+    expect app_zoxide_core.zx_per_user_root_exact(runtime_root) to be no
+    // Even when a provider is active, a declared home without proven private
+    // metadata fails closed instead of being returned unconditionally.
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set untrusted_provider to app_zoxide_core.zx_test_os_provider_get()
+    set untrusted_home to to_text(path.resolve("tests")) + "/../not-a-private-home"
+    set untrusted_provider.home to untrusted_home
+    set untrusted_provider.directories to []
+    expect app_zoxide_core.zx_test_os_provider_set(untrusted_provider) to be yes
+    expect app_zoxide_core.zx_home_dir() is not untrusted_home to be yes
+    expect app_zoxide_core.zx_home_dir() to be ""
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+end
+

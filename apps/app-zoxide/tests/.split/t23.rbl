@@ -1,0 +1,68 @@
+test "open database reports migration recovery and doctor rebuild persistence failures"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set bs to bytes.text([92])
+    set legacy to app_zoxide_core.zx_home_dir() + "/.zx_adv_mig.db"
+    set corrupt to app_zoxide_core.zx_home_dir() + "/.zx_adv_rec.db"
+    set doctor_db to app_zoxide_core.zx_home_dir() + "/.zx_adv_doc.db"
+    for each cleanup_path in [legacy, legacy + ".bak", legacy + ".lock", corrupt, corrupt + ".bak", corrupt + ".lock", doctor_db, doctor_db + ".bak", doctor_db + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set live_pid to app_zoxide_core.zx_current_pid()
+    set live_payload to json.stringify({pid: live_pid, token: "held-token", started: app_zoxide_core.zx_proc_start_time(live_pid), created: app_zoxide_core.zx_lock_now_seconds()})
+    files.write(legacy, "/mig/a|1|1000\n")
+    files.write(legacy + ".lock", live_payload)
+    set opened to app_zoxide_core.open_database(legacy, {now: 2000})
+    expect opened.ok to be no
+    expect opened.migrated to be no
+    expect text.contains(opened.message, "cannot migrate legacy database") to be yes
+    files.delete(legacy + ".lock")
+    files.delete(legacy)
+    files.write(corrupt, "completely broken")
+    files.write(corrupt + ".bak", "/rec/a|1|1000\n")
+    files.write(corrupt + ".lock", live_payload)
+    set restored to app_zoxide_core.open_database(corrupt, {now: 2000, token: "../bad"})
+    expect restored.ok to be no
+    expect restored.corrupt to be yes
+    expect restored.source to be "corrupt"
+    expect text.contains(restored.message, "cannot quarantine corrupt database") to be yes
+    expect restored.quarantine to be ""
+    expect files.read(corrupt) to be "completely broken"
+    expect files.read(corrupt + ".bak") to be "/rec/a|1|1000\n"
+    set found_corrupt_tombstone to no
+    for each entry in path.list(app_zoxide_core.zx_home_dir())
+        if text.contains(to_text(entry), ".zx_adv_rec.db.corrupt.") then
+            set found_corrupt_tombstone to yes
+        end
+    end
+    expect found_corrupt_tombstone to be no
+    if files.exists(corrupt + ".lock") then
+        files.delete(corrupt + ".lock")
+    end
+    if files.exists(corrupt) then
+        files.delete(corrupt)
+    end
+    if files.exists(corrupt + ".bak") then
+        files.delete(corrupt + ".bak")
+    end
+    if restored.quarantine is not "" then
+        if files.exists(restored.quarantine) then
+            files.delete(restored.quarantine)
+        end
+    end
+    set saved to app_zoxide_core.save_database(app_zoxide_core.zx_empty_db(0), doctor_db, {merge: no, now: 1000})
+    expect saved.ok to be yes
+    files.write(doctor_db + ".lock", live_payload)
+    set doc to app_zoxide_core.main(["--db", doctor_db, "--now", "2000", "--rebuild", "--json", "doctor"])
+    expect doc.ok to be no
+    expect doc.exit_code to be 3
+    expect text.contains(doc.message, "cannot rebuild database") to be yes
+    expect doc.output to be ""
+    for each cleanup_path in [doctor_db, doctor_db + ".bak", doctor_db + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end

@@ -1,0 +1,30 @@
+test "corrupt databases are quarantined and rebuilt"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set path to app_zoxide_core.zx_home_dir() + "/.zoxide_corrupt.db"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    if files.exists(path + ".bak") then
+        files.delete(path + ".bak")
+    end
+    files.write(path, "not a database\n!!!\n")
+    set opened to app_zoxide_core.open_database(path, {now: 1000})
+    expect opened.ok to be yes
+    expect opened.corrupt to be yes
+    expect opened.recovered to be no
+    expect opened.source to be "empty"
+    expect length(opened.db.entries) to be 0
+    expect opened.quarantine is not "" to be yes
+    expect files.exists(opened.quarantine) to be yes
+    expect text.contains(files.read(opened.quarantine), "not a database") to be yes
+    set rebuilt to app_zoxide_core.load_database(path)
+    expect rebuilt.ok to be yes
+    expect rebuilt.corrupt to be no
+    expect length(rebuilt.db.entries) to be 0
+    files.delete(path)
+    files.delete(opened.quarantine)
+    if files.exists(path + ".bak") then
+        files.delete(path + ".bak")
+    end
+end

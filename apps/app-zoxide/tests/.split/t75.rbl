@@ -1,0 +1,77 @@
+test "bounded stream readers enforce per-line ceilings and reject concurrent growth"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set probe_path to home + "/.zx_line_ceiling.txt"
+    if files.exists(probe_path) then
+        files.delete(probe_path)
+    end
+    set big to ""
+    set i to 0
+    while i < 512
+        set big to big + "x"
+        set i to i + 1
+    end
+    files.write(probe_path, big)
+    set handle to files.open_lines(probe_path)
+    set huge_handle to app_zoxide_core.zx_read_handle_bounded_text(handle, 64)
+    files.close(handle)
+    expect huge_handle.ok to be no
+    expect huge_handle.too_large to be yes
+    set huge_stream to app_zoxide_core.zx_str_stream_fd_text(probe_path, 64)
+    expect huge_stream.ok to be no
+    expect huge_stream.too_large to be yes
+    expect app_zoxide_core.zx_read_bounded_text(probe_path, 64) is "" to be yes
+    set huge_anchored to app_zoxide_core.zx_read_bounded_regular_file(probe_path, 64)
+    expect huge_anchored.ok to be no
+    expect huge_anchored.too_large to be yes
+    // Exact aggregate boundary and one byte below.
+    files.write(probe_path, "aaa\nbbb")
+    set exact_handle to files.open_lines(probe_path)
+    set exact_result to app_zoxide_core.zx_read_handle_bounded_text(exact_handle, 7)
+    files.close(exact_handle)
+    expect exact_result.ok to be yes
+    expect exact_result.text to be "aaa\nbbb"
+    set under_handle to files.open_lines(probe_path)
+    set under_result to app_zoxide_core.zx_read_handle_bounded_text(under_handle, 6)
+    files.close(under_handle)
+    expect under_result.ok to be no
+    expect under_result.too_large to be yes
+    // Concurrent append while streaming must fail closed rather than return a
+    // truncated prefix snapshot.
+    files.write(probe_path, "alpha\n")
+    set grown to app_zoxide_core.zx_read_anchored_regular_hooked(probe_path, 64, {append_before_first_line: "beta\n"})
+    expect grown.ok to be no
+    expect text.contains(grown.message, "changed while reading") to be yes
+    // Concurrent growth into a huge single line trips the hard per-line cap.
+    files.write(probe_path, "start\n")
+    set grown_huge to app_zoxide_core.zx_read_anchored_regular_hooked(probe_path, 64, {append_before_first_line: big + "\n"})
+    expect grown_huge.ok to be no
+    expect app_zoxide_core.zx_get(grown_huge, "too_large", no) to be yes
+    // A single line larger than the hard stream-line ceiling is rejected even
+    // when the caller-supplied aggregate cap is larger (documented core
+    // limitation: next_line allocates the line before the post-read check).
+    set chunk16 to "x"
+    set i to 0
+    while i < 20
+        set chunk16 to chunk16 + chunk16
+        set i to i + 1
+    end
+    set huge_line to chunk16
+    set i to 0
+    while i < 16
+        set huge_line to huge_line + chunk16
+        set i to i + 1
+    end
+    set huge_line to huge_line + "x"
+    files.write(probe_path, huge_line)
+    set ceiling_handle to files.open_lines(probe_path)
+    set ceiling_result to app_zoxide_core.zx_read_handle_bounded_text(ceiling_handle, 20000000)
+    files.close(ceiling_handle)
+    expect ceiling_result.ok to be no
+    expect ceiling_result.too_large to be yes
+    if files.exists(probe_path) then
+        files.delete(probe_path)
+    end
+end
+

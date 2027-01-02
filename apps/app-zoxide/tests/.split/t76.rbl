@@ -1,0 +1,76 @@
+test "integrity key loss fails closed with authenticated state and only fresh state generates"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests/fixtures"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set key_path to app_zoxide_core.zx_integrity_key_path()
+    set key_lock_path to key_path + ".lock"
+    set db_path to home + "/.zx_key_loss.db"
+    set backup_path to db_path + ".bak"
+    set lock_path to db_path + ".lock"
+    set head_path to app_zoxide_core.zx_rollback_head_path(db_path)
+    for each cleanup_path in [db_path, backup_path, lock_path, head_path, key_path, key_lock_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set now to 1000
+    set db1 to {format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/kl/a", rank: 1, last_accessed: now}]}
+    set db2 to {format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/kl/a", rank: 2, last_accessed: now}]}
+    set fresh_key to app_zoxide_core.zx_integrity_key()
+    expect app_zoxide_core.zx_integrity_key_valid(fresh_key) to be yes
+    expect files.exists(key_path) to be yes
+    set first_save to app_zoxide_core.save_database(db1, db_path, {merge: no, now: now})
+    expect first_save.ok to be yes
+    set second_save to app_zoxide_core.save_database(db2, db_path, {merge: no, now: now + 1})
+    expect second_save.ok to be yes
+    expect files.exists(backup_path) to be yes
+    files.delete(key_path)
+    // Missing key with existing authenticated DB fails closed and is not
+    // silently recreated.
+    expect app_zoxide_core.zx_integrity_key() is "" to be yes
+    expect files.exists(key_path) to be no
+    expect app_zoxide_core.zx_integrity_key_at(key_path) is "" to be yes
+    expect files.exists(key_path) to be no
+    set load_missing to app_zoxide_core.load_database(db_path)
+    expect load_missing.ok to be no
+    expect app_zoxide_core.zx_get(load_missing, "key_error", no) to be yes
+    set opened_missing to app_zoxide_core.open_database(db_path, {now: now + 2})
+    expect opened_missing.ok to be no
+    expect app_zoxide_core.zx_get(opened_missing, "key_error", no) to be yes
+    expect opened_missing.quarantine to be ""
+    expect files.exists(db_path) to be yes
+    set save_missing to app_zoxide_core.save_database(db1, db_path, {merge: no, now: now + 3})
+    expect save_missing.ok to be no
+    expect text.contains(save_missing.message, "key") to be yes
+    expect files.exists(key_path) to be no
+    // Zero-byte and truncated key files are preserved, never rotated.
+    files.write(key_path, "")
+    expect app_zoxide_core.zx_integrity_key() is "" to be yes
+    expect files.read(key_path) is "" to be yes
+    expect app_zoxide_core.zx_integrity_key_at(key_path) is "" to be yes
+    expect files.read(key_path) is "" to be yes
+    files.write(key_path, "short\n")
+    expect app_zoxide_core.zx_integrity_key() is "" to be yes
+    expect files.read(key_path) is "short\n" to be yes
+    // Backup state alone also blocks key regeneration.
+    files.delete(key_path)
+    files.delete(db_path)
+    expect files.exists(backup_path) to be yes
+    expect app_zoxide_core.zx_integrity_key() is "" to be yes
+    expect files.exists(key_path) to be no
+    set backup_load to app_zoxide_core.load_database(backup_path)
+    expect backup_load.ok to be no
+    expect app_zoxide_core.zx_get(backup_load, "key_error", no) to be yes
+    // Only a fresh state directory with no database or backup may mint a key.
+    files.delete(backup_path)
+    set regenerated to app_zoxide_core.zx_integrity_key()
+    expect app_zoxide_core.zx_integrity_key_valid(regenerated) to be yes
+    expect regenerated is not fresh_key to be yes
+    expect files.exists(key_path) to be yes
+    for each cleanup_path in [db_path, backup_path, lock_path, head_path, key_path, key_lock_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

@@ -1,0 +1,35 @@
+test "rollback head rejects replayed signed database and legacy downgrade"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set db_path to home + "/.zx_gate_rollback.db"
+    set head_path to db_path + ".rollback.tmp"
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", head_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set seed to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/rollback/a", rank: 1, last_accessed: 1000}]}
+    set first to app_zoxide_core.save_database(seed, db_path, {merge: no, now: 1000})
+    expect first.ok to be yes
+    set old_signed to files.read(db_path)
+    set second to app_zoxide_core.save_database(seed, db_path, {merge: no, now: 1001})
+    expect second.ok to be yes
+    expect app_zoxide_core.load_database(db_path).ok to be yes
+    files.write(db_path, old_signed)
+    set replayed to app_zoxide_core.load_database(db_path)
+    expect replayed.ok to be no
+    expect replayed.rollback to be yes
+    expect app_zoxide_core.save_database(seed, db_path, {merge: no, now: 1002}).ok to be no
+    files.write(db_path, "/rollback/legacy|5|1000\n")
+    set downgraded to app_zoxide_core.load_database(db_path)
+    expect downgraded.ok to be no
+    expect downgraded.legacy_downgrade to be yes
+    expect downgraded.rollback to be yes
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", head_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

@@ -1,0 +1,72 @@
+test "paths preserve spaces and backslashes and legacy export round trips special text"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set bs to bytes.text([92])
+    set nl to bytes.text([10])
+    set exported to app_zoxide_core.zx_home_dir() + "/.zx_adv_export.txt"
+    set malformed_exported to app_zoxide_core.zx_home_dir() + "/.zx_adv_malformed_export.txt"
+    set target to app_zoxide_core.zx_home_dir() + "/.zx_adv_roundtrip.db"
+    set bad_legacy to app_zoxide_core.zx_home_dir() + "/.zx_adv_badlegacy.txt"
+    for each cleanup_path in [exported, malformed_exported, target, target + ".bak", bad_legacy]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set odd_path to "/work/space dir" + bs + "tail"
+    set empty to app_zoxide_core.zx_empty_db(0)
+    set visit to app_zoxide_core.add_visit(empty, odd_path, 1000, {})
+    expect visit.ok to be yes
+    expect visit.entry.path to be odd_path
+    expect app_zoxide_core.add_visit(empty, "relative/path", 1000, {}).ok to be no
+    set literal_bs_n to "/literal" + bs + "npath"
+    set newline_path to "/line" + nl + "break"
+    set cr_path to "/line" + bytes.text([13]) + "break"
+    expect app_zoxide_core.zx_normalize_entry({path: newline_path, rank: 1, last_accessed: 1000}) is nothing to be yes
+    expect app_zoxide_core.zx_normalize_entry({path: cr_path, rank: 1, last_accessed: 1000}) is nothing to be yes
+    expect app_zoxide_core.add_visit(empty, newline_path, 1000, {}).ok to be no
+    expect app_zoxide_core.add_visit(empty, cr_path, 1000, {}).ok to be no
+    expect text.contains(app_zoxide_core.zx_legacy_escape_path("#hash/path"), bs + "#") to be yes
+    set db to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: odd_path, rank: 1, last_accessed: 1000}, {path: "/pipe|path", rank: 2, last_accessed: 1000}, {path: "/#hash/path", rank: 4, last_accessed: 1000}, {path: "/bs" + bs + "slash", rank: 5, last_accessed: 1000}, {path: literal_bs_n, rank: 6, last_accessed: 1000}]}
+    // Export must reject malformed entries loudly instead of silently
+    // dropping them and reporting success.
+    set malformed_db to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: newline_path, rank: 3, last_accessed: 1000}]}
+    set rejected_export to app_zoxide_core.export_database(malformed_db, malformed_exported, {})
+    expect rejected_export.ok to be no
+    expect text.contains(rejected_export.message, "malformed") to be yes
+    expect files.exists(malformed_exported) to be no
+    set did_export to app_zoxide_core.export_database(db, exported, {})
+    expect did_export.ok to be yes
+    set raw to files.read(exported)
+    expect text.contains(raw, bs + "|") to be yes
+    expect text.contains(raw, "/#hash/path") to be yes
+    expect text.contains(raw, bs + bs) to be yes
+    expect text.contains(raw, bs + bs + "n") to be yes
+    expect length(text.split(raw, nl)) to be 5
+    set imported to app_zoxide_core.import_database(exported, {db: target, now: 2000})
+    expect imported.ok to be yes
+    expect imported.imported to be 5
+    set loaded to app_zoxide_core.load_database(target)
+    expect loaded.ok to be yes
+    expect length(loaded.db.entries) to be 5
+    expect app_zoxide_core.zx_find_entry(loaded.db.entries, literal_bs_n) is not nothing to be yes
+    expect app_zoxide_core.zx_find_entry(loaded.db.entries, newline_path) is nothing to be yes
+    for each original in db.entries
+        set found to app_zoxide_core.zx_find_entry(loaded.db.entries, original.path)
+        expect found is not nothing to be yes
+        expect found.rank to be original.rank
+    end
+    files.write(bad_legacy, "/good|1|1000\nbad-line\n")
+    set partial to app_zoxide_core.load_database(bad_legacy)
+    expect partial.ok to be no
+    expect partial.corrupt to be yes
+    expect partial.db is nothing to be yes
+    files.write(bad_legacy, "/bad" + bs + "q|1|1000\n")
+    set bad_escape to app_zoxide_core.load_database(bad_legacy)
+    expect bad_escape.ok to be no
+    expect bad_escape.corrupt to be yes
+    for each cleanup_path in [exported, malformed_exported, target, target + ".bak", bad_legacy]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end

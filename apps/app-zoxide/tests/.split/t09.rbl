@@ -1,0 +1,29 @@
+test "corrupt native databases are quarantined without salvaging unverified payload"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set path to app_zoxide_core.zx_home_dir() + "/.zoxide_salvage.db"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    if files.exists(path + ".bak") then
+        files.delete(path + ".bak")
+    end
+    set db to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/salvage/a", rank: 3, last_accessed: 1000}, {path: "/salvage/b", rank: 2, last_accessed: 1000}]}
+    set rendered to app_zoxide_core.format_database(db)
+    set marker to text.index_of(rendered, "\n")
+    set body to text.slice(rendered, marker + 1, length(rendered) - marker - 1)
+    files.write(path, "app-zoxide-db 1 " + "0000000000000000000000000000000000000000000000000000000000000000" + "\n" + body)
+    set opened to app_zoxide_core.open_database(path, {now: 2000})
+    expect opened.ok to be yes
+    expect opened.corrupt to be yes
+    expect opened.recovered to be no
+    expect opened.source to be "empty"
+    expect length(opened.db.entries) to be 0
+    expect opened.quarantine is not "" to be yes
+    expect files.exists(opened.quarantine) to be yes
+    set rebuilt to app_zoxide_core.load_database(path)
+    expect rebuilt.ok to be yes
+    expect length(rebuilt.db.entries) to be 0
+    files.delete(path)
+    files.delete(opened.quarantine)
+end

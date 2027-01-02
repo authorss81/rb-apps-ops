@@ -1,0 +1,55 @@
+test "state helper scope validation rejects untrusted paths and oversized claims"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set outside to "/tmp/zx_scope_outside_app_zoxide.txt"
+    if files.exists(outside) then
+        files.delete(outside)
+    end
+    files.write(outside, "outside-keep")
+    expect app_zoxide_core.zx_remove_exact_private_text(outside, "outside-keep") to be no
+    expect files.exists(outside) to be yes
+    expect files.read(outside) to be "outside-keep"
+    files.delete(outside)
+    set disallowed to home + "/notes.txt"
+    if files.exists(disallowed) then
+        files.delete(disallowed)
+    end
+    files.write(disallowed, "notes-keep")
+    expect app_zoxide_core.zx_remove_exact_private_text(disallowed, "notes-keep") to be no
+    expect files.exists(disallowed) to be yes
+    files.delete(disallowed)
+    set claim to home + "/.zx_scope_claim"
+    set live to home + "/.zx_scope_live"
+    for each cleanup_path in [claim, live]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set big to "a"
+    set i to 0
+    while i < 13
+        set big to big + big
+        set i to i + 1
+    end
+    // 8192 bytes exceeds MAX_LOCK_BYTES (4096).
+    files.write(claim, big)
+    expect app_zoxide_core.zx_lock_restore_detached_hooked(claim, live, {}) to be no
+    expect files.exists(claim) to be yes
+    expect files.exists(live) to be no
+    expect app_zoxide_core.zx_remove_exact_private_text_limited(claim, big, 4096) to be no
+    expect files.exists(claim) to be yes
+    files.delete(claim)
+    files.write(outside, "outside-claim")
+    expect app_zoxide_core.zx_lock_restore_detached_hooked(outside, live, {}) to be no
+    expect files.exists(outside) to be yes
+    expect files.exists(live) to be no
+    files.delete(outside)
+    files.write(claim, "claim-body")
+    set disallowed_live to home + "/notes.txt"
+    expect app_zoxide_core.zx_lock_restore_detached_hooked(claim, disallowed_live, {}) to be no
+    expect files.exists(claim) to be yes
+    expect files.exists(disallowed_live) to be no
+    files.delete(claim)
+end
+

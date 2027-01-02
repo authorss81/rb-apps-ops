@@ -1,0 +1,51 @@
+test "private file creation requires verified metadata and repairs existing files"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set path to home + "/.zx_adv_private_prime.txt"
+    set repair_path to home + "/.zx_adv_private_repair.txt"
+    set bad_path to home + "/.zx_adv_private_bad.txt"
+    for each cleanup_path in [path, repair_path, bad_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    expect app_zoxide_core.zx_create_private_file(path, "secret-one") to be yes
+    expect files.read(path) to be "secret-one"
+    expect app_zoxide_core.zx_create_private_file(path, "overwrite") to be no
+    expect files.read(path) to be "secret-one"
+    files.write(repair_path, "pre-existing")
+    expect app_zoxide_core.zx_repair_private_file(repair_path, "pre-existing") to be yes
+    expect files.read(repair_path) to be "pre-existing"
+    set st_before to app_zoxide_core.zx_lstat_safe(repair_path)
+    expect st_before.mode to be 384
+    expect app_zoxide_core.zx_stat_private_for_path(repair_path, st_before) to be yes
+    expect app_zoxide_core.zx_stat_private_for_path("/tmp/.zoxide.key", {kind: "file", is_symlink: no}) to be no
+    expect app_zoxide_core.zx_stat_private_for_path("/srv/.zoxide.key", {kind: "file", is_symlink: no}) to be no
+    expect app_zoxide_core.zx_stat_private_for_path(app_zoxide_core.zx_integrity_key_path(), {kind: "file", is_symlink: no, mode: 420}) to be no
+    // Simulated world-readable metadata must fail closed for create and repair.
+    set provider to app_zoxide_core.zx_test_os_provider_get()
+    set provider.file_mode to 420
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    expect app_zoxide_core.zx_create_private_file(bad_path, "unsafe") to be no
+    expect files.exists(bad_path) to be no
+    expect app_zoxide_core.zx_repair_private_file(repair_path, "changed") to be no
+    expect files.read(repair_path) to be "pre-existing"
+    // Untrusted parent directory metadata also fails closed.
+    set provider.file_mode to 384
+    set provider.dir_mode to 511
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    expect app_zoxide_core.zx_create_private_file(bad_path, "unsafe") to be no
+    expect files.exists(bad_path) to be no
+    // Absent metadata provider fails closed instead of trusting lexical HOME.
+    expect app_zoxide_core.zx_test_os_provider_set(nothing) to be yes
+    expect app_zoxide_core.zx_create_private_file(bad_path, "no-metadata") to be no
+    expect files.exists(bad_path) to be no
+    expect app_zoxide_core.zx_repair_private_file(repair_path, "no-metadata") to be no
+    expect files.read(repair_path) to be "pre-existing"
+    for each cleanup_path in [path, repair_path, bad_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end

@@ -1,0 +1,50 @@
+test "descriptor discovery caps floods and token sanitizer rejects unsafe input"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set flood to []
+    set i to 0
+    while i < 129
+        set flood to push(flood, to_text(i))
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_fd_new_names([], flood) is nothing to be yes
+    expect app_zoxide_core.zx_fd_new_names(flood, []) is nothing to be yes
+    set diff to app_zoxide_core.zx_fd_new_names(["0", "1", "2"], ["0", "1", "2", "3", "4"])
+    expect diff is not nothing to be yes
+    expect length(diff) to be 2
+    expect diff[0] to be "3"
+    expect diff[1] to be "4"
+    expect app_zoxide_core.zx_fd_new_names([], ["not-a-fd"]) is nothing to be yes
+    expect app_zoxide_core.zx_sanitize_token("safe-token_1.2") to be "safe-token_1.2"
+    expect app_zoxide_core.zx_sanitize_token("") to be ""
+    expect app_zoxide_core.zx_sanitize_token("a/b") to be ""
+    expect app_zoxide_core.zx_sanitize_token("a..b") to be ""
+    expect app_zoxide_core.zx_sanitize_token("a b") to be ""
+    expect app_zoxide_core.zx_sanitize_token("line\nbreak") to be ""
+    expect app_zoxide_core.zx_sanitize_token(nothing) to be ""
+    // Edge cases: fail closed for control bytes, whitespace padding, dot
+    // segments, non-ASCII, oversized tokens, and descriptor-list floods.
+    expect app_zoxide_core.zx_sanitize_token(" padded") to be ""
+    expect app_zoxide_core.zx_sanitize_token("padded ") to be ""
+    expect app_zoxide_core.zx_sanitize_token(".") to be ""
+    expect app_zoxide_core.zx_sanitize_token("..") to be ""
+    expect app_zoxide_core.zx_sanitize_token("a\\b") to be ""
+    expect app_zoxide_core.zx_sanitize_token(bytes.text([0])) to be ""
+    expect app_zoxide_core.zx_sanitize_token(bytes.text([127])) to be ""
+    expect app_zoxide_core.zx_sanitize_token("tökén") to be ""
+    set long_token to ""
+    set i to 0
+    while i < 129
+        set long_token to long_token + "a"
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_sanitize_token(long_token) to be ""
+    set wide_flood to []
+    set i to 0
+    while i < 200
+        set wide_flood to push(wide_flood, to_text(i))
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_fd_new_names(wide_flood, wide_flood) is nothing to be yes
+end
+

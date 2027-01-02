@@ -1,0 +1,14 @@
+test "frecency scoring rewards frequency and recency"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 100000
+    set old to {path: "/old", rank: 100, last_accessed: now - 36000}
+    set recent to {path: "/recent", rank: 20, last_accessed: now}
+    set frequent to {path: "/frequent", rank: 50, last_accessed: now - 7200}
+    set future to {path: "/future", rank: 4, last_accessed: now + 5000}
+    expect app_zoxide_core.frecency(old, now) > 9.9 to be yes
+    expect app_zoxide_core.frecency(old, now) < 10.1 to be yes
+    expect app_zoxide_core.frecency(recent, now) > app_zoxide_core.frecency(old, now) to be yes
+    expect app_zoxide_core.frecency(frequent, now) > app_zoxide_core.frecency(recent, now) to be yes
+    expect app_zoxide_core.frecency(future, now) to be 4
+end

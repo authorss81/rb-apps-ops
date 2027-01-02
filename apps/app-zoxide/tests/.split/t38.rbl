@@ -1,0 +1,22 @@
+test "entrypoint exit status mapping fails closed and matches CLI results"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    expect app_zoxide_core.zx_exit_status({ok: yes, exit_code: 0}) to be 0
+    expect app_zoxide_core.zx_exit_status({ok: no, exit_code: 2}) to be 2
+    expect app_zoxide_core.zx_exit_status({ok: no, exit_code: 3}) to be 3
+    expect app_zoxide_core.zx_exit_status({ok: no, exit_code: 1}) to be 1
+    expect app_zoxide_core.zx_exit_status({ok: no, exit_code: 0}) to be 1
+    expect app_zoxide_core.zx_exit_status({ok: no, exit_code: 1.5}) to be 1
+    expect app_zoxide_core.zx_exit_status({ok: no, exit_code: 256}) to be 1
+    expect app_zoxide_core.zx_exit_status({ok: no, exit_code: -2}) to be 1
+    expect app_zoxide_core.zx_exit_status({ok: no, exit_code: "2"}) to be 1
+    expect app_zoxide_core.zx_exit_status({ok: no}) to be 1
+    expect app_zoxide_core.zx_exit_status(nothing) to be 1
+    set bad_cmd to app_zoxide_core.main(["--definitely-not-an-option"])
+    expect bad_cmd.ok to be no
+    expect app_zoxide_core.zx_exit_status(bad_cmd) to be 2
+    set missing_query to app_zoxide_core.main(["--now", "1000", "query", "no-such-directory"])
+    expect missing_query.ok to be no
+    expect app_zoxide_core.zx_exit_status(missing_query) to be 1
+end
+

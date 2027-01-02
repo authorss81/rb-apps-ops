@@ -1,0 +1,41 @@
+test "open database reports valid native lock contention as locked not corrupt"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set db_path to home + "/.zx_open_locked_native.db"
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set seed to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/native/locked", rank: 3, last_accessed: 1000}]}
+    expect app_zoxide_core.save_database(seed, db_path, {merge: no, now: 1000}).ok to be yes
+    set held to app_zoxide_core.zx_acquire_lock(db_path + ".lock", "held-native-token")
+    expect held.ok to be yes
+    set opened to app_zoxide_core.open_database(db_path, {now: 2000})
+    expect opened.ok to be no
+    expect opened.locked to be yes
+    expect opened.corrupt to be no
+    expect opened.source to be "locked"
+    expect text.contains(opened.message, "lock") to be yes
+    expect files.exists(db_path) to be yes
+    set found_quarantine to no
+    for each entry in path.list(home)
+        if text.contains(to_text(entry), ".zx_open_locked_native.db.corrupt.") then
+            set found_quarantine to yes
+        end
+    end
+    expect found_quarantine to be no
+    app_zoxide_core.zx_release_lock(held)
+    set reopened to app_zoxide_core.open_database(db_path, {now: 2000})
+    expect reopened.ok to be yes
+    expect reopened.corrupt to be no
+    expect reopened.source to be "database"
+    expect reopened.db.entries[0].path to be "/native/locked"
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+

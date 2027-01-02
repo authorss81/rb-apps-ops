@@ -1,0 +1,53 @@
+test "atomic writes reject non-state targets and key namespace while preserving state identity"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    // Preserve any active integrity key: earlier tests in this process may
+    // have authenticated state under this home that cannot be re-verified
+    // after a key rotation.
+    set saved_key_text to ""
+    set saved_key_present to files.exists(home + "/.zoxide.key")
+    if saved_key_present then
+        set saved_key_text to files.read(home + "/.zoxide.key")
+    end
+    set forbidden to [home + "/.zoxide.key", home + "/authorized_keys", home + "/.ssh_authorized_keys", home + "/notes.txt"]
+    for each target in forbidden
+        if files.exists(target) then
+            files.delete(target)
+        end
+        set denied to app_zoxide_core.zx_write_text_atomic(target, "attacker\\n", "tok")
+        expect denied.ok to be no
+        expect files.exists(target) to be no
+    end
+    // Pre-existing private forbidden files are never overwritten either.
+    set key_target to home + "/.zoxide.key"
+    if files.exists(key_target) then
+        files.delete(key_target)
+    end
+    files.write(key_target, "original-key\\n")
+    set denied_key to app_zoxide_core.zx_write_text_atomic(key_target, "overwrite\\n", "tok")
+    expect denied_key.ok to be no
+    expect files.read(key_target) to be "original-key\\n"
+    files.delete(key_target)
+    set allowed to home + "/.zoxide_atomic_identity.db"
+    if files.exists(allowed) then
+        files.delete(allowed)
+    end
+    set written to app_zoxide_core.zx_write_text_atomic(allowed, "payload-one\\n", "tok")
+    expect written.ok to be yes
+    expect files.read(allowed) to be "payload-one\\n"
+    set replaced to app_zoxide_core.zx_write_text_atomic(allowed, "payload-two\\n", "tok2")
+    expect replaced.ok to be yes
+    expect files.read(allowed) to be "payload-two\\n"
+    files.delete(allowed)
+    if files.exists(allowed + ".tmp.tok") then
+        files.delete(allowed + ".tmp.tok")
+    end
+    if files.exists(allowed + ".tmp.tok2") then
+        files.delete(allowed + ".tmp.tok2")
+    end
+    if saved_key_present then
+        files.write(home + "/.zoxide.key", saved_key_text)
+    end
+end
+

@@ -1,0 +1,31 @@
+test "picker cap and worst-case work accounting cover copies matches and sorting"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    expect app_zoxide_core.zx_picker_entry_within_cap(0) to be yes
+    expect app_zoxide_core.zx_picker_entry_within_cap(99999) to be yes
+    expect app_zoxide_core.zx_picker_entry_within_cap(100000) to be no
+    expect app_zoxide_core.zx_picker_entry_within_cap(-1) to be no
+    set long_path to "/"
+    set i to 0
+    while i < 500
+        set long_path to long_path + "a"
+        set i to i + 1
+    end
+    set entry to {path: long_path, rank: 1, last_accessed: now}
+    expect app_zoxide_core.zx_picker_copy_cost(entry) >= 1000 to be yes
+    expect app_zoxide_core.zx_picker_matches_cost(entry, 20, ["a", "b", "c", "d"]) > app_zoxide_core.zx_picker_matches_cost(entry, 0, []) to be yes
+    expect app_zoxide_core.zx_picker_sort_cost([entry]) > 500 to be yes
+    set many to []
+    set i to 0
+    while i < 400
+        set many to push(many, entry)
+        set i to i + 1
+    end
+    expect app_zoxide_core.zx_picker_sort_cost(many) > app_zoxide_core.zx_picker_sort_cost([entry]) to be yes
+    set state to app_zoxide_core.zx_picker_new(many, "", now)
+    expect state.message to be "picker work budget exceeded"
+    expect state.work_remaining to be 0
+    expect length(state.filtered) to be 0
+end
+

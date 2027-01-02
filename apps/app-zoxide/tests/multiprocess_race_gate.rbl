@@ -1,0 +1,292 @@
+test "gate cleanup is scoped to dedicated transient gate artifacts"
+    import app_zoxide_core
+    set transient_root to to_text(path.resolve("tests/.zx_test_transient"))
+    set keep_unexpected to transient_root + "/.keep_unexpected_gate_file"
+    set keep_tests_sentinel to to_text(path.resolve("tests")) + "/.zx_gate_user_keep_sentinel"
+    files.write(keep_unexpected, "keep")
+    files.write(keep_tests_sentinel, "keep")
+    for each entry in path.list(transient_root)
+        set entry_name to to_text(entry)
+        set owned_artifact to no
+        if entry_name is ".zoxide.key" or entry_name is ".zoxide.key.lock" then
+            set owned_artifact to yes
+        else if text.starts_with(entry_name, ".zx_gate_") then
+            set owned_artifact to yes
+        end
+        if owned_artifact is yes then
+            set full to transient_root + "/" + entry_name
+            set st to nothing
+            try
+                set st to path.lstat(full)
+            catch gate_cleanup_stat_problem
+                set st to nothing
+            end
+            if is_record(st) and st.kind is "file" and app_zoxide_core.zx_get(st, "is_symlink", nothing) is no then
+                files.delete(full)
+            end
+        end
+    end
+    expect files.exists(keep_unexpected) to be yes
+    expect files.exists(keep_tests_sentinel) to be yes
+    files.delete(keep_unexpected)
+    files.delete(keep_tests_sentinel)
+end
+
+// Deterministic race-gate coverage executed by `rb test` as part of the normal
+// verification gate. The host-level tests/multiprocess_race.sh harness covers
+// real cross-process execution; these hook-driven checks make the same
+// acceptance paths deterministic without any process-spawn core API.
+
+test "creation window hooks preserve a concurrent fresh lock and do not clobber it"
+    import app_zoxide_core
+    set zx_gate_root to to_text(path.resolve("tests/.zx_test_transient"))
+    expect app_zoxide_core.zx_test_os_provider_default(zx_gate_root) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set lock_path to home + "/.zx_gate_create.lock"
+    if files.exists(lock_path) then
+        files.delete(lock_path)
+    end
+    set fresh_payload to json.stringify({pid: app_zoxide_core.zx_current_pid(), token: "fresh-before-create", started: app_zoxide_core.zx_proc_start_time(app_zoxide_core.zx_current_pid()), created: app_zoxide_core.zx_lock_now_seconds()})
+    set before_race to app_zoxide_core.zx_acquire_lock_hooked(lock_path, "gate-before", {replace_before_lock_create: fresh_payload})
+    expect before_race.ok to be no
+    expect files.exists(lock_path) to be yes
+    expect text.contains(files.read(lock_path), "fresh-before-create") to be yes
+    files.delete(lock_path)
+    set after_payload to json.stringify({pid: app_zoxide_core.zx_current_pid(), token: "fresh-after-create", started: app_zoxide_core.zx_proc_start_time(app_zoxide_core.zx_current_pid()), created: app_zoxide_core.zx_lock_now_seconds()})
+    set after_race to app_zoxide_core.zx_acquire_lock_hooked(lock_path, "gate-after", {replace_after_lock_create: after_payload})
+    expect after_race.ok to be no
+    expect files.exists(lock_path) to be yes
+    expect text.contains(files.read(lock_path), "fresh-after-create") to be yes
+    files.delete(lock_path)
+end
+
+test "partial lock publication window is preserved until the live publisher finishes"
+    import app_zoxide_core
+    set zx_gate_root to to_text(path.resolve("tests/.zx_test_transient"))
+    expect app_zoxide_core.zx_test_os_provider_default(zx_gate_root) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set lock_path to home + "/.zx_gate_partial.lock"
+    for each cleanup_path in [lock_path]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    // Writer A reserves the path with a verified publication marker, then
+    // pauses inside the O_CREAT|O_EXCL create-before-write visibility window
+    // where only a partial/empty lock file exists at the destination.
+    set paused to app_zoxide_core.zx_lock_publish_begin(lock_path, "paused-writer")
+    expect paused.ok to be yes
+    expect files.exists(paused.marker) to be yes
+    set partial_body to "{partial"
+    files.write(lock_path, partial_body)
+    // The incomplete file must not be classified stale or reaped/stolen while
+    // the live publisher marker exists.
+    expect app_zoxide_core.zx_lock_is_stale(lock_path) to be no
+    expect app_zoxide_core.zx_reap_stale_claim(lock_path) to be no
+    set intruder to app_zoxide_core.zx_acquire_lock(lock_path, "intruder-token")
+    expect intruder.ok to be no
+    expect files.exists(lock_path) to be yes
+    expect files.read(lock_path) is partial_body to be yes
+    expect files.exists(paused.marker) to be yes
+    // Writer A completes payload publication and clears its marker; the now
+    // valid live lock still cannot be stolen.
+    set clock_now to app_zoxide_core.zx_lock_now_seconds()
+    set complete_payload to json.stringify({pid: app_zoxide_core.zx_current_pid(), token: "paused-writer", started: app_zoxide_core.zx_proc_start_time(app_zoxide_core.zx_current_pid()), created: clock_now})
+    files.write(lock_path, complete_payload)
+    expect app_zoxide_core.zx_lock_publish_finish(paused) to be yes
+    expect files.exists(paused.marker) to be no
+    set blocked to app_zoxide_core.zx_acquire_lock(lock_path, "intruder-two")
+    expect blocked.ok to be no
+    expect text.contains(files.read(lock_path), "paused-writer") to be yes
+    files.delete(lock_path)
+    // A crashed publisher leaves a marker whose owner is dead; its partial
+    // lock and marker are safely reclaimable.
+    set dead_marker to lock_path + ".publishing.99999999.1." + hash.sha256("crashed-publisher")
+    files.write(dead_marker, "")
+    files.write(lock_path, "{truncated")
+    expect app_zoxide_core.zx_lock_is_stale(lock_path) to be yes
+    expect files.exists(dead_marker) to be no
+    files.write(dead_marker, "")
+    files.write(lock_path, "{truncated")
+    set recovered to app_zoxide_core.zx_acquire_lock(lock_path, "recovered-writer")
+    expect recovered.ok to be yes
+    expect recovered.token to be "recovered-writer"
+    app_zoxide_core.zx_release_lock(recovered)
+    expect files.exists(lock_path) to be no
+    expect files.exists(dead_marker) to be no
+end
+
+test "stale anchor raw mismatch closes the pinned descriptor every iteration"
+    import app_zoxide_core
+    set zx_gate_root to to_text(path.resolve("tests/.zx_test_transient"))
+    expect app_zoxide_core.zx_test_os_provider_default(zx_gate_root) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set lock_path to home + "/.zx_gate_anchor.lock"
+    if files.exists(lock_path) then
+        files.delete(lock_path)
+    end
+    set stale_raw to json.stringify({pid: 99999999, token: "gate-stale", started: 1, created: 1000})
+    set fresh_anchor to json.stringify({pid: app_zoxide_core.zx_current_pid(), token: "gate-fresh-anchor", started: app_zoxide_core.zx_proc_start_time(app_zoxide_core.zx_current_pid()), created: app_zoxide_core.zx_lock_now_seconds()})
+    set i to 0
+    while i < 8
+        files.write(lock_path, stale_raw)
+        set raced to app_zoxide_core.zx_acquire_lock_hooked(lock_path, "gate-anchor-" + to_text(i), {replace_before_stale_anchor: fresh_anchor})
+        expect raced.ok to be no
+        expect files.exists(lock_path) to be yes
+        expect text.contains(files.read(lock_path), "gate-fresh-anchor") to be yes
+        set open_for_path to app_zoxide_core.zx_fd_names_for_path(lock_path)
+        expect open_for_path is not nothing to be yes
+        expect length(open_for_path) to be 0
+        set i to i + 1
+    end
+    if files.exists(lock_path) then
+        files.delete(lock_path)
+    end
+end
+
+test "same path stale-base saves accumulate every concurrent increment"
+    import app_zoxide_core
+    set zx_gate_root to to_text(path.resolve("tests/.zx_test_transient"))
+    expect app_zoxide_core.zx_test_os_provider_default(zx_gate_root) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set db_path to home + "/.zx_gate_rank.db"
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", db_path + ".rollback.tmp"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set base to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/gate/shared", rank: 1, last_accessed: 1000}]}
+    expect app_zoxide_core.save_database(base, db_path, {merge: no, now: 1000}).ok to be yes
+    set worker to 0
+    while worker < 6
+        set candidate to app_zoxide_core.add_visit(base, "/gate/shared", 1000 + worker, {})
+        set saved to app_zoxide_core.save_database(candidate.db, db_path, {merge: yes, base: base, now: 1000 + worker})
+        expect saved.ok to be yes
+        set worker to worker + 1
+    end
+    set final_loaded to app_zoxide_core.load_database(db_path)
+    expect final_loaded.ok to be yes
+    set shared_entry to app_zoxide_core.zx_find_entry(final_loaded.db.entries, "/gate/shared")
+    expect shared_entry is not nothing to be yes
+    expect shared_entry.rank to be 7
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", db_path + ".rollback.tmp"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+
+test "lock restore recovery never overwrites a concurrently created live path"
+    import app_zoxide_core
+    set zx_gate_root to to_text(path.resolve("tests/.zx_test_transient"))
+    expect app_zoxide_core.zx_test_os_provider_default(zx_gate_root) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set tomb to home + "/.zx_gate_restore.tomb"
+    set live to home + "/.zx_gate_restore.lock"
+    for each cleanup_path in [tomb, live]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    files.write(tomb, "detached-replacement")
+    files.write(live, "concurrent-fresh")
+    expect app_zoxide_core.zx_lock_restore_detached(tomb, live) to be no
+    expect files.read(live) to be "concurrent-fresh"
+    expect files.read(tomb) to be "detached-replacement"
+    files.delete(live)
+    // Inject a concurrent live creation at the exact window between the
+    // absent-live check and the exclusive create; the fresh file and the
+    // detached tombstone must both survive.
+    expect app_zoxide_core.zx_lock_restore_detached_hooked(tomb, live, {replace_before_restore_create: "raced-live"}) to be no
+    expect files.read(live) to be "raced-live"
+    expect files.read(tomb) to be "detached-replacement"
+    files.delete(live)
+    expect app_zoxide_core.zx_lock_restore_detached(tomb, live) to be yes
+    expect files.read(live) to be "detached-replacement"
+    expect files.exists(tomb) to be no
+    files.delete(live)
+end
+
+test "lock release race preserves a fresh owner and wrong-token release fails closed"
+    import app_zoxide_core
+    set zx_gate_root to to_text(path.resolve("tests/.zx_test_transient"))
+    expect app_zoxide_core.zx_test_os_provider_default(zx_gate_root) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set lock_path to home + "/.zx_gate_release.lock"
+    if files.exists(lock_path) then
+        files.delete(lock_path)
+    end
+    set held to app_zoxide_core.zx_acquire_lock(lock_path, "gate-owner")
+    expect held.ok to be yes
+    set blocked to app_zoxide_core.zx_acquire_lock(lock_path, "gate-intruder")
+    expect blocked.ok to be no
+    expect text.contains(blocked.message, "locked") to be yes
+    expect text.contains(files.read(lock_path), "gate-owner") to be yes
+    app_zoxide_core.zx_release_lock({ok: yes, path: lock_path, token: "wrong-token"})
+    expect files.exists(lock_path) to be yes
+    expect text.contains(files.read(lock_path), "gate-owner") to be yes
+    set fresh_release to json.stringify({pid: app_zoxide_core.zx_current_pid(), token: "gate-raced-release", started: app_zoxide_core.zx_proc_start_time(app_zoxide_core.zx_current_pid()), created: app_zoxide_core.zx_lock_now_seconds()})
+    app_zoxide_core.zx_release_lock_hooked(held, {replace_before_release_rename: fresh_release})
+    expect files.exists(lock_path) to be yes
+    expect text.contains(files.read(lock_path), "gate-raced-release") to be yes
+    files.delete(lock_path)
+end
+
+test "crypto and rollback tamper failure branches fail closed behaviorally"
+    import app_zoxide_core
+    set zx_gate_root to to_text(path.resolve("tests/.zx_test_transient"))
+    expect app_zoxide_core.zx_test_os_provider_default(zx_gate_root) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set db_path to home + "/.zx_gate_crypto.db"
+    set head_path to app_zoxide_core.zx_rollback_head_path(db_path)
+    set key_path to app_zoxide_core.zx_integrity_key_path()
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", head_path, key_path, key_path + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    set original to {format: "app-zoxide-db", version: 1, updated: 1000, entries: [{path: "/gate/crypto", rank: 1, last_accessed: 1000}]}
+    set saved to app_zoxide_core.save_database(original, db_path, {merge: no, now: 1000})
+    expect saved.ok to be yes
+    set valid_text to files.read(db_path)
+    set bad_text to valid_text
+    set marker to "gate/crypto"
+    set at to text.index_of(valid_text, marker)
+    expect at is not nothing to be yes
+    set flipped to "q"
+    if text.slice(valid_text, at, 1) is "q" then
+        set flipped to "r"
+    end
+    set bad_text to text.slice(valid_text, 0, at) + flipped + text.slice(valid_text, at + 1, length(valid_text) - at - 1)
+    files.write(db_path, bad_text)
+    set tampered_load to app_zoxide_core.load_database(db_path)
+    expect tampered_load.ok to be no
+    expect tampered_load.corrupt to be yes
+    files.write(db_path, valid_text)
+    set valid_head to files.read(head_path)
+    set head_at to length(valid_head) - 3
+    set head_repl to "0"
+    if text.slice(valid_head, head_at, 1) is "0" then
+        set head_repl to "1"
+    end
+    set bad_head to text.slice(valid_head, 0, head_at) + head_repl + text.slice(valid_head, head_at + 1, length(valid_head) - head_at - 1)
+    files.write(head_path, bad_head)
+    set bad_head_load to app_zoxide_core.load_database(db_path)
+    expect bad_head_load.ok to be no
+    expect text.contains(bad_head_load.message, "authentication") to be yes
+    files.write(head_path, valid_head)
+    expect app_zoxide_core.load_database(db_path).ok to be yes
+    set key_file to files.read(key_path)
+    set key_flip to "0"
+    if text.slice(key_file, 0, 1) is "0" then
+        set key_flip to "1"
+    end
+    files.write(key_path, key_flip + text.slice(key_file, 1, length(key_file) - 1))
+    set wrong_key_load to app_zoxide_core.load_database(db_path)
+    expect wrong_key_load.ok to be no
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", head_path, key_path, key_path + ".lock"]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end

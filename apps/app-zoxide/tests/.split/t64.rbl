@@ -1,0 +1,61 @@
+test "provider metadata preserves real inode and dev and pinned verification rejects mismatches"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set probe to home + "/.zx_inode_probe.txt"
+    if files.exists(probe) then
+        files.delete(probe)
+    end
+    files.write(probe, "inode-probe\n")
+    set stat to app_zoxide_core.zx_lstat_safe(probe)
+    expect stat is not nothing to be yes
+    expect stat.mode to be 384
+    expect stat.uid to be 1001
+    expect app_zoxide_core.zx_get(stat, "ino", nothing) is not nothing to be yes
+    expect app_zoxide_core.zx_get(stat, "inode", nothing) is not nothing to be yes
+    expect app_zoxide_core.zx_get(stat, "dev", nothing) is not nothing to be yes
+    expect app_zoxide_core.zx_get(stat, "device", nothing) is not nothing to be yes
+    // Real-metadata integration: the synthetic provider identity is derived
+    // from the kernel descriptor identity and matches /proc/self/fdinfo.
+    set before to app_zoxide_core.zx_fd_names_for_path(probe)
+    expect before is not nothing to be yes
+    set probe_handle to files.open_lines(probe)
+    set after to app_zoxide_core.zx_fd_names_for_path(probe)
+    expect after is not nothing to be yes
+    set new_fds to []
+    for each cand in after
+        set existed to no
+        for each old in before
+            if old is cand then
+                set existed to yes
+                break
+            end
+        end
+        if existed is no then
+            set new_fds to push(new_fds, cand)
+        end
+    end
+    expect length(new_fds) to be 1
+    set fd_path to "/proc/self/fd/" + new_fds[0]
+    set real_ino to app_zoxide_core.zx_fdinfo_inode(fd_path)
+    expect real_ino is not "" to be yes
+    expect to_text(stat.ino) is real_ino to be yes
+    expect app_zoxide_core.zx_fd_pinned_verify(fd_path, probe, stat, yes) to be yes
+    set wrong_ino to {kind: "file", is_symlink: no, size: stat.size, mode: stat.mode, uid: stat.uid, ino: "0", inode: "0", dev: stat.dev, device: stat.device}
+    expect app_zoxide_core.zx_fd_pinned_verify(fd_path, probe, wrong_ino, yes) to be no
+    files.close(probe_handle)
+    // The test seam override also drives the real pinned-inode branch to fail.
+    set provider to app_zoxide_core.zx_test_os_provider_get()
+    set override_inodes to collections.defaultdict(nothing)
+    set override_inodes to collections.put(override_inodes, probe, "0")
+    set provider.inodes to override_inodes
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    set bad_anchor to app_zoxide_core.zx_anchor_regular_handle(probe, yes)
+    expect bad_anchor.ok to be no
+    set provider.inodes to {}
+    expect app_zoxide_core.zx_test_os_provider_set(provider) to be yes
+    if files.exists(probe) then
+        files.delete(probe)
+    end
+end
+

@@ -1,0 +1,21 @@
+test "interactive selection supports keys and direct indexes"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set db to {format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/sel/a", rank: 1, last_accessed: now}, {path: "/sel/b", rank: 2, last_accessed: now}, {path: "/sel/c", rank: 3, last_accessed: now}]}
+    set by_keys to app_zoxide_core.interactive_select(db, "", ["down", "enter"], now, {})
+    expect by_keys.ok to be yes
+    expect by_keys.selected to be "/sel/b"
+    set by_index to app_zoxide_core.interactive_select(db, "", nothing, now, {pick_index: 2})
+    expect by_index.ok to be yes
+    expect by_index.selected to be "/sel/a"
+    set filtered to app_zoxide_core.interactive_select(db, "b", ["enter"], now, {})
+    expect filtered.ok to be yes
+    expect filtered.selected to be "/sel/b"
+    set excluded to app_zoxide_core.interactive_select(db, "", ["enter"], now, {exclusions: ["/sel/*"]})
+    expect excluded.ok to be no
+    expect excluded.message to be "no matching directory"
+    set out_of_range to app_zoxide_core.interactive_select(db, "", nothing, now, {pick_index: 99})
+    expect out_of_range.ok to be no
+    expect out_of_range.message to be "selection index is out of range"
+end

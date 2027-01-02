@@ -1,0 +1,47 @@
+test "real filesystem fixtures enforce symlink rejection and fail closed without provider"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_set(nothing) to be yes
+    set base to to_text(path.resolve("tests/fixtures/real_os_state"))
+    set private_path to base + "/private_0600.db"
+    set world_path to base + "/world_0644.db"
+    set link_path to base + "/link_to_private.db"
+    // Fixtures were created with real chmod 0600/0644 and a real symlink.
+    set private_lstat to path.lstat(private_path)
+    expect private_lstat.kind to be "file"
+    expect private_lstat.is_symlink to be no
+    set world_lstat to path.lstat(world_path)
+    expect world_lstat.kind to be "file"
+    expect world_lstat.is_symlink to be no
+    set link_lstat to path.lstat(link_path)
+    expect link_lstat.kind to be "symlink"
+    expect link_lstat.is_symlink to be yes
+    expect app_zoxide_core.zx_home_dir() to be ""
+    expect app_zoxide_core.zx_private_state_path_trusted(private_path) to be no
+    expect app_zoxide_core.zx_private_state_path_trusted(world_path) to be no
+    // Production has no numeric mode/uid metadata; state read/write gates
+    // must fail closed for both private and world fixtures, not only trust
+    // predicates or fixture setup.
+    expect app_zoxide_core.zx_stat_private_for_path(private_path, private_lstat) to be no
+    expect app_zoxide_core.zx_stat_private_for_path(world_path, world_lstat) to be no
+    expect app_zoxide_core.zx_lock_read(private_path).ok to be no
+    expect app_zoxide_core.zx_lock_read(world_path).ok to be no
+    expect app_zoxide_core.zx_anchor_regular_handle(private_path, yes).ok to be no
+    expect app_zoxide_core.zx_anchor_regular_handle(world_path, yes).ok to be no
+    expect app_zoxide_core.zx_load_database(private_path).ok to be no
+    expect app_zoxide_core.zx_load_database(world_path).ok to be no
+    expect app_zoxide_core.zx_create_private_file(base + "/new_private.db", "new") to be no
+    expect files.exists(base + "/new_private.db") to be no
+    expect app_zoxide_core.zx_create_private_file(world_path, "overwrite") to be no
+    expect files.read(world_path) to be "real-world-fixture\n"
+    expect app_zoxide_core.zx_repair_private_file(private_path, "replace") to be no
+    expect files.read(private_path) to be "real-private-fixture\n"
+    expect app_zoxide_core.zx_remove_exact_private_text(private_path, "real-private-fixture") to be no
+    expect files.exists(private_path) to be yes
+    expect app_zoxide_core.zx_write_text_atomic(base + "/atomic.db", "x", "tok").ok to be no
+    expect files.exists(base + "/atomic.db") to be no
+    expect app_zoxide_core.zx_read_bounded_regular_file(link_path, 4096).ok to be no
+    set read_private to app_zoxide_core.zx_read_bounded_regular_file(private_path, 4096)
+    expect read_private.ok to be yes
+    expect read_private.text to be "real-private-fixture"
+end
+

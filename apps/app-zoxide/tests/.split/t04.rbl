@@ -1,0 +1,17 @@
+test "query resolves partial words and ranks by score"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 100000
+    set db to {format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/work/old", rank: 100, last_accessed: now - 36000}, {path: "/work/recent", rank: 2, last_accessed: now}, {path: "/home/recent", rank: 3, last_accessed: now}]}
+    set recent to app_zoxide_core.query_entries(db, "RECENT", now, {})
+    expect length(recent) to be 2
+    expect recent[0].path to be "/home/recent"
+    expect recent[1].path to be "/work/recent"
+    set all to app_zoxide_core.query_entries(db, "", now, {})
+    expect all[0].path to be "/work/old"
+    set resolved to app_zoxide_core.resolve_query(db, "work/rec", now, {})
+    expect resolved to be "/work/recent"
+    expect app_zoxide_core.resolve_query(db, "missing", now, {}) to be nothing
+    set limited to app_zoxide_core.query_entries(db, "", now, {limit: 1})
+    expect length(limited) to be 1
+end

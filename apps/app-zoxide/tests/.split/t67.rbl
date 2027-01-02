@@ -1,0 +1,22 @@
+test "private creation rejects and preserves a same-size concurrent replacement"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set target to home + "/.zx_create_race.db"
+    if files.exists(target) then
+        files.delete(target)
+    end
+    set original to "aaaaaaaaaaaaaaaaaaaa"
+    set replacement to "bbbbbbbbbbbbbbbbbbbb"
+    expect app_zoxide_core.zx_byte_length(original) is app_zoxide_core.zx_byte_length(replacement) to be yes
+    set raced to app_zoxide_core.zx_create_private_file_hooked(target, original, {replace_after_create_status: replacement})
+    expect raced to be no
+    expect files.exists(target) to be yes
+    expect files.read(target) to be replacement
+    expect app_zoxide_core.zx_create_private_file(target, original) to be no
+    expect files.read(target) to be replacement
+    if files.exists(target) then
+        files.delete(target)
+    end
+end
+

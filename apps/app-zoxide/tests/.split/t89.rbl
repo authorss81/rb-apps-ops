@@ -1,0 +1,39 @@
+test "atomic write rolls back target and tombstone on post-publish failure"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set target to home + "/.zx_gate_atomic_fail.db"
+    for each cleanup_path in [target]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    expect app_zoxide_core.zx_create_private_file(target, "old-content") to be yes
+    set privacy_fail to app_zoxide_core.zx_write_text_atomic_inner_hooked(target, "new-content", "tok-priv", {fail_after_publish: yes})
+    expect privacy_fail.ok to be no
+    expect text.contains(privacy_fail.message, "previous content restored") to be yes
+    expect files.read(target) is "old-content" to be yes
+    set leftovers to []
+    for each item in path.list(home)
+        if text.starts_with(to_text(item), ".zx_gate_atomic_fail.db.replace.") then
+            set leftovers to push(leftovers, item)
+        end
+    end
+    expect length(leftovers) to be 0
+    set tomb_fail to app_zoxide_core.zx_write_text_atomic_inner_hooked(target, "new-content-2", "tok-tomb", {fail_tombstone_remove: yes})
+    expect tomb_fail.ok to be no
+    expect text.contains(tomb_fail.message, "previous content restored") to be yes
+    expect files.read(target) is "old-content" to be yes
+    set leftovers2 to []
+    for each item in path.list(home)
+        if text.starts_with(to_text(item), ".zx_gate_atomic_fail.db.replace.") then
+            set leftovers2 to push(leftovers2, item)
+        end
+    end
+    expect length(leftovers2) to be 0
+    set normal to app_zoxide_core.zx_write_text_atomic_inner_hooked(target, "final-content", "tok-ok", {})
+    expect normal.ok to be yes
+    expect files.read(target) is "final-content" to be yes
+    files.delete(target)
+end
+

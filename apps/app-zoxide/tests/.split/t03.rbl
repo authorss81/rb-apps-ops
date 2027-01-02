@@ -1,0 +1,19 @@
+test "visiting directories increments rank and refreshes recency"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set db to app_zoxide_core.zx_empty_db(0)
+    set first to app_zoxide_core.add_visit(db, "/work/a/", 1000, {})
+    expect first.ok to be yes
+    expect first.excluded to be no
+    expect first.entry.path to be "/work/a"
+    expect first.entry.rank to be 1
+    expect first.entry.last_accessed to be 1000
+    set second to app_zoxide_core.add_visit(first.db, "/work/a", 2000, {})
+    expect second.entry.rank to be 2
+    expect second.entry.last_accessed to be 2000
+    set third to app_zoxide_core.add_visit(second.db, "/work/a", 3000, {increment: 5})
+    expect third.entry.rank to be 7
+    set other to app_zoxide_core.add_visit(third.db, "/work/b", 3000, {})
+    expect length(other.db.entries) to be 2
+    expect app_zoxide_core.add_visit(other.db, "", 3000, {}).ok to be no
+end

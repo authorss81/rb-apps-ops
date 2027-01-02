@@ -1,0 +1,26 @@
+test "entrypoint rejects malformed and nil argv without crashing and maps exit statuses"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    expect app_zoxide_core.zx_exit_status({ok: yes}) to be 0
+    expect app_zoxide_core.zx_exit_status({ok: no, exit_code: 2.0}) to be 2
+    set nil_entry to app_zoxide_core.entrypoint(nothing)
+    expect nil_entry.exit_code to be 2
+    expect nil_entry.result.ok to be no
+    expect text.contains(nil_entry.result.message, "arguments must be a list") to be yes
+    set text_entry to app_zoxide_core.entrypoint("--version")
+    expect text_entry.exit_code to be 2
+    expect text_entry.result.ok to be no
+    set elem_entry to app_zoxide_core.entrypoint([123])
+    expect elem_entry.exit_code to be 2
+    expect text.contains(elem_entry.result.message, "must be text") to be yes
+    set nil_elem_entry to app_zoxide_core.entrypoint(["--db", nothing])
+    expect nil_elem_entry.exit_code to be 2
+    expect nil_elem_entry.result.ok to be no
+    set ws_entry to app_zoxide_core.entrypoint(["--definitely-invalid", " "])
+    expect ws_entry.exit_code to be 2
+    set parsed_nil to app_zoxide_core.zx_parse_args(nothing)
+    expect length(parsed_nil.errors) > 0 to be yes
+    expect app_zoxide_core.zx_exit_status(app_zoxide_core.zx_entrypoint_argv(nothing).result) to be 2
+    expect app_zoxide_core.exit_status({ok: no, exit_code: 300}) to be 1
+end
+

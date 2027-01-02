@@ -1,0 +1,28 @@
+test "picker key and entry worst-case work is bounded by a deterministic budget"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set entries to []
+    set i to 0
+    while i < 400
+        set entries to push(entries, {path: "/work/alpha/item" + to_text(i), rank: i + 1, last_accessed: now})
+        set i to i + 1
+    end
+    set keys to []
+    set i to 0
+    while i < 2000
+        set keys to push(keys, "a")
+        set i to i + 1
+    end
+    set state to app_zoxide_core.zx_picker_new(entries, "", now)
+    expect state.work_remaining < 2000000 to be yes
+    expect state.work_remaining > 1500000 to be yes
+    set bounded to app_zoxide_core.zx_picker_apply_keys(state, keys)
+    expect text.contains(bounded.message, "work budget") to be yes
+    expect bounded.work_remaining to be 0
+    expect length(bounded.filtered) to be 0
+    set small to app_zoxide_core.zx_picker_new([{path: "/small/a", rank: 1, last_accessed: now}, {path: "/other/b", rank: 2, last_accessed: now}], "", now)
+    set small_done to app_zoxide_core.zx_picker_apply_keys(small, ["a", "enter"])
+    expect small_done.done to be yes
+    expect small_done.selected to be "/small/a"
+end

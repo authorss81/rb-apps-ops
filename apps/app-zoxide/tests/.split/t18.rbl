@@ -1,0 +1,24 @@
+test "cli doctor reports recovery and rebuilds normalized data"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set path to app_zoxide_core.zx_home_dir() + "/.zoxide_doctor.db"
+    if files.exists(path) then
+        files.delete(path)
+    end
+    if files.exists(path + ".bak") then
+        files.delete(path + ".bak")
+    end
+    files.write(path, "/doctor/a|2|1000\n")
+    set report to app_zoxide_core.main(["--db", path, "--now", "2000", "--json", "doctor"])
+    expect report.ok to be yes
+    set opened to app_zoxide_core.open_database(path, {now: 2000})
+    expect text.contains(report.output, "\"migrated\": true") to be yes
+    expect opened.legacy to be no
+    expect length(opened.db.entries) to be 1
+    set rebuilt to app_zoxide_core.main(["--db", path, "--now", "2000", "--rebuild", "doctor"])
+    expect rebuilt.ok to be yes
+    expect text.contains(rebuilt.output, "Entries: 1") to be yes
+    files.delete(path)
+    files.delete(path + ".bak")
+end
+

@@ -1,0 +1,61 @@
+ROUND=1
+[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m✱ [0mGlob "**/*" [90min . · 200 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m✱ [0mGlob "**/*" [90min apps/app-zoxide · 13 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-zoxide/src/app-zoxide.rb 
+[0m→ [0mRead apps/app-zoxide/src/modules/app_zoxide_core.rb 
+[0m→ [0mRead docs/ledger/app-zoxide.md 
+[0m→ [0mRead apps/app-zoxide/tests/app-zoxide_test.rb 
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-zoxide/tests/app-zoxide_test.rb [90m[offset=893, limit=1000][0m
+[0m✱ [0mGrep "^\s*to (format_database|parse_database|add_visit|query_entries|resolve_query|save_database|load_database|open_database|build_shell_hook|zx_parse_args|main|zx_run_cli|import_database|export_database|is_excluded|glob_match|remove_persistent|add_persistent|interactive_select|zx_hmac|zx_lock|zx_release_lock|frecency|zx_shell_quote|zx_canonical_path|zx_private_state|zx_lstat_safe|zx_regex_pattern_safe|zx_glob)" [90min apps/app-zoxide/src/modules/app_zoxide_core.rb · 57 matches[0m
+[0m→ [0mRead apps/app-zoxide/README.md 
+[0m✗ [0mGrep "(TODO|FIXME|stub|placeholder|not implemented|return nothing|give back nothing|catch.*\n\s*end)" failed
+[91m[1mError: [0mInvalid regex pattern: rg: the literal "\n" is not allowed in a regex
+
+Consider enabling multiline mode with the --multiline flag (or -U for short).
+When multiline mode is enabled, new line characters can be matched.
+> reviewer · deepseek-v4.1-flash-free
+[BLOCKER] `src/modules/app_zoxide_core.rb:740` and `src/modules/app_zoxide_core.rb:789`: privacy/trust checks fail open on partial metadata. They only reject `is_symlink is yes`, so a record with missing/`nothing`/wrong-typed `is_symlink` proceeds as a trusted regular file or directory. This contradicts the fail-closed (ZOX-006) contract. Require `is_symlink is no` explicitly and add tests for missing, `nothing`, string, and numeric `is_symlink` metadata in `tests/app-zoxide_test.rb`.
+
+[MAJOR] `src/modules/app_zoxide_core.rb:70-191`: production module exports the full test trust seam, including `zx_test_os_provider_set` (`:96`) which lets any importer inject arbitrary UID, mode, symlinks, PID liveness, and clock and bypass all metadata checks (`:114-164`). There is no runtime guard, separate test module, or production assertion preventing accidental/embedded use. Ship the provider seam only in test builds/modules or fail fast if it is invoked from the production entrypoint; document the risk if test hooks must remain exported.
+
+[MAJOR] `src/modules/app_zoxide_core.rb:963-999`: `zx_truncate_utf8_bytes` never validates `zx_tub_limit`. With `NaN`, `:968` and `:977` and `:991` comparisons are all false, so it returns the entire input instead of truncating; string/record limits can also raise or coerce. Validate with the existing finite non-negative integer limit helper and reject bad limits before comparing.
+
+[MAJOR] `tests/app-zoxide_test.rb:6-21`: suite startup deletes any matching dot-state file under both `tests/` and `tests/fixtures/` (`.zoxide.key`, any `.db`, `.bak`, `.lock`, `.corrupt.*`, `.zx_*`, etc.) via unbounded `files.delete`. This can destroy legitimate user/developer state or unrelated fixtures and masks persistence/recovery bugs. Scope cleanup to explicit per-test unique prefixes under a dedicated transient directory and assert no unexpected preexisting files are queried/deleted.
+
+[BLOCKER] `README.md:193` cites `ZOX-012` for the exception where deleting both the authenticated database and `src/.../rollback`—specifically the signed `<db>.rollback.tmp` rollback floor—defeats replay protection, but `docs/ledger/app-zoxide.md:1-30` only defines `ZOX-001` through `ZOX-011`. The scan/anti-replay limitation is therefore not logged as `[BLOCKED_BY_CORE]` and has no explicit ledger-backed acceptance. Add `ZOX-012` to `docs/ledger/app-zoxide.md` with the exact attack, residual risk, and corresponding deterministic rollback-floor deletion/downgrade tests.
+
+VERDICT: NOT CLEAN
+NEEDS_MORE_SLICES: Fix fail-open partial metadata checks, validate all truncation limits, isolate the test trust seam from production, replace destructive global test cleanup with scoped transient dirs, and record the missing rollback-floor tamper limitation in the ledger with tests.
+timestamp=2027-01-02T14:07:37.129Z level=INFO run=2daefa92 message="Sent HTTP response" http.span=77379 role=server http.method=GET http.url=/api/event http.status=200
+timestamp=2027-01-02T14:07:37.139Z level=INFO run=2daefa92 message="shutdown started" signal=SIGTERM role=cli
+timestamp=2027-01-02T14:07:37.139Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/.git/HEAD type=file http.span=77542 role=server
+timestamp=2027-01-02T14:07:37.144Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/CLAUDE.md type=file role=server
+timestamp=2027-01-02T14:07:37.144Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/AGENTS.md type=file role=server
+timestamp=2027-01-02T14:07:37.144Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/CLAUDE.md type=file role=server
+timestamp=2027-01-02T14:07:37.144Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/AGENTS.md type=file role=server
+timestamp=2027-01-02T14:07:37.145Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2027-01-02T14:07:37.145Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2027-01-02T14:07:37.145Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2027-01-02T14:07:37.145Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2027-01-02T14:07:37.145Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/CLAUDE.md type=file role=server
+timestamp=2027-01-02T14:07:37.145Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/AGENTS.md type=file role=server
+timestamp=2027-01-02T14:07:37.146Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/.config/opencode/AGENTS.md type=file role=server
+timestamp=2027-01-02T14:07:37.147Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/.config/opencode/skill type=file role=server
+timestamp=2027-01-02T14:07:37.147Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/.config/opencode/skills type=file role=server
+timestamp=2027-01-02T14:07:37.147Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/.opencode/skill type=file role=server
+timestamp=2027-01-02T14:07:37.147Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/.opencode/skills type=file role=server
+timestamp=2027-01-02T14:07:37.159Z level=INFO run=2daefa92 message="watcher stopped" path=/etc type=entries http.span=77562 role=server
+timestamp=2027-01-02T14:07:37.159Z level=INFO run=2daefa92 message="watcher stopped" path=/ type=entries http.span=77562 role=server
+timestamp=2027-01-02T14:07:37.159Z level=INFO run=2daefa92 message="watcher stopped" path=/home type=entries http.span=77562 role=server
+timestamp=2027-01-02T14:07:37.159Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner type=entries http.span=77562 role=server
+timestamp=2027-01-02T14:07:37.159Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work type=entries http.span=77562 role=server
+timestamp=2027-01-02T14:07:37.159Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/rb-apps-ops type=entries http.span=77562 role=server
+timestamp=2027-01-02T14:07:37.159Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops type=entries http.span=77562 role=server
+timestamp=2027-01-02T14:07:37.159Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo type=entries http.span=77562 role=server
+timestamp=2027-01-02T14:07:37.159Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/.config/opencode type=directory http.span=77562 role=server
+timestamp=2027-01-02T14:07:37.160Z level=INFO run=2daefa92 message="watcher stopped" path=/home/runner/.opencode type=directory http.span=77563 role=server

@@ -1,0 +1,33 @@
+test "interactive picker navigates filters accepts and cancels"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set now to 1000
+    set db to {format: "app-zoxide-db", version: 1, updated: now, entries: [{path: "/pick/a", rank: 1, last_accessed: now}, {path: "/pick/b", rank: 2, last_accessed: now}, {path: "/pick/c", rank: 3, last_accessed: now}]}
+    set state to app_zoxide_core.zx_picker_new(db.entries, "", now)
+    expect length(state.filtered) to be 3
+    expect state.filtered[0].path to be "/pick/c"
+    set state to app_zoxide_core.zx_picker_apply(state, "down")
+    expect state.cursor to be 1
+    set state to app_zoxide_core.zx_picker_apply(state, "end")
+    expect state.cursor to be 2
+    set state to app_zoxide_core.zx_picker_apply(state, "enter")
+    expect state.done to be yes
+    expect state.selected to be "/pick/a"
+    set cancelled to app_zoxide_core.zx_picker_new(db.entries, "", now)
+    set cancelled to app_zoxide_core.zx_picker_apply(cancelled, "esc")
+    expect cancelled.cancelled to be yes
+    set cancelled to app_zoxide_core.zx_picker_apply(cancelled, "down")
+    expect cancelled.cursor to be 0
+    set empty to app_zoxide_core.zx_picker_new(db.entries, "", now)
+    set empty to app_zoxide_core.zx_picker_apply(empty, "")
+    expect empty.cancelled to be yes
+    set typed to app_zoxide_core.zx_picker_new(db.entries, "", now)
+    set typed to app_zoxide_core.zx_picker_apply(typed, "pick/b")
+    expect length(typed.filtered) to be 1
+    expect typed.filtered[0].path to be "/pick/b"
+    set typed to app_zoxide_core.zx_picker_apply(typed, "backspace")
+    expect typed.query to be "pick/"
+    set typed to app_zoxide_core.zx_picker_apply(typed, "ctrl-u")
+    expect typed.query to be ""
+    expect length(typed.filtered) to be 3
+end

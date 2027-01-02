@@ -1,0 +1,46 @@
+test "cli forwards no-merge import exclusions and export json"
+    import app_zoxide_core
+    expect app_zoxide_core.zx_test_os_provider_default(to_text(path.resolve("tests"))) to be yes
+    set home to app_zoxide_core.zx_home_dir()
+    set db_path to home + "/.zx_gate_options.db"
+    set import_file to home + "/.zx_gate_options_import.txt"
+    set export_file to home + "/.zx_gate_options_export.txt"
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", db_path + ".rollback.tmp", import_file, export_file]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+    expect app_zoxide_core.main(["--db", db_path, "--now", "1000", "add", "/opt/alpha"]).ok to be yes
+    set no_merge_add to app_zoxide_core.zx_add_persistent("/opt/beta", {db: db_path, now: 2000, token: "nm-add", merge: no})
+    expect no_merge_add.ok to be yes
+    expect no_merge_add.saved.merged to be no
+    set no_merge_remove to app_zoxide_core.zx_remove_persistent("/opt/beta", {db: db_path, now: 3000, token: "nm-rm", merge: no})
+    expect no_merge_remove.ok to be yes
+    expect no_merge_remove.saved.merged to be no
+    files.write(import_file, "/imp/keep|2|1000\n/imp/skip|5|1000\n")
+    set imported_direct to app_zoxide_core.zx_import_database(import_file, {db: db_path, now: 4000, token: "imp-direct", exclusions: ["/imp/skip"], merge: no})
+    expect imported_direct.ok to be yes
+    expect imported_direct.imported to be 1
+    expect imported_direct.saved.merged to be no
+    set loaded_direct to app_zoxide_core.load_database(db_path)
+    expect loaded_direct.ok to be yes
+    expect app_zoxide_core.zx_find_entry(loaded_direct.db.entries, "/imp/keep") is not nothing to be yes
+    expect app_zoxide_core.zx_find_entry(loaded_direct.db.entries, "/imp/skip") is nothing to be yes
+    set cli_import to app_zoxide_core.main(["--db", db_path, "--now", "5000", "--no-merge", "--exclude", "/imp/skip", "import", import_file])
+    expect cli_import.ok to be yes
+    set cli_import_json to app_zoxide_core.main(["--db", db_path, "--now", "6000", "--json", "import", import_file])
+    expect cli_import_json.ok to be yes
+    expect text.contains(cli_import_json.output, "\"imported\"") to be yes
+    set cli_export to app_zoxide_core.main(["--db", db_path, "--now", "7000", "--json", "export", export_file])
+    expect cli_export.ok to be yes
+    expect text.contains(cli_export.output, "\"exported\"") to be yes
+    expect text.contains(cli_export.output, "\"bytes\"") to be yes
+    expect text.contains(cli_export.output, "Exported ") to be no
+    expect text.contains(files.read(export_file), "/opt/alpha|1|1000") to be yes
+    for each cleanup_path in [db_path, db_path + ".bak", db_path + ".lock", db_path + ".rollback.tmp", import_file, export_file]
+        if files.exists(cleanup_path) then
+            files.delete(cleanup_path)
+        end
+    end
+end
+
