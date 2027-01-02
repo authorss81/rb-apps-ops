@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 202,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -3690,11 +3690,13 @@
         "Terminates timed-out or interrupted benchmarks cleanly and reports child process failures without corrupting timing output.",
         "Provides machine-readable JSON export alongside human-readable results."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 51,
       "attempts": 0,
       "deferred_attempts": 19,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-2",
+      "claimed_at": "2027-01-02T08:55:08Z"
     },
     {
       "id": "app-224",
