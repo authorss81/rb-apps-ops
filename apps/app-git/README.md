@@ -1,0 +1,298 @@
+# app-git
+
+A small, content-addressable Git-style object store written in pure Redblue. It
+stores blobs, trees, and commits, keeps named refs and a HEAD, walks first-parent
+history, compares a work tree with HEAD, and checks commits out into an existing
+directory.
+
+The implementation uses SHA-256 content ids and an append-only JSON-lines object
+database. It is intentionally not byte-compatible with standard Git because
+Redblue does not expose SHA-1 or zlib compression.
+
+## Features
+
+- Deterministic SHA-256 ids for blobs, trees, and commits.
+- Deduplicated append-only object storage with content verification on read.
+- Canonical, name-sorted trees with nested path support.
+- Commits with a tree, zero or more parents, author/committer identity, message,
+  and timestamp.
+- Named refs under `refs/heads/*`, detached HEAD support, branch creation, and
+  first-parent history.
+- Work-tree commits that build a tree from the filesystem and update HEAD.
+- `status` reporting modified, missing, and untracked paths, with a
+  `--porcelain` machine-readable mode.
+- Checkout of a commit or tree into an existing directory. Every entry is
+  validated before any file is written, so a broken tree cannot leave a partial
+  checkout behind.
+- Crash recovery: `repair` and `fsck --repair` drop torn or corrupt object
+  records, remove duplicate records, and keep every valid object.
+- Deep `fsck` verification of tree entries, commit trees and parents, duplicate
+  object records, duplicate or out-of-tree ref names, HEAD, and index entries,
+  including object-type matching for tree entries, index entries, branch refs,
+  and detached HEAD.
+- `gc` (also `prune`) removes objects unreachable from refs, HEAD, and the
+  index. `gc --dry-run` reports what would be removed without writing.
+- Lightweight tags under `refs/tags/*` with creation, listing, resolution, and
+  deletion, duplicate-name protection, and no shadowing of branch or exact
+  object-id resolution.
+- Branch creation and renaming reject duplicate names, same-name renames are
+  safe no-ops, the current branch cannot be deleted, and creating a branch
+  (including with `checkout -b`) requires a commit target so a tree or blob
+  can never become a branch tip.
+- A repository lock with a JSON owner record, per-acquisition owner tokens,
+  stale-lease detection, dead-owner recovery, lease refresh, safe release, and
+  `--stale-lock-age` automatic reclaim. All mutating commands, including
+  `repair` and `fsck --repair`, honour the lock; read-only commands such as
+  `branch --list`, `tag --list`, and plain `fsck` stay lock-free. A process can
+  only release or refresh the exact lease it acquired, so a reclaiming writer is
+  never unlocked by the previous owner. Acquisition reads the installed lease
+  back and fails clearly if another writer won the check-then-rename race, so a
+  mutating command never reports success while running without its own lock.
+- Portable JSON bundles (`bundle`/`restore`) that capture objects, refs, HEAD,
+  and the index. Restore validates every object, ref, HEAD, and index entry
+  before writing, including deep tree/commit reference checks, type matching for
+  branch refs, detached HEAD, and index modes, refuses non-empty repositories
+  unless `--force` is used, and rolls back already-written metadata if a later
+  write fails. Empty repositories round-trip through an unborn `refs/heads/*`
+  HEAD, bundle versions must match exactly, and malformed HEAD ref names are
+  rejected instead of being installed.
+- Index staging with `add`, `rm`, and `reset`, including `add --all` work-tree
+  reconciliation and `rm --cached` index-only removal. `add` also accepts
+  directories recursively, `./name` forms, trailing slashes, and `.`/`./` as
+  whole-tree reconciliation, while still rejecting `..` escapes. Index paths are
+  validated as canonical relative paths: absolute paths, empty or dot segments,
+  control characters, and duplicate entries are rejected, while ordinary names
+  such as `notes..txt` remain valid. `rm` preflights every directory collision
+  before deleting anything, so a bad path cannot leave the work tree half-removed.
+- Object and ref names reject every control byte, not only newline and tab, and
+  duplicate ref records are surfaced by `fsck` instead of being silently
+  resolved to the first entry.
+- Transactional checkout: every target is validated before writing, directory
+  collisions are rejected up front, and a write failure restores overwritten
+  files and removes newly created ones. `checkout -b BRANCH` creates and
+  switches to a branch, rolling the branch and HEAD back if the checkout fails.
+- Staged commits with `commit --staged` (also `--index`), which builds a commit
+  from the saved index instead of rescanning the work tree.
+- `diff` between commits, trees, or the work tree, with `--name-only` and
+  `--name-status` modes, and `rev-list` traversal with `--count`, `-n`, and
+  `--max-count` limits.
+- A line-oriented CLI for scripting and manual inspection, including
+  `log --oneline`, `branch --show-current`, `ls-tree --name-only`,
+  `rev-parse --abbrev-ref`, and `count-objects`, with strict operand validation
+  for `cat-file` and both `-n=`/`--max-count=` limits on `rev-list`. History,
+  `diff`, `cat-file`, and `ls-tree` also accept branch, tag, and `HEAD` names
+  directly. `commit --staged` validates that every saved index object exists and
+  matches its mode before writing history, so a corrupted index cannot create a
+  dangling commit.
+- Empty-repository reads (`status`, `log`, `diff`, `refs`, `fsck`, and
+  `count-objects`) stay coherent before the first commit, and malformed or
+  dead-owner locks are reported and recoverable without touching valid data.
+
+## Layout
+
+- `src/app-git.rbl` - canonical Redblue entry point.
+- `src/app-git.rb` - object store, trees, commits, refs, HEAD, checkout, status,
+  history, repair, locking, and CLI. This file is the importable module.
+- `modules/AppGit.rb` and `src/modules/AppGit.rb` - import copies so
+  `import AppGit` resolves from the project root and from `src/`.
+- `tests/app-git_test.rb` - deterministic unit and integration tests.
+- `tests/app-git_hardening_test.rbl` - persistence, repair, locking, CLI
+  completeness, and edge-case tests.
+- `tests/app-git_slice2_test.rbl` - deep integrity, duplicate detection,
+  garbage collection, dead lock recovery, tags, checkout preflight, branch/tag
+  name guards, and further CLI edge-case tests.
+- `tests/app-git_slice2_hardening_extra_test.rbl` - whole-byte control
+  character rejection, canonical index path checks, duplicate index entries,
+  deep bundle reference validation, duplicate/out-of-tree ref detection, and
+  `init` arity.
+- `tests/app-git_slice3_test.rbl` - lock tokens and lease refresh, bundle
+  export/restore validation and rollback, index staging, checkout collision
+  preflight, and the expanded CLI surface.
+- `tests/app-git_slice3_hardening_edgecases_test.rbl` - diff/rev-list,
+  `commit --staged`, `checkout -b` rollback, empty-repository reads,
+  torn-database repair/gc, lock recovery, and ref/HEAD/index corruption tests.
+- `tests/app-git_slice3_concurrency_bundle_test.rbl` - on-disk lease ownership
+  verification, aged-lease reclaim through the CLI, and bundle type validation
+  for branch refs, detached HEAD, and index entries.
+- `tests/app-git_slice3_production_hardening_test.rbl` - empty-repository
+  bundle round-trips, strict bundle versions and HEAD refs, `cat-file` operand
+  checks, non-commit branch guards, `rev-list -n=` limits, fsck HEAD typing,
+  and transactional `rm` preflight.
+- `tests/app-git_slice3_ref_resolution_edgecases_test.rbl` - branch/tag/HEAD
+  resolution for history, diff, cat-file, and ls-tree; staged-index object
+  validation; and recursive/dot-path `add` staging.
+- `tests/app-git_slice2_requeue_edges_test.rbl` - direct reachability/gc,
+  index list editing, command-result helper, `version`/`usage`/`main`, wrong
+  object-type read, invalid ref/HEAD write, diff specifier, and empty-bundle
+  edge cases.
+- `tests/fixtures/` - work-tree, checkout, hardening, and repository fixtures.
+- `redblue.manifest` / `rb.toml` - project metadata.
+
+## Run
+
+From `apps/app-git`:
+
+```sh
+rb run src/app-git.rbl init .
+rb run src/app-git.rbl hash-object -w README.md
+rb run src/app-git.rbl cat-file -p <blob-id>
+rb run src/app-git.rbl write-tree --entry 100644 README.md <blob-id>
+rb run src/app-git.rbl ls-tree -r <tree-id>
+rb run src/app-git.rbl commit -m "Initial commit" --author "Ada <ada@example.test>"
+rb run src/app-git.rbl log -n 5
+rb run src/app-git.rbl status --porcelain
+rb run src/app-git.rbl repair
+rb run src/app-git.rbl checkout <commit-id> --target /tmp/checkout
+rb run src/app-git.rbl add --all
+rb run src/app-git.rbl bundle /tmp/repo.bundle.json
+rb run src/app-git.rbl restore /tmp/repo.bundle.json --force
+```
+
+Use `--repo DIR` (or `--repo=DIR`) or `-C DIR` before the command to choose the
+repository root. Use `--stale-lock-age SECONDS` with a mutating command to
+reclaim a lock whose recorded time is older than that many seconds.
+When the root is an existing directory, metadata is stored inside it as
+`.app-git-objects`, `.app-git-refs`, `.app-git-head`, and `.app-git-index`. When
+the root does not exist yet, the same names are used as a path prefix.
+
+The repository root and any checkout target must already exist because Redblue
+has no directory-creation API.
+
+## CLI commands
+
+| Command | Description |
+| --- | --- |
+| `init [DIR]` | Create the repository metadata files. |
+| `hash-object [-w] [--text TEXT] FILE` | Hash a file or literal text as a blob, optionally storing it. |
+| `cat-file [-t\|-s\|-p\|-e] ID` | Show an object's type, size, or formatted content, or check that it exists. |
+| `write-tree [--entry MODE NAME ID]...` | Build and store a tree from entries. |
+| `ls-tree [-r] [--name-only] ID` | List a tree, recursively with `-r`, or only its names. |
+| `ls-files` | List the saved index. |
+| `add [-A\|--all] [PATH...]` | Stage work-tree files in the index. |
+| `rm [-c\|--cached] PATH...` | Remove paths from the index and optionally the work tree. |
+| `reset [PATH...]` | Reset the index from HEAD, or just the named paths. |
+| `commit-tree TREE [-p PARENT]... -m MESSAGE [--author WHO] [--time SECONDS]` | Create a commit without moving HEAD. |
+| `commit -m MESSAGE [--author WHO] [--time SECONDS] [--tree ID\|--staged]` | Commit the work tree, a supplied tree, or the saved index and move HEAD. |
+| `log [ID] [-n COUNT] [--oneline]` | Show first-parent history from HEAD or `ID`, optionally limited or summarized. |
+| `rev-list [ID] [-n COUNT] [--count]` | List commits reachable from HEAD or `ID`, optionally counted or limited. |
+| `checkout [ID] [-b BRANCH] [--target DIR]` | Write a commit or tree into an existing directory, optionally creating and switching to a branch. |
+| `status [--porcelain]` | Compare HEAD with the work tree. |
+| `diff [FROM [TO]] [--name-only\|--name-status]` | Compare the work tree with HEAD, or compare two commits/trees. |
+| `stats`, `count-objects` | Show object database counts. |
+| `fsck [--repair]` | Verify integrity, or repair torn/duplicate object records first. |
+| `repair` | Drop corrupt and duplicate object records while keeping valid objects. |
+| `gc [--dry-run]` | Remove objects unreachable from refs, HEAD, and the index. |
+| `bundle PATH` | Write objects, refs, HEAD, and index to a portable JSON bundle. |
+| `restore PATH [--force]` | Validate and restore a portable bundle into the repository. |
+| `lock` | Show the lock path, owner pid, token, age, validity, and staleness. |
+| `unlock` | Remove a stale repository lock file. |
+| `refs` | List refs and HEAD. |
+| `branch [NAME]` | List branches or create one at HEAD. |
+| `branch -d NAME` | Delete a branch (the current branch is protected). |
+| `branch -m OLD NEW` | Rename a branch and retarget HEAD when it named the old branch. |
+| `branch --show-current` | Print the current branch name, or nothing when detached. |
+| `tag [NAME [ID]]` | List tags or create a lightweight tag at HEAD or `ID`. |
+| `tag -d NAME` | Delete a tag. |
+| `rev-parse [--short] [--verify] [--abbrev-ref] NAME` | Resolve a ref, branch, HEAD, or object id. |
+| `version` | Print the app-git version. |
+| `help` | Show usage. |
+
+## Module API
+
+```redblue
+import AppGit
+
+set opened to AppGit.init("repo")
+if opened.ok is no then
+    console.error(opened.message)
+else
+    set repo to opened.repo
+
+    set blob to AppGit.write_blob(repo, "hello\n")
+    set tree to AppGit.write_tree_from_files(repo, [
+        {path: "hello.txt", content: "hello\n"}
+    ])
+    set commit to AppGit.write_commit(repo, tree.id, [], "Ada <ada@example.test>", "first", 1000)
+    AppGit.update_head(repo, commit.id)
+
+    set status to AppGit.status(repo)
+    set history to AppGit.history(repo, nothing)
+    set checked_out to AppGit.checkout(repo, commit.id, "checkout")
+end
+```
+
+Important functions:
+
+| Function | Result |
+| --- | --- |
+| `init(root)` | `{ok, repo, created, message}` |
+| `open_repo(root)` | `{ok, repo, message}` |
+| `remove_repo(root)` | Deletes repository metadata files. |
+| `write_blob(repo, content)` | `{ok, id, size, created, message}` |
+| `read_blob(repo, id)` | `{ok, id, content, message}` |
+| `write_tree(repo, entries)` | `{ok, id, entries, created, message}` |
+| `read_tree(repo, id)` | `{ok, id, entries, message}` |
+| `write_tree_from_files(repo, files)` | `{ok, id, entries, blobs, message}` |
+| `write_tree_from_paths(repo, entries)` | `{ok, id, entries, message}` |
+| `flatten_tree(repo, id)` | `{ok, id, entries, message}` |
+| `write_commit(repo, tree, parents, author, message, timestamp)` | `{ok, id, commit, created, message}` |
+| `read_commit(repo, id)` | `{ok, id, commit, message}` |
+| `commit(repo, message, author, timestamp)` | Commits the work tree and updates HEAD. |
+| `checkout(repo, id, target)` | `{ok, id, target, files, paths, entries, message}` |
+| `history(repo, start)` | `{ok, commits, message}` |
+| `rev_list(repo, start, limit)` | `{ok, ids, message}` with commits reachable from `start` (or HEAD). |
+| `status(repo)` | `{ok, head, changed, missing, untracked, clean, message}` |
+| `diff_work_tree(repo, base)`, `diff_tree_ids(repo, from, to)` | `{ok, entries, added, deleted, modified, base, tip, message}` change summaries. |
+| `ref_get`, `ref_set`, `ref_delete`, `list_refs` | Read and mutate named refs. |
+| `resolve_ref`, `head_ref`, `head_commit`, `set_head`, `update_head` | Resolve and move HEAD. |
+| `read_index`, `write_index` | Read or replace the index file with validated entries. |
+| `repair_repo(repo)`, `recover_repo(repo)` | Drop corrupt/duplicate object records and rewrite the database atomically. |
+| `verify_repo(repo)` | Deep integrity check of objects, references, refs, HEAD, and index. |
+| `collect_reachable(repo)` | Walk refs, HEAD, and index to find every reachable object id. |
+| `gc_repo(repo, dry_run)` | Remove unreachable objects, or report them when `dry_run` is `yes`. |
+| `lock_status(repo, stale_age)`, `lock_info(repo)` | Inspect the lock owner, token, age, validity, and staleness. |
+| `acquire_lock(repo)`, `acquire_lock_aged(repo, stale_age)` | Acquire the cooperative lock, optionally reclaiming an aged lease. Returns the lease `token`. |
+| `release_lock_owned(repo, token)`, `refresh_lock(repo, token)` | Safely release or refresh only the exact lease named by `token`. |
+| `export_bundle(repo)`, `restore_bundle_text(repo, text, force)` | Serialize or validate-and-restore a portable repository bundle. |
+| `index_find`, `index_upsert`, `index_drop` | Look up and edit validated index entry lists. |
+| `run_command(root, arguments)` | Run a CLI command and return `{ok, output, message, changed}`. |
+| `run_command_ex(root, arguments, stale_age)` | Run a CLI command with an explicit stale-lock reclaim age. |
+
+`repo` values are records containing `root`, `work_tree`, `base`,
+`objects_path`, `refs_path`, `head_path`, and `index_path`.
+
+## Object model
+
+Objects are serialized as canonical text, hashed with SHA-256, and stored as one
+JSON line per object:
+
+```text
+<sha256-id> <json-object>
+```
+
+- A blob is `{type: "blob", content: TEXT}`.
+- A tree is `{type: "tree", entries: [{mode, name, id}, ...]}`.
+- A commit is `{type: "commit", tree, parents, author, committer, message}`.
+
+Tree entries are sorted by name. Reading an object recomputes its id and rejects
+the object if the stored id does not match its content.
+
+## Limitations
+
+- Standard Git interoperability is not possible without SHA-1 and zlib support.
+- Directory creation is not available; `init` and `checkout` require their target
+  directories to exist.
+- The lock is cooperative and uses an existence check plus an atomic rename; it
+  cannot provide a true exclusive-create primitive, so concurrent writers are
+  detected and stale or dead-owner leases can be reclaimed but a narrow create
+  race remains.
+- Object appends and atomic metadata rewrites cannot call `fsync`, so recovery
+  handles torn records after a process crash but power-loss durability depends on
+  the operating system writeback policy.
+- Work-tree scanning reads UTF-8 text; binary or invalid-UTF-8 files are reported
+  as errors rather than stored byte-for-byte.
+- Redblue exposes no process-exit API, so CLI failures are reported through the
+  result record and stderr instead of a non-zero process status.
+
+These core limitations are recorded in `docs/ledger/app-git.md`; the shared
+ledger retains the original `GIT-001` through `GIT-006` entries.
