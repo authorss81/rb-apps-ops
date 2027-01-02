@@ -1,0 +1,293 @@
+test "app-fix-200: snapshot header strict UTF-8 rejects lone-surrogate escapes"
+    import CsvInspector
+    import uuid
+    set prefix to "csv_inspector_fix200_hdr_" + text.replace(uuid.generate(), "-", "")
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set path to "/tmp/opencode/" + prefix + ".json"
+    set hex64 to CsvInspector.snapshot_table_hash_value(json.stringify({headers: ["ok"], rows: [["1"]]}), "")
+
+    // Control case: well-formed ASCII header with valid checksum loads cleanly.
+    set good_body to "{\"version\":1,\"app\":\"csv_inspector\",\"app_version\":\"0.3.0\",\"saved_at\":\"2026-01-01 00:00:00\",\"source\":\"\",\"source_hash\":\"" + hex64 + "\",\"delimiter\":\",\",\"has_header\":true,\"table\":{\"headers\":[\"ok\"],\"rows\":[[\"1\"]]},\"options\":{}}"
+    files.write(path, CsvInspector.snapshot_checksum_value(good_body, "") + " " + good_body + "\n")
+    // Unkeyed load path explicitly permitted for format-level validation.
+    set good_load to CsvInspector.read_snapshot_file_value(path, "")
+    // read_snapshot_file_value parses; full load_snapshot_unkeyed also validates.
+    set good_full to CsvInspector.load_snapshot_unkeyed(path)
+    expect good_full.ok to be yes
+
+    // Lone high-surrogate escape in a header name.
+    set surrogate_body to "{\"version\":1,\"app\":\"csv_inspector\",\"app_version\":\"0.3.0\",\"saved_at\":\"2026-01-01 00:00:00\",\"source\":\"\",\"source_hash\":\"" + hex64 + "\",\"delimiter\":\",\",\"has_header\":true,\"table\":{\"headers\":[\"\\ud800\"],\"rows\":[[\"1\"]]},\"options\":{}}"
+    files.write(path, CsvInspector.snapshot_checksum_value(surrogate_body, "") + " " + surrogate_body + "\n")
+    set bad_load to CsvInspector.load_snapshot_unkeyed(path)
+    expect bad_load.ok to be no
+    set bad_read_value to CsvInspector.read_snapshot_file_value(path, "")
+    expect bad_read_value.ok to be no
+
+    // Lone low-surrogate escape in a header name.
+    set low_body to text.replace(surrogate_body, "\\ud800", "\\udfff")
+    files.write(path, CsvInspector.snapshot_checksum_value(low_body, "") + " " + low_body + "\n")
+    expect CsvInspector.load_snapshot_unkeyed(path).ok to be no
+
+    // snapshot_valid directly rejects malformed/blank headers as well.
+    set blank_hdr to json.parse("{\"version\":1,\"app\":\"csv_inspector\",\"table\":{\"headers\":[\"   \"],\"rows\":[[\"1\"]]}}")
+    expect CsvInspector.snapshot_valid(blank_hdr) to be no
+    set non_text_hdr to json.parse("{\"version\":1,\"app\":\"csv_inspector\",\"table\":{\"headers\":[7],\"rows\":[[\"1\"]]}}")
+    expect CsvInspector.snapshot_valid(non_text_hdr) to be no
+
+    // Minimal payloads missing integrity/trust fields must NOT pass.
+    set minimal to json.parse("{\"version\":1,\"app\":\"csv_inspector\",\"table\":{\"headers\":[\"a\"],\"rows\":[[\"1\"]]}}")
+    expect CsvInspector.snapshot_schema_valid(minimal) to be no
+    expect CsvInspector.snapshot_valid(minimal) to be no
+    set missing_hash to json.parse("{\"version\":1,\"app\":\"csv_inspector\",\"app_version\":\"0.3.0\",\"saved_at\":\"2026-01-01 00:00:00\",\"source\":\"\",\"delimiter\":\",\",\"has_header\":true,\"table\":{\"headers\":[\"a\"],\"rows\":[[\"1\"]]},\"options\":{}}")
+    expect CsvInspector.snapshot_schema_valid(missing_hash) to be no
+    expect CsvInspector.snapshot_valid(missing_hash) to be no
+    set bad_hash to json.parse("{\"version\":1,\"app\":\"csv_inspector\",\"app_version\":\"0.3.0\",\"saved_at\":\"2026-01-01 00:00:00\",\"source\":\"\",\"source_hash\":\"not-a-hash\",\"delimiter\":\",\",\"has_header\":true,\"table\":{\"headers\":[\"a\"],\"rows\":[[\"1\"]]},\"options\":{}}")
+    expect CsvInspector.snapshot_schema_valid(bad_hash) to be no
+    expect CsvInspector.snapshot_valid(bad_hash) to be no
+
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end
+
+test "app-fix-200: snapshot backup preserves old bytes across key rotation and corrupt prior file"
+    import CsvInspector
+    import uuid
+    set prefix to "csv_inspector_fix200_bak_" + text.replace(uuid.generate(), "-", "")
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set path to "/tmp/opencode/" + prefix + ".json"
+    set bak to path + ".bak"
+    set key_a to "0123456789abcdef0123456789abcdef"
+    set key_b to "fedcba9876543210fedcba9876543210"
+    set table1 to {headers: ["a"], rows: [["old"]]}
+    set table2 to {headers: ["a"], rows: [["new"]]}
+    set table3 to {headers: ["a"], rows: [["third"]]}
+
+    expect CsvInspector.save_snapshot_with_key(path, table1, {}, key_a).ok to be yes
+    set first_content to files.read(path)
+    // Key rotation: old snapshot is not parseable under key_b, yet must be backed up.
+    expect CsvInspector.save_snapshot_with_key(path, table2, {}, key_b).ok to be yes
+    expect files.exists(bak) to be yes
+    expect files.read(bak) to be first_content
+    expect CsvInspector.load_snapshot_with_key(bak, key_a).ok to be yes
+    expect CsvInspector.load_snapshot_with_key(path, key_b).table.rows to be [["new"]]
+
+    // Unkeyed -> keyed rotation also preserves the prior snapshot in .bak.
+    set unkeyed_path to path + ".unkeyed.json"
+    expect CsvInspector.save_snapshot_unkeyed(unkeyed_path, table1, {}).ok to be yes
+    set unkeyed_old to files.read(unkeyed_path)
+    expect CsvInspector.save_snapshot_with_key(unkeyed_path, table2, {}, key_b).ok to be yes
+    expect files.read(unkeyed_path + ".bak") to be unkeyed_old
+    expect CsvInspector.load_snapshot_unkeyed(unkeyed_path + ".bak").table.rows to be [["old"]]
+
+    // Corrupt overwrite must not clobber a known-good .bak with garbage.
+    set prior_good_bak to files.read(bak)
+    files.write(path, "not a valid snapshot payload at all\n")
+    expect CsvInspector.save_snapshot_with_key(path, table3, {}, key_b).ok to be yes
+    expect files.read(bak) to be prior_good_bak
+
+    // Explicit backup opt-out (no-backup) still keeps existing backup untouched.
+    set prior_bak to files.read(bak)
+    expect CsvInspector.save_snapshot_with_key(path, table3, {backup: no}, key_b).ok to be yes
+    expect files.read(bak) to be prior_bak
+
+    // A shaped corrupt snapshot (valid outer layout but invalid checksum)
+    // must not clobber an existing known-good .bak on overwrite.
+    set shaped_payload to {version: 1, app: "csv_inspector", app_version: CsvInspector.version_text(), saved_at: "2026-01-01 00:00:00", source: "test.csv", delimiter: ",", has_header: yes, options: {}, source_hash: CsvInspector.snapshot_table_hash_with_key(json.stringify(table1), key_a), table: table1}
+    set shaped_valid to CsvInspector.format_snapshot_with_key(shaped_payload, key_a)
+    set shaped_corrupt to CsvInspector.repeat_text("0", 64) + text.slice(shaped_valid, 64, length(shaped_valid) - 64)
+    files.write(path, shaped_corrupt)
+    expect CsvInspector.snapshot_text_looks_like(shaped_corrupt) to be yes
+    expect CsvInspector.save_snapshot_with_key(path, table2, {}, key_b).ok to be yes
+    expect files.read(bak) to be prior_bak
+    expect CsvInspector.load_snapshot_with_key(bak, key_a).table.rows to be [["old"]]
+    expect CsvInspector.load_snapshot_with_key(path, key_b).table.rows to be [["new"]]
+
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end
+
+test "app-fix-200: snapshot metadata and options budgeted before serialization"
+    import CsvInspector
+    import uuid
+    set prefix to "csv_inspector_fix200_meta_" + text.replace(uuid.generate(), "-", "")
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set path to "/tmp/opencode/" + prefix + ".json"
+    set key to "0123456789abcdef0123456789abcdef"
+    set table to {headers: ["a"], rows: [["1"]]}
+
+    // Normal filters, columns, and boolean/numeric options round-trip cleanly.
+    set normal_options to {filters: [{column: "a", operator: "equals", value: "1"}], limit: 5, columns: ["a"], strict: yes}
+    expect CsvInspector.save_snapshot_with_key(path, table, {saved_options: normal_options}, key).ok to be yes
+    set loaded to CsvInspector.load_snapshot_with_key(path, key)
+    expect loaded.ok to be yes
+    expect loaded.payload.options.limit to be 5
+    expect loaded.payload.options.strict to be yes
+    expect length(loaded.payload.options.filters) to be 1
+
+    // Aggregate filter text exceeds MAX_SNAPSHOT_BYTES (16 MiB) while each
+    // individual filter stays under its per-field cap (65536 chars).
+    set big_value to CsvInspector.repeat_text("x", 60000)
+    set many_filters to []
+    set fi to 0
+    while fi < 300
+        append("many_filters", {column: "a", operator: "equals", value: big_value})
+        set fi to fi + 1
+    end
+    expect length(many_filters) to be 300
+    set oversized_meta to {saved_options: {filters: many_filters}}
+    expect CsvInspector.json_serialized_bytes_at_most(oversized_meta, 16777216) to be no
+    expect CsvInspector.json_serialized_bytes_at_most(oversized_meta, 20000000) to be yes
+    expect CsvInspector.snapshot_input_within_limits(table, oversized_meta) to be no
+    expect files.exists(path + ".oversize.json") to be no
+    set oversize_save to CsvInspector.save_snapshot_with_key(path + ".oversize.json", table, oversized_meta, key)
+    expect oversize_save.ok to be no
+    expect files.exists(path + ".oversize.json") to be no
+    // Malformed/missing checksum is rejected by default keyed load path.
+    set forged_path to path + ".forged.json"
+    set forged_body to "{\"version\":1,\"app\":\"csv_inspector\",\"app_version\":\"0.3.0\",\"saved_at\":\"2026-01-01 00:00:00\",\"source\":\"\",\"source_hash\":\"" + CsvInspector.snapshot_table_hash_value(json.stringify({headers: ["a"], rows: [["1"]]}), key) + "\",\"delimiter\":\",\",\"has_header\":true,\"table\":{\"headers\":[\"a\"],\"rows\":[[\"1\"]]},\"options\":{}}"
+    files.write(forged_path, "0000000000000000 " + forged_body + "\n")
+    expect CsvInspector.load_snapshot_with_key(forged_path, key).ok to be no
+    files.write(forged_path, forged_body + "\n")
+    expect CsvInspector.load_snapshot_with_key(forged_path, key).ok to be no
+    files.delete(forged_path)
+    // Empty key is invalid configuration (fail closed).
+    expect CsvInspector.save_snapshot_with_key(path + ".emptykey.json", table, {}, "").ok to be no
+    expect CsvInspector.load_snapshot_with_key(path, "").ok to be no
+
+    // Source metadata string budget is also enforced before serialization.
+    set big_source to ""
+    set si to 0
+    while si < 30
+        set big_source to big_source + CsvInspector.repeat_text("s", 60000)
+        set si to si + 1
+    end
+    expect length(big_source) > 1000000 to be yes
+    expect CsvInspector.snapshot_input_within_limits(table, {source: big_source}) to be no
+
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end
+
+test "app-fix-200: bounded readers preflight size caps and regular-file identity"
+    import CsvInspector
+    import uuid
+    set prefix to "csv_inspector_fix200_rd_" + text.replace(uuid.generate(), "-", "")
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set path to "/tmp/opencode/" + prefix + ".txt"
+    files.write(path, "alpha\nbeta\ngamma\n")
+    set bounded to CsvInspector.read_text_bounded(path, 1024)
+    expect bounded.ok to be yes
+    expect bounded.text to be "alpha\nbeta\ngamma\n"
+
+    // Oversize cap rejected before materialization succeeds with ok = no.
+    set too_small to CsvInspector.read_text_bounded(path, 4)
+    expect too_small.ok to be no
+
+    set pinned to CsvInspector.pin_regular_text(path, 1024)
+    expect pinned.ok to be yes
+    expect pinned.text to be "alpha\nbeta\ngamma\n"
+    CsvInspector.close_handle_quiet(pinned.handle)
+
+    set pinned_small to CsvInspector.pin_regular_text(path, 4)
+    expect pinned_small.ok to be no
+
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end
+
+test "app-fix-200: adversarial bounds for decimal, filters, and malformed snapshot"
+    import CsvInspector
+    // High-exponent decimal should fail closed (no huge allocation/loop).
+    // numeric_parts rejects absurd exponents (fail closed) rather than expanding.
+    set huge_parts to CsvInspector.numeric_parts("1e1000000001")
+    expect huge_parts.ok to be no
+    set huge_parts2 to CsvInspector.numeric_parts("1e999999999")
+    expect huge_parts2.ok to be yes
+    expect huge_parts2.exp_num to be 999999999
+    // compare_values must still return a bounded result (text fallback) without hanging.
+    set cmp_huge to CsvInspector.compare_values("1e1000000001", "1")
+    expect (cmp_huge is -1 or cmp_huge is 0 or cmp_huge is 1) to be yes
+    // Huge filter/operator text is rejected by bounded checks.
+    set long_text to CsvInspector.repeat_text("x", 70000)
+    expect CsvInspector.filter_text_bounded(long_text) to be no
+    expect CsvInspector.filter_text_bounded("ok") to be yes
+    // Malformed snapshot payloads fail cleanly.
+    expect CsvInspector.parse_snapshot_text_with_key("", "0123456789abcdef0123456789abcdef").ok to be no
+    expect CsvInspector.parse_snapshot_text_with_key("not-json\n", "0123456789abcdef0123456789abcdef").ok to be no
+    // Oversized line is rejected.
+    set big to ""
+    set j to 0
+    while j < 300
+        set big to big + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        set j to j + 1
+    end
+    set too_big to "deadbeef " + big
+    expect CsvInspector.parse_snapshot_text_with_key(too_big + "\n", "0123456789abcdef0123456789abcdef").ok to be no
+end
+
+test "app-fix-200: snapshot backup read failure and oversized target fail closed"
+    import CsvInspector
+    import uuid
+    set prefix to "csv_inspector_fix200_bak_rd_" + text.replace(uuid.generate(), "-", "")
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set path to "/tmp/opencode/" + prefix + ".json"
+    set bak to path + ".bak"
+    set key to "0123456789abcdef0123456789abcdef"
+    set table1 to {headers: ["a"], rows: [["old"]]}
+    set table2 to {headers: ["a"], rows: [["new"]]}
+    expect CsvInspector.save_snapshot_with_key(path, table1, {}, key).ok to be yes
+    expect CsvInspector.save_snapshot_with_key(path, table2, {}, key).ok to be yes
+    set known_bak to files.read(bak)
+    set chunk to text.pad("", 1000000, "x")
+    files.write(path, chunk)
+    set oi to 0
+    while oi < 16
+        files.append(path, chunk)
+        set oi to oi + 1
+    end
+    set oversized_stat to CsvInspector.lstat_optional(path)
+    expect oversized_stat.size to be 17000000
+    set failed to CsvInspector.save_snapshot_with_key(path, table1, {}, key)
+    expect failed.ok to be no
+    expect contains(failed.message, "cannot read existing snapshot for backup") to be yes
+    set after_stat to CsvInspector.lstat_optional(path)
+    expect after_stat.size to be 17000000
+    expect files.read(bak) to be known_bak
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end

@@ -1,0 +1,591 @@
+test "review fixes: utf8 validation is linear and enforces exact byte limits"
+    import CsvInspector
+    import bytes
+    set samples to [
+        ["é", 2],
+        ["汉", 3],
+        ["😀", 4],
+        ["aé汉😀z", 1 + 2 + 3 + 4 + 1]
+    ]
+    for each pair in samples
+        set value to pair[0]
+        set width to pair[1]
+        expect CsvInspector.text_strict_utf8_valid(value) to be yes
+        expect CsvInspector.text_utf8_within_limit(value, width) to be yes
+        expect CsvInspector.text_utf8_within_limit(value, width - 1) to be no
+    end
+    expect CsvInspector.text_utf8_within_limit("", 0) to be yes
+    expect CsvInspector.text_utf8_within_limit("a", 0) to be no
+    expect CsvInspector.text_utf8_within_limit("é", -1) to be no
+    expect CsvInspector.text_utf8_within_limit("é", 1.5) to be no
+    set invalid_sequences to [
+        [192, 128],
+        [193, 191],
+        [194],
+        [194, 127],
+        [194, 192],
+        [224, 128, 160],
+        [224, 159, 191],
+        [225, 133],
+        [237, 160, 128],
+        [240, 128, 128, 128],
+        [240, 143, 191, 191],
+        [240, 144],
+        [244, 144, 128, 128],
+        [245, 128, 128, 128],
+        [255]
+    ]
+    for each raw in invalid_sequences
+        set bad_text to nothing
+        try
+            set bad_text to bytes.text(raw)
+        catch bad_text_error
+            set bad_text to nothing
+        end
+        if is_text(bad_text) then
+            expect CsvInspector.text_strict_utf8_valid(bad_text) to be no
+            expect CsvInspector.text_utf8_within_limit(bad_text, 100) to be no
+        end
+    end
+    set large_non_ascii to CsvInspector.repeat_text("é", 20000)
+    expect CsvInspector.text_strict_utf8_valid(large_non_ascii) to be yes
+    expect CsvInspector.text_utf8_within_limit(large_non_ascii, 40000) to be yes
+    expect CsvInspector.text_utf8_within_limit(large_non_ascii, 39999) to be no
+end
+
+test "review fixes: bounded reader handles large multi-line files without joins"
+    import CsvInspector
+    import uuid
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set path_name to "/tmp/opencode/csv_inspector_reviewfix_large_" + suffix + ".txt"
+    if files.exists(path_name) then
+        files.delete(path_name)
+    end
+    set line to CsvInspector.repeat_text("x", 16384)
+    set lines to []
+    set i to 0
+    while i < 1024
+        append("lines", line)
+        set i to i + 1
+    end
+    set content to join(lines, "\n") + "\n"
+    expect length(content) > 16777216 to be yes
+    files.write(path_name, content)
+    set read_result to CsvInspector.read_text_bounded(path_name, 20000000)
+    expect read_result.ok to be yes
+    expect read_result.text is content to be yes
+    files.delete(path_name)
+end
+
+test "review fixes: cli save clamps oversized limit and offset in snapshot options"
+    import CsvInspector
+    import uuid
+    set prefix to "csv_inspector_reviewfix_cli_" + text.replace(uuid.generate(), "-", "")
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set csv_path to "/tmp/opencode/" + prefix + ".csv"
+    set snapshot_path to "/tmp/opencode/" + prefix + ".json"
+    files.write(csv_path, "name,age\nAlice,30\nBob,25\n")
+    set parsed to CsvInspector.parse_arguments(["x.csv", "--limit", "1000001", "--offset", "1000002", "--sort", "age"])
+    expect parsed.error is nothing to be yes
+    expect parsed.options.limit to be 1000000
+    expect parsed.options.offset to be 1000000
+    set saved to CsvInspector.run_cli(["--allow-unkeyed-snapshot", csv_path, "--sort", "age", "--desc", "--columns", "name,age", "--limit", "1000001", "--save", snapshot_path])
+    expect saved.ok to be yes
+    set loaded to CsvInspector.load_snapshot_unkeyed(snapshot_path)
+    expect loaded.ok to be yes
+    expect loaded.payload.options.limit to be 1000000
+    expect loaded.payload.options.sort_column to be "age"
+    expect loaded.payload.options.descending to be yes
+    expect loaded.payload.options.columns to be "name,age"
+    expect loaded.table.ok is not no to be yes
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end
+
+test "review fixes: transform_table propagates offset and limit errors immediately"
+    import CsvInspector
+    set table to {headers: ["a", "b"], rows: [["2", "x"], ["1", "y"]], ok: yes, delimiter: ";", errors: []}
+    set bad_offset_options to [
+        {offset: "bad"},
+        {filters: [{column: "a", operator: "equals", value: "1"}], sort_column: "a", descending: no, offset: "bad", limit: 1, columns: "a"},
+        {sort_column: "a", offset: ""}
+    ]
+    for each options in bad_offset_options
+        set result to CsvInspector.transform_table(table, options)
+        expect result.ok to be no
+        expect contains(result.message, "invalid row offset") to be yes
+        expect length(result.rows) to be 0
+        expect result.headers to be ["a", "b"]
+        expect result.delimiter to be ";"
+    end
+    set bad_limit_options to [
+        {limit: "bad"},
+        {filters: [{column: "a", operator: "equals", value: "1"}], sort_column: "a", descending: yes, offset: 0, limit: "bad", columns: "a"},
+        {offset: 0, limit: ""}
+    ]
+    for each options in bad_limit_options
+        set result to CsvInspector.transform_table(table, options)
+        expect result.ok to be no
+        expect contains(result.message, "invalid row limit") to be yes
+        expect length(result.rows) to be 0
+        expect result.headers to be ["a", "b"]
+        expect result.delimiter to be ";"
+    end
+    set good to CsvInspector.transform_table(table, {sort_column: "a", descending: no, offset: 1, limit: 1, columns: "a"})
+    expect good.ok to be yes
+    expect good.rows to be [["2"]]
+end
+
+test "review fixes: process environment remains readable through pinned descriptor"
+    import CsvInspector
+    expect CsvInspector.process_env("PATH") is not "" to be yes
+    expect CsvInspector.process_env("CSV_INSPECTOR_SNAPSHOT_KEY") is CsvInspector.snapshot_key() to be yes
+    expect CsvInspector.process_env("CSV_INSPECTOR_MISSING_REVIEW_FIX") to be ""
+end
+
+test "review fixes: --save aliases are rejected across input load backup and lock paths"
+    import CsvInspector
+    import uuid
+    set prefix to "csv_inspector_reviewfix_alias_" + text.replace(uuid.generate(), "-", "")
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set csv_path to "/tmp/opencode/" + prefix + ".csv"
+    set snapshot_path to "/tmp/opencode/" + prefix + ".json"
+    set missing_parent_alias to "/tmp/opencode/" + prefix + "_missing/../" + prefix + ".csv"
+    set missing_lock_alias to "/tmp/opencode/" + prefix + "_missing/../" + prefix + ".json"
+    files.write(csv_path, "a\n1\n")
+    files.write(snapshot_path + ".bak", "a\n2\n")
+    set rejected_cases to [
+        [csv_path, "--save", csv_path],
+        [csv_path, "--save", "/tmp/opencode/./" + prefix + ".csv"],
+        [csv_path, "--save", missing_parent_alias],
+        [snapshot_path + ".bak", "--save", snapshot_path],
+        ["--load", snapshot_path, "--save", snapshot_path],
+        ["--load", snapshot_path + ".bak", "--save", snapshot_path],
+        [csv_path, "--save", snapshot_path, "--lock", snapshot_path],
+        [csv_path, "--save", snapshot_path, "--lock", snapshot_path + ".bak"],
+        [csv_path, "--save", snapshot_path, "--lock", csv_path],
+        [csv_path, "--save", snapshot_path, "--lock", missing_lock_alias]
+    ]
+    for each case_args in rejected_cases
+        set parsed_alias to CsvInspector.parse_arguments(case_args)
+        expect parsed_alias.error is not nothing to be yes
+        expect contains(parsed_alias.error, "must not") to be yes
+    end
+    set cli_save_input to CsvInspector.run_cli(["--allow-unkeyed-snapshot", csv_path, "--save", csv_path, "--count"])
+    expect cli_save_input.ok to be no
+    expect contains(cli_save_input.message, "--save") to be yes
+    expect files.read(csv_path) to be "a\n1\n"
+    set cli_save_parent_alias to CsvInspector.run_cli(["--allow-unkeyed-snapshot", csv_path, "--save", missing_parent_alias, "--count"])
+    expect cli_save_parent_alias.ok to be no
+    expect files.read(csv_path) to be "a\n1\n"
+    expect files.exists(snapshot_path) to be no
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end
+
+test "review fixes: snapshot schema rejects self-authorization and unknown fields"
+    import CsvInspector
+    import uuid
+    import files
+    set table to {headers: ["a"], rows: [["1"]]}
+    set good_hash to CsvInspector.snapshot_table_hash_unkeyed(json.stringify(table))
+    set forged_payloads to [
+        {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, authenticated: yes},
+        {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, integrity_only: no},
+        {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, trust: "keyed-hmac"},
+        {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, security: {authenticated: yes}},
+        {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, hmac: "00"},
+        {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, signature: "00"},
+        {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, allow_unkeyed: yes},
+        {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, allow_unkeyed_snapshot: yes},
+        {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, allow_unkeyed_snapshots: yes},
+        {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, unknown_metadata: "x"}
+    ]
+    for each payload in forged_payloads
+        expect CsvInspector.snapshot_valid(payload) to be no
+    end
+    set table_with_extra to {headers: ["a"], rows: [["1"]]}
+    set table_with_extra.evil to "x"
+    set table_extra_payload to {version: 1, app: "csv_inspector", source_hash: CsvInspector.snapshot_table_hash_unkeyed(json.stringify(table_with_extra)), table: table_with_extra}
+    expect CsvInspector.snapshot_valid(table_extra_payload) to be no
+    set unknown_option_filter to {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, options: {filters: [{column: "a", operator: "equals", value: "1", extra: yes}]}}
+    expect CsvInspector.snapshot_valid(unknown_option_filter) to be no
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set target to "/tmp/opencode/csv_inspector_reviewfix_forged_" + suffix + ".json"
+    for each payload in [forged_payloads[0], table_extra_payload, unknown_option_filter]
+        files.write(target, CsvInspector.format_snapshot_unkeyed(payload))
+        set loaded_forged to CsvInspector.load_snapshot_unkeyed(target)
+        expect loaded_forged.ok to be no
+        expect contains(loaded_forged.message, "not a valid") to be yes
+    end
+    files.delete(target)
+end
+
+test "review fixes: snapshot filter and option strings are bounded and operator allowlisted"
+    import CsvInspector
+    import uuid
+    import files
+    set huge to CsvInspector.repeat_text("x", 65537)
+    expect CsvInspector.snapshot_filter_valid({column: "a", operator: "=", value: "1"}) to be yes
+    expect CsvInspector.snapshot_filter_valid({column: "a", operator: "greater than or equal to", value: "1"}) to be yes
+    expect CsvInspector.snapshot_filter_valid({column: "a", operator: "totally unknown", value: "1"}) to be no
+    expect CsvInspector.snapshot_filter_valid({column: "a", operator: "", value: "1"}) to be no
+    expect CsvInspector.snapshot_filter_valid({column: "a", operator: "equals", value: "1", extra: yes}) to be no
+    expect CsvInspector.snapshot_filter_valid({column: huge, operator: "equals", value: "1"}) to be no
+    expect CsvInspector.snapshot_filter_valid({column: "a", operator: huge, value: "1"}) to be no
+    expect CsvInspector.snapshot_filter_valid({column: "a", operator: "equals", value: huge}) to be no
+    expect CsvInspector.snapshot_options_valid({sort_column: huge}) to be no
+    expect CsvInspector.snapshot_options_valid({unique_column: huge}) to be no
+    expect CsvInspector.snapshot_options_valid({filters: [{column: huge, operator: "equals", value: "1"}]}) to be no
+    expect CsvInspector.snapshot_options_valid({filters: [{column: "a", operator: "bogus", value: "1"}]}) to be no
+    expect CsvInspector.snapshot_options_valid({output: CsvInspector.repeat_text("x", 65)}) to be no
+    expect CsvInspector.snapshot_options_valid({delimiter: CsvInspector.repeat_text("x", 65)}) to be no
+    expect CsvInspector.snapshot_valid({version: 1, app: "csv_inspector", source_hash: "0", delimiter: CsvInspector.repeat_text("x", 65), table: {headers: ["a"], rows: [["1"]]}}) to be no
+    expect CsvInspector.snapshot_options_valid({sort_column: "a", unique_column: "a", filters: [{column: "a", operator: "=", value: "1"}]}) to be yes
+    set table to {headers: ["a"], rows: [["1"]]}
+    set good_hash to CsvInspector.snapshot_table_hash_unkeyed(json.stringify(table))
+    set forged to {version: 1, app: "csv_inspector", source_hash: good_hash, table: table, options: {filters: [{column: huge, operator: "equals", value: "1"}]}}
+    expect CsvInspector.snapshot_valid(forged) to be no
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set target to "/tmp/opencode/csv_inspector_reviewfix_optbound_" + suffix + ".json"
+    files.write(target, CsvInspector.format_snapshot_unkeyed(forged))
+    set loaded_bound to CsvInspector.load_snapshot_unkeyed(target)
+    expect loaded_bound.ok to be no
+    expect contains(loaded_bound.message, "not a valid") to be yes
+    files.delete(target)
+end
+
+test "review fixes: quarantine restore never overwrites an existing destination"
+    import CsvInspector
+    import uuid
+    import files
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set backup to "/tmp/opencode/csv_inspector_reviewfix_restore_" + suffix + "_backup.json"
+    set original to "/tmp/opencode/csv_inspector_reviewfix_restore_" + suffix + "_original.json"
+    files.write(backup, "quarantined-bytes\n")
+    expect CsvInspector.restore_quarantine_source(backup, original) to be yes
+    expect files.exists(backup) to be no
+    expect files.read(original) to be "quarantined-bytes\n"
+    files.delete(original)
+    files.write(backup, "quarantined-safe\n")
+    files.write(original, "racing-writer\n")
+    expect CsvInspector.restore_quarantine_source(backup, original) to be no
+    expect files.read(original) to be "racing-writer\n"
+    expect files.read(backup) to be "quarantined-safe\n"
+    expect CsvInspector.restore_quarantine_source("/tmp/opencode/csv_inspector_reviewfix_restore_" + suffix + "_missing.json", original) to be no
+    expect files.read(original) to be "racing-writer\n"
+    files.delete(backup)
+    files.delete(original)
+end
+
+test "review fixes: keyed HMAC message size is bounded and vectors remain valid"
+    import CsvInspector
+    import uuid
+    import files
+    set limit to CsvInspector.max_hmac_message_bytes()
+    expect limit > 0 to be yes
+    expect limit <= 262144 to be yes
+    set key to "test-key-0123456789abcdef"
+    set message_4096 to CsvInspector.repeat_text("a", 4096)
+    expect CsvInspector.snapshot_hmac_sha256(key, message_4096) to be "11e619aa6ca21833064520f5d414c9115cca2beb43cc9f13a6424b62dc3f6e8c"
+    set message_65536 to CsvInspector.repeat_text("a", 65536)
+    expect CsvInspector.snapshot_hmac_sha256(key, message_65536) to be "7bb5b5bde8d0ec0151669067436ee1509a2314dd2c6768f5eff0c1b6f3ab5849"
+    set max_body to CsvInspector.repeat_text("a", limit)
+    set over_limit to max_body + "a"
+    expect length(max_body) to be limit
+    expect CsvInspector.snapshot_hmac_sha256(key, over_limit) to be ""
+    expect CsvInspector.snapshot_checksum_with_key(max_body, key) to be ""
+    expect CsvInspector.snapshot_table_hash_with_key(max_body, key) to be ""
+    set within_body to CsvInspector.repeat_text("a", limit - 65)
+    expect length(CsvInspector.snapshot_checksum_with_key(within_body, key)) to be 64
+    expect length(CsvInspector.snapshot_table_hash_with_key(within_body, key)) to be 64
+    set exact_snapshot_body to CsvInspector.repeat_text("a", limit - 32)
+    expect length(exact_snapshot_body) to be limit - 32
+    expect length(CsvInspector.snapshot_checksum_with_key(exact_snapshot_body, key)) to be 64
+    set exact_table_body to CsvInspector.repeat_text("a", limit - 29)
+    expect length(exact_table_body) to be limit - 29
+    expect length(CsvInspector.snapshot_table_hash_with_key(exact_table_body, key)) to be 64
+    set over_snapshot_body to exact_snapshot_body + "a"
+    expect CsvInspector.snapshot_checksum_with_key(over_snapshot_body, key) to be ""
+    set over_table_body to exact_table_body + "a"
+    expect CsvInspector.snapshot_table_hash_with_key(over_table_body, key) to be ""
+    // Oversized keyed payloads fail closed with an explicit size diagnostic
+    // rather than building a full-size byte list for HMAC.
+    set prefix to "csv_inspector_reviewfix_keyed_big_" + text.replace(uuid.generate(), "-", "")
+    set target to "/tmp/opencode/" + prefix + ".json"
+    set chunk to CsvInspector.repeat_text("a", 200000)
+    set big_cell to chunk
+    set big_table to {headers: ["a"], rows: [[big_cell]]}
+    set big_meta to {source: "big.csv", delimiter: ",", has_header: yes, saved_options: {}, backup: no}
+    set big_payload to CsvInspector.snapshot_payload_checked_with_key(big_table, big_meta, key)
+    // A ~200 KB JSON table still fits under the 256 KiB HMAC body cap.
+    expect big_payload.ok to be yes
+    expect CsvInspector.save_snapshot_with_key(target, big_table, big_meta, key).ok to be yes
+    expect CsvInspector.load_snapshot_unkeyed(target).ok to be no
+    set oversized_table to {headers: ["a", "b"], rows: [[chunk, chunk]]}
+    set oversized_payload to CsvInspector.snapshot_payload_checked_with_key(oversized_table, big_meta, key)
+    expect oversized_payload.ok to be no
+    expect contains(oversized_payload.message, "keyed authentication size limit") to be yes
+    set oversized_save to CsvInspector.save_snapshot_with_key(target + ".big", oversized_table, big_meta, key)
+    expect oversized_save.ok to be no
+    expect contains(oversized_save.message, "keyed authentication size limit") to be yes
+    expect files.exists(target + ".big") to be no
+    set forged_oversized to {version: 1, app: "csv_inspector", app_version: CsvInspector.version_text(), saved_at: "2026-01-01 00:00:00", source: "big.csv", source_hash: "0", delimiter: ",", has_header: yes, table: oversized_table, options: {}}
+    set huge_line to CsvInspector.repeat_text("0", 64) + " " + json.stringify(forged_oversized)
+    expect length(huge_line) > limit to be yes
+    set oversized_parse to CsvInspector.parse_snapshot_text_with_key(huge_line + "\n", key)
+    expect oversized_parse.ok to be no
+    expect contains(oversized_parse.message, "keyed authentication size limit") to be yes
+    files.delete(target)
+    CsvInspector.remove_file_quiet(target + ".bak")
+end
+
+test "review fixes: mixed and lone-CR endings are handled consistently"
+    import CsvInspector
+    import uuid
+    import files
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set prefix to "csv_inspector_reviewfix_lines_" + suffix
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set path_name to "/tmp/opencode/" + prefix + ".csv"
+    set samples to ["a,b\r\n1,2\n", "a,b\r1,2\r", "a,b\r\n1,2\r3,4\n"]
+    for each sample in samples
+        files.write(path_name, sample)
+        set read_result to CsvInspector.read_text_bounded(path_name, 1000)
+        expect read_result.ok to be yes
+        expect read_result.text to be sample
+        set parsed_sample to CsvInspector.parse_with_options(sample, {})
+        expect parsed_sample.ok to be yes
+    end
+    expect CsvInspector.text_line_endings_uniform("a\rb\r\nc\n") to be no
+    expect CsvInspector.text_line_endings_uniform("a\nb\n") to be yes
+    expect CsvInspector.text_line_endings_uniform("a\r\nb\r\n") to be yes
+    expect CsvInspector.text_line_endings_uniform("a\rb\r") to be yes
+    expect CsvInspector.text_line_endings_uniform("") to be yes
+    expect CsvInspector.text_line_endings_uniform(42) to be no
+    expect CsvInspector.read_text_candidate_match(["a", "b"], 5, "a\rb\r\n", "probe").ok to be yes
+    set u_expected to "é\r汉\r\n😀\n"
+    set u_lines to ["é", "汉", "😀"]
+    set u_bytes to CsvInspector.text_utf8_byte_length_strict(u_expected)
+    expect CsvInspector.read_text_candidate_match(u_lines, u_bytes, u_expected, "probe").ok to be yes
+    expect CsvInspector.read_text_candidate_match(u_lines, u_bytes, "é\r汉\r\n😀X\n", "probe").ok to be no
+    set u_mixed to "😀\r\n汉\rlast"
+    files.write(path_name, u_mixed)
+    set u_read to CsvInspector.read_text_bounded(path_name, 1000)
+    expect u_read.ok to be yes
+    expect u_read.text to be u_mixed
+    set u_mixed_bytes to CsvInspector.text_utf8_byte_length_strict(u_mixed)
+    set u_char_match to CsvInspector.read_text_candidate_match(["😀", "汉", "last"], u_mixed_bytes, u_mixed, "probe")
+    expect u_char_match.ok to be yes
+    // Mixed endings are now preserved byte-for-byte by the bounded reader.
+    expect CsvInspector.text_line_endings_uniform(u_mixed) to be no
+    files.delete(path_name)
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end
+
+test "review fixes: snapshot schema and trust validation are split and mandatory"
+    import CsvInspector
+    import uuid
+    import files
+    set table to {headers: ["a"], rows: [["1"]]}
+    set hash to CsvInspector.snapshot_table_hash_unkeyed(json.stringify(table))
+    set full to {version: 1, app: "csv_inspector", app_version: CsvInspector.version_text(), saved_at: "2026-01-01 00:00:00", source: "test.csv", delimiter: ",", has_header: yes, options: {}, source_hash: hash, table: table}
+    expect CsvInspector.snapshot_schema_valid(full) to be yes
+    expect CsvInspector.snapshot_valid(full) to be yes
+    // Minimal structurally valid payloads are schema-valid but fail the trust
+    // gate: integrity metadata (source_hash/options/etc.) is mandatory.
+    set minimal to {version: 1, app: "csv_inspector", source_hash: hash, table: table}
+    expect CsvInspector.snapshot_schema_valid(minimal) to be yes
+    expect CsvInspector.snapshot_valid(minimal) to be no
+    set bad_cases to [
+        {version: 1, app: "csv_inspector", saved_at: "2026-01-01 00:00:00", source: "test.csv", delimiter: ",", has_header: yes, options: {}, source_hash: hash, table: table},
+        {version: 1, app: "csv_inspector", app_version: CsvInspector.version_text(), source: "test.csv", delimiter: ",", has_header: yes, options: {}, source_hash: hash, table: table},
+        {version: 1, app: "csv_inspector", app_version: CsvInspector.version_text(), saved_at: "2026-01-01 00:00:00", delimiter: ",", has_header: yes, options: {}, source_hash: hash, table: table},
+        {version: 1, app: "csv_inspector", app_version: CsvInspector.version_text(), saved_at: "2026-01-01 00:00:00", source: "test.csv", delimiter: ",", options: {}, source_hash: hash, table: table},
+        {version: 1, app: "csv_inspector", app_version: CsvInspector.version_text(), saved_at: "2026-01-01 00:00:00", source: "test.csv", delimiter: ",", has_header: yes, source_hash: hash, table: table},
+        minimal
+    ]
+    for each bad in bad_cases
+        expect CsvInspector.snapshot_valid(bad) to be no
+    end
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set path_name to "/tmp/opencode/csv_inspector_reviewfix_trust_" + suffix + ".json"
+    files.write(path_name, CsvInspector.format_snapshot_unkeyed(minimal))
+    set minimal_loaded to CsvInspector.load_snapshot_unkeyed(path_name)
+    expect minimal_loaded.ok to be no
+    set body to json.stringify(full)
+    files.write(path_name, CsvInspector.snapshot_checksum_unkeyed(body) + " " + body + "\n")
+    set full_loaded to CsvInspector.load_snapshot_unkeyed(path_name)
+    expect full_loaded.ok to be yes
+    expect full_loaded.table.rows[0] to be ["1"]
+    // Valid outer checksum with forged table content still fails source_hash.
+    set forged_table to {headers: ["a"], rows: [["9"]]}
+    set forged to {version: 1, app: "csv_inspector", app_version: CsvInspector.version_text(), saved_at: "2026-01-01 00:00:00", source: "test.csv", delimiter: ",", has_header: yes, options: {}, source_hash: hash, table: forged_table}
+    set forged_body to json.stringify(forged)
+    files.write(path_name, CsvInspector.snapshot_checksum_unkeyed(forged_body) + " " + forged_body + "\n")
+    set forged_loaded to CsvInspector.load_snapshot_unkeyed(path_name)
+    expect forged_loaded.ok to be no
+    expect contains(forged_loaded.message, "table hash mismatch") to be yes
+    // Missing checksum prefix and malformed payloads fail closed.
+    files.write(path_name, forged_body + "\n")
+    expect CsvInspector.load_snapshot_unkeyed(path_name).ok to be no
+    files.write(path_name, "deadbeef " + forged_body + "\n")
+    expect CsvInspector.load_snapshot_unkeyed(path_name).ok to be no
+    files.write(path_name, CsvInspector.snapshot_checksum_unkeyed("{") + " {\n")
+    expect CsvInspector.load_snapshot_unkeyed(path_name).ok to be no
+    files.delete(path_name)
+end
+
+test "review fixes: descriptor identity requires canonical fd and flags"
+    import CsvInspector
+    import uuid
+    import files
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set path_name to "/tmp/opencode/csv_inspector_reviewfix_id_" + suffix + ".csv"
+    files.write(path_name, "a\n1\n")
+    set before to CsvInspector.matching_bound_descriptor_entries(to_text(path.realpath(path_name)))
+    set handle to files.open_lines(path_name)
+    set fd_path to CsvInspector.find_new_matching_descriptor(to_text(path.realpath(path_name)), before)
+    expect fd_path is not "" to be yes
+    set identity to CsvInspector.descriptor_identity(fd_path)
+    expect identity.ok to be yes
+    expect identity.ino is not "" to be yes
+    expect identity.mnt_id is not "" to be yes
+    expect identity.flags is not "" to be yes
+    expect CsvInspector.descriptor_identity_equal(identity, identity) to be yes
+    expect CsvInspector.descriptor_identity_equal(identity, {ok: yes, ino: identity.ino, mnt_id: identity.mnt_id}) to be no
+    expect CsvInspector.descriptor_identity_equal(identity, {ok: yes, ino: identity.ino, mnt_id: identity.mnt_id, flags: "0"}) to be no
+    expect CsvInspector.descriptor_identity("/proc/self/fd/0").ok to be yes
+    expect CsvInspector.descriptor_identity("/proc/self/fd/00").ok to be no
+    expect CsvInspector.descriptor_identity("/proc/self/fd/01").ok to be no
+    expect CsvInspector.descriptor_identity("/proc/self/fd/+0").ok to be no
+    expect CsvInspector.descriptor_identity("/proc/self/fd/ 0").ok to be no
+    expect CsvInspector.descriptor_identity("/proc/self/fd/0 ").ok to be no
+    expect CsvInspector.descriptor_identity("/proc/self/fd/9999999999").ok to be no
+    CsvInspector.close_handle_quiet(handle)
+    files.delete(path_name)
+end
+
+test "review fixes: environment acquisition fails closed and lock tokens bind owners"
+    import CsvInspector
+    import uuid
+    import files
+    set policy to CsvInspector.platform_identity_policy()
+    expect policy.procfs_required to be yes
+    expect policy.fail_closed to be yes
+    expect policy.environment_api to be "procfs"
+    expect contains(policy.message, "fail closed") to be yes
+    set env_result to CsvInspector.read_self_environ_entries()
+    expect env_result.ok to be yes
+    expect is_list(env_result.entries) to be yes
+    expect length(env_result.entries) > 0 to be yes
+    expect CsvInspector.process_env("PATH") is not "" to be yes
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set lock_path to "/tmp/opencode/csv_inspector_reviewfix_lock_" + suffix + ".lock"
+    if files.exists(lock_path) then
+        files.delete(lock_path)
+    end
+    set pid to CsvInspector.current_pid()
+    set session to CsvInspector.new_session(pid)
+    set acquired to CsvInspector.acquire_lock(lock_path, pid, session, "/proc")
+    expect acquired.acquired to be yes
+    set owner to CsvInspector.read_lock(lock_path).owner
+    expect is_text(owner.token) to be yes
+    expect owner.token is not "" to be yes
+    set copy to {pid: owner.pid, session: owner.session, pid_start: owner.pid_start, token: owner.token, started_at: owner.started_at, app: owner.app, version: owner.version}
+    expect CsvInspector.same_lock_owner(owner, copy) to be yes
+    set copy.token to "different-token"
+    expect CsvInspector.same_lock_owner(owner, copy) to be no
+    set copy.token to ""
+    expect CsvInspector.same_lock_owner(owner, copy) to be no
+    set copy.token to nothing
+    expect CsvInspector.same_lock_owner(owner, copy) to be no
+    expect CsvInspector.valid_lock_owner(copy) to be yes
+    set legacy to {pid: owner.pid, session: owner.session, pid_start: owner.pid_start}
+    expect CsvInspector.same_lock_owner(legacy, legacy) to be yes
+    expect CsvInspector.same_lock_owner(owner, legacy) to be no
+    set bad_token to {pid: owner.pid, session: owner.session, token: [1]}
+    expect CsvInspector.valid_lock_owner(bad_token) to be no
+    expect CsvInspector.release_lock_session(lock_path, pid, session).ok to be yes
+    if files.exists(lock_path) then
+        files.delete(lock_path)
+    end
+end
+
+test "review fixes: pathological fd tables filters decimals and malformed snapshots stay bounded"
+    import CsvInspector
+    import uuid
+    import files
+    // Large live descriptor table still yields bounded matching/identity and
+    // cleans up every test handle.
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set path_name to "/tmp/opencode/csv_inspector_reviewfix_fd_" + suffix + ".csv"
+    files.write(path_name, "x\n")
+    set second_path to "/tmp/opencode/csv_inspector_reviewfix_fd2_" + suffix + ".csv"
+    files.write(second_path, "y\n")
+    set handles to []
+    set i to 0
+    while i < 48
+        set h to files.open_lines(second_path)
+        append("handles", h)
+        set i to i + 1
+    end
+    expect length(handles) to be 48
+    set id0 to CsvInspector.descriptor_identity("/proc/self/fd/0")
+    expect id0.ok to be yes
+    set bounded_read to CsvInspector.read_text_bounded(path_name, 100)
+    expect bounded_read.ok to be yes
+    expect bounded_read.text to be "x\n"
+    for each h in handles
+        CsvInspector.close_handle_quiet(h)
+    end
+    files.delete(path_name)
+    files.delete(second_path)
+    // Huge filter collections are rejected before work is performed.
+    set table to {headers: ["a"], rows: [["1"]]}
+    set many_filters to []
+    set fi to 0
+    while fi < 1001
+        append("many_filters", {column: "a", operator: "equals", value: "1"})
+        set fi to fi + 1
+    end
+    expect CsvInspector.snapshot_options_valid({filters: many_filters}) to be no
+    set applied to CsvInspector.apply_filters(table, many_filters)
+    expect applied.ok to be no
+    // High exponent decimal arithmetic is bounded and fails closed.
+    set huge_part to {sign: 1, digits: "9", exp_num: 1000000000, exp_text: "1000000000"}
+    set mul to CsvInspector.decimal_parts_mul(huge_part, huge_part)
+    expect mul.ok to be no
+    set bad_part to {sign: 1, digits: "9", exp_num: 1, exp_text: "not-a-number"}
+    expect CsvInspector.decimal_parts_mul(bad_part, bad_part).ok to be no
+    // Malformed/truncated snapshots fail closed without leaking temp files.
+    set snap to "/tmp/opencode/csv_inspector_reviewfix_malformed_" + suffix + ".json"
+    set malformed_contents to ["", "   ", "garbage", "00 ", "00 {", "00 []", CsvInspector.repeat_text("x", 100)]
+    for each bad_content in malformed_contents
+        files.write(snap, bad_content)
+        expect CsvInspector.load_snapshot_unkeyed(snap).ok to be no
+    end
+    files.delete(snap)
+end

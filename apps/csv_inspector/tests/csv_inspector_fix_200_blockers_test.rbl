@@ -1,0 +1,102 @@
+test "app-fix-200: backup fails closed when existing snapshot is oversized/unreadable for backup"
+    import CsvInspector
+    import uuid
+    import files
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set prefix to "csv_inspector_fix200_bigbak_" + suffix
+    set path_name to "/tmp/opencode/" + prefix + ".json"
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set table to CsvInspector.parse("a\n1\n")
+    // Create an existing target that is larger than MAX_SNAPSHOT_BYTES so backup read fails closed.
+    set big to "x"
+    while length(big) < 17000000
+        set big to big + big
+    end
+    files.write(path_name, big)
+    set saved to CsvInspector.save_snapshot_unkeyed(path_name, table, {backup: yes})
+    expect saved.ok to be no
+    expect contains(saved.message, "cannot read existing snapshot for backup") to be yes
+    // Original oversized target must remain untouched (no overwrite).
+    expect files.exists(path_name) to be yes
+    expect files.exists(path_name + ".bak") to be no
+    files.delete(path_name)
+end
+
+test "app-fix-200: shaped corrupt snapshot does not clobber existing good backup"
+    import CsvInspector
+    import uuid
+    import files
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set prefix to "csv_inspector_fix200_shaped_" + suffix
+    set path_name to "/tmp/opencode/" + prefix + ".json"
+    set backup_path to path_name + ".bak"
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set good_table to CsvInspector.parse("a\n1\n")
+    set good_saved to CsvInspector.save_snapshot_unkeyed(path_name, good_table, {})
+    expect good_saved.ok to be yes
+    // Establish a known-good backup.
+    set rotated to CsvInspector.save_snapshot_unkeyed(path_name, CsvInspector.parse("a\n2\n"), {backup: yes})
+    expect rotated.ok to be yes
+    expect files.exists(backup_path) to be yes
+    set backup_before to files.read(backup_path)
+    expect contains(backup_before, "\"a\"") to be yes
+
+    // Overwrite main with shaped-but-unverifiable garbage (checksum mismatch but shape-like).
+    set shaped to "0000000000000000000000000000000000000000000000000000000000000000 {\"version\":1,\"app\":\"csv_inspector\",\"created_at\":\"now\",\"source_hash\":\"bad\",\"table\":{\"headers\":[],\"rows\":[]}}"
+    files.write(path_name, shaped)
+    set after_shaped to CsvInspector.save_snapshot_unkeyed(path_name, CsvInspector.parse("a\n3\n"), {backup: yes})
+    expect after_shaped.ok to be yes
+    // Existing good backup must NOT be replaced by shaped garbage.
+    expect files.exists(backup_path) to be yes
+    set backup_after to files.read(backup_path)
+    expect backup_after to be backup_before
+    expect contains(backup_after, shaped) to be no
+    // New snapshot should still be loadable.
+    set loaded to CsvInspector.load_snapshot_unkeyed(path_name)
+    expect loaded.ok to be yes
+    expect loaded.table.rows[0][0] to be "3"
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end
+
+test "app-fix-200: parse/transform/render reject non-record options and unknown keys fail-closed"
+    import CsvInspector
+    set parsed_arr to CsvInspector.parse_with_options("a,b\n1,2\n", [])
+    expect parsed_arr.ok to be no
+    expect contains(parsed_arr.message, "options must be an object") to be yes
+    set parsed_txt to CsvInspector.parse_with_options("a,b\n1,2\n", "oops")
+    expect parsed_txt.ok to be no
+    set parsed_unknown to CsvInspector.parse_with_options("a,b\n1,2\n", {delimter: ","})
+    expect parsed_unknown.ok to be no
+    expect contains(parsed_unknown.message, "unknown option") to be yes
+
+    set table to CsvInspector.parse("a,b\n1,2\n3,4\n")
+    set t_arr to CsvInspector.transform_table(table, [])
+    expect t_arr.ok to be no
+    expect contains(t_arr.message, "options must be an object") to be yes
+    set t_txt to CsvInspector.transform_table(table, "oops")
+    expect t_txt.ok to be no
+    set t_unknown to CsvInspector.transform_table(table, {fliter_column: "a"})
+    expect t_unknown.ok to be no
+    expect contains(t_unknown.message, "unknown option") to be yes
+
+    set r_arr to CsvInspector.render_csv_with_options_result(table, [])
+    expect r_arr.ok to be no
+    expect contains(r_arr.message, "options must be an object") to be yes
+    set r_txt to CsvInspector.render_csv_with_options_result(table, "oops")
+    expect r_txt.ok to be no
+    set r_unknown to CsvInspector.render_csv_with_options_result(table, {santize_csv: yes})
+    expect r_unknown.ok to be no
+    expect contains(r_unknown.message, "unknown option") to be yes
+end

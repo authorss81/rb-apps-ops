@@ -1,0 +1,84 @@
+test "round2: preflight accepts empty file and rejects non-regular or oversized inputs without leaking"
+    import CsvInspector
+    import uuid
+    import files
+    set prefix to "csv_inspector_round2_preflight_" + text.replace(uuid.generate(), "-", "")
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set empty_path to "/tmp/opencode/" + prefix + "_empty.bin"
+    files.write(empty_path, "")
+    set empty_ok to CsvInspector.preflight_bounded_lines(empty_path, 1024)
+    expect empty_ok.ok to be yes
+    set exact_path to "/tmp/opencode/" + prefix + "_exact.bin"
+    files.write(exact_path, "A=1\nB=2\n")
+    expect CsvInspector.preflight_bounded_lines(exact_path, 8).ok to be yes
+    expect CsvInspector.preflight_bounded_lines(exact_path, 7).ok to be no
+    expect CsvInspector.preflight_bounded_lines(exact_path, 0).ok to be no
+    expect CsvInspector.preflight_bounded_lines(exact_path, nothing).ok to be no
+    expect CsvInspector.preflight_bounded_lines("/tmp/opencode", 1024).ok to be no
+    expect CsvInspector.preflight_bounded_lines("/dev/null", 1024).ok to be no
+    expect CsvInspector.preflight_bounded_lines("tests/fixtures/symlink-temp/state.json.tmp", 1024).ok to be no
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end
+
+test "round2: explicit key injection works without the environment and rejects invalid keys"
+    import CsvInspector
+    import uuid
+    import files
+    set key to "round2-injected-key-0123456789abcdef"
+    set injected to CsvInspector.snapshot_key_status_injected(key)
+    expect injected.ok to be yes
+    expect injected.present to be yes
+    expect injected.key to be key
+    expect CsvInspector.snapshot_key_status_injected(nothing).present to be no
+    expect CsvInspector.snapshot_key_status_injected("").ok to be no
+    expect CsvInspector.snapshot_key_status_injected("short").ok to be no
+    expect CsvInspector.snapshot_key_status_injected(42).ok to be no
+    set policy to CsvInspector.platform_identity_policy()
+    expect policy.procfs_required to be yes
+    expect policy.fail_closed to be yes
+    expect policy.key_injection_supported to be yes
+    expect contains(policy.key_injection_api, "snapshot_key_status_injected") to be yes
+    set prefix to "csv_inspector_round2_key_" + text.replace(uuid.generate(), "-", "")
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    set path_name to "/tmp/opencode/" + prefix + ".json"
+    set table to {headers: ["a"], rows: [["1"]]}
+    expect CsvInspector.save_snapshot_with_key(path_name, table, {}, key).ok to be yes
+    expect CsvInspector.load_snapshot_with_key(path_name, key).ok to be yes
+    expect CsvInspector.load_snapshot_unkeyed(path_name).ok to be no
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+end
+
+test "round2: test artifacts stay under isolated temp prefixes and cleanup is scoped"
+    import CsvInspector
+    import uuid
+    import files
+    set prefix to "csv_inspector_round2_scope_" + text.replace(uuid.generate(), "-", "")
+    set sentinel to "/tmp/opencode/csv_inspector_round2_sentinel_" + text.replace(uuid.generate(), "-", "") + ".keep"
+    files.write(sentinel, "keep")
+    set path_name to "/tmp/opencode/" + prefix + ".json"
+    files.write(path_name, CsvInspector.format_snapshot_unkeyed({version: 1, app: "csv_inspector", table: {headers: ["a"], rows: [["1"]]}}))
+    for each name in path.list("/tmp/opencode")
+        if starts_with(name, prefix) then
+            files.delete(path.join("/tmp/opencode", name))
+        end
+    end
+    expect files.exists(path_name) to be no
+    expect files.exists(sentinel) to be yes
+    files.delete(sentinel)
+end
