@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -850,14 +850,16 @@
       "accept": [
         "ops-core/verify.sh api_tester exits 0"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 54,
       "attempts": 1,
       "deferred_attempts": 101,
       "reopened_count": 0,
       "needs_human_requeued": 2,
       "requeued_at": "2026-12-12T01:23:16Z",
-      "note": "re-armed: deferred by the review gate refusing to run (the target repo's opencode.json had no strict reviewer block) and by spent free-tier keys, with attempts=0, so no attempt budget was used"
+      "note": "re-armed: deferred by the review gate refusing to run (the target repo's opencode.json had no strict reviewer block) and by spent free-tier keys, with attempts=0, so no attempt budget was used",
+      "claimed_by": "worker-2",
+      "claimed_at": "2027-01-02T12:18:33Z"
     },
     {
       "id": "app-065",
