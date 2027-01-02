@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -6383,13 +6383,11 @@
         "Branch switching and log viewing reflect repository state changes after refresh.",
         "Terminal state is restored on quit and on SIGINT, and running outside a git repository shows a clear error."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 45,
       "attempts": 0,
-      "deferred_attempts": 16,
-      "reopened_count": 0,
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-02T09:29:53Z"
+      "deferred_attempts": 17,
+      "reopened_count": 0
     },
     {
       "id": "app-364",
