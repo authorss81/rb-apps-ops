@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -2652,11 +2652,13 @@
       "accept": [
         "ops-core/verify.sh app-ttyd exits 0"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 59,
       "attempts": 0,
       "deferred_attempts": 27,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-02T08:28:16Z"
     },
     {
       "id": "app-162",
