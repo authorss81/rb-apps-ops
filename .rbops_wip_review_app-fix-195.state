@@ -1,0 +1,61 @@
+ROUND=2
+[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m✱ [0mGlob "apps/app-goaccess/{src,tests}/**/*" [90min . · 11 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[0m→ [0mRead apps/app-goaccess/src/app-goaccess.rbl 
+[0m→ [0mRead apps/app-goaccess/src/modules/goaccess_core.rbl 
+[0m→ [0mRead apps/app-goaccess/tests/app-goaccess_test.rbl 
+[0m→ [0mRead apps/app-goaccess/tests/app-goaccess_hardening_test.rbl 
+[0m→ [0mRead apps/app-goaccess/src/modules/goaccess_tables.rbl 
+[0m→ [0mRead apps/app-goaccess/tests/app-goaccess_checkpoint_test.rbl 
+[0m→ [0mRead apps/app-goaccess/tests/app-goaccess_integration_test.rbl 
+> reviewer · deepseek-v4.1-flash-free
+[0m✱ [0mGrep "^    to [a-zA-Z0-9_]+\(" [90min apps/app-goaccess/src/modules/goaccess_core.rbl · 408 matches[0m
+[0m✱ [0mGrep "TODO|FIXME|XXX|stub|placeholder|fake|not implemented|BLOCKED|return|regex\.is_match|json\.parse|eval|exec|while |html_escape|write_html|write_metrics|parse_args|constant_time_text_equal|checkpoint_encrypt|checkpoint_decrypt" [90min apps/app-goaccess/src · 234 matches[0m
+> reviewer · deepseek-v4.1-flash-free
+[BLOCKER] `apps/app-goaccess/src/modules/goaccess_core.rbl:417-449` — the reduced private-file contract returns `usable: yes` while simultaneously reporting `production_ready: no` and `release_blocked: yes`; `apps/app-goaccess/tests/app-goaccess_hardening_test.rbl:159-165` explicitly accepts that non-production creation path. The app can therefore save checkpoints via the reduced contract without explicit opt-in, despite known confidentiality/race gaps.
+
+[BLOCKER] `apps/app-goaccess/src/modules/goaccess_core.rbl:106-108, 9043-9107, 9127-9178, 9222-9231, 10236-10317` — hand-rolled encryption/keystream cryptography with a process-local FIFO nonce registry. Evicting the oldest salt makes old salts reusable after enough saves, enabling keystream reuse; process restart/cross-process reuse is also not prevented. `apps/app-goaccess/tests/app-goaccess_hardening_test.rbl:253-315` tests eviction behavior but never tests reuse of the evicted salt, masking the failure. `CHECKPOINT_KDF_ITERATIONS = 25000` at line 40 is also far below current PBKDF2-HMAC-SHA256 hardening guidance.
+
+[BLOCKER] `apps/app-goaccess/src/modules/goaccess_core.rbl:5236-5288, 5341-5360` — release gates are permanently fail-closed via hardcoded core capability flags; `apps/app-goaccess/tests/app-goaccess_checkpoint_test.rbl:184-225` and `apps/app-goaccess/tests/app-goaccess_integration_test.rbl:488-528` assert `production_safe: no`, `production_ready: no`, and `release_blocked: yes`. Even though this is ledgered as blocked-by-core, the target is not production-ready and the normal execution paths still operate under the reduced contract.
+
+[MAJOR] `apps/app-goaccess/src/modules/goaccess_core.rbl:136-164` — `private_file_priming_available()` claims a “private working-directory root” but checks only canonical path, pseudo-path/shared-temp status, non-symlink, and directory kind; it never verifies directory ownership or that the directory is not group/world-writable. A group/world-writable CWD can satisfy this reduced contract. The related allowlist at `4854-4915` and path contract at `5076-5134` must enforce owner/mode on every allowlisted root, not only the leaf/parent metadata paths.
+
+[MAJOR] `apps/app-goaccess/src/modules/goaccess_core.rbl:9232-9270, 10294` — `constant_time_text_equal()` hashes arbitrary variable-length inputs before a fixed-length scan, so hashing cost and any early structure checks still depend on attacker-controlled length; `7791-7792` admits interpreter timing side channels. The test named “cover all offsets” at `apps/app-goaccess/tests/app-goaccess_integration_test.rbl:469-487` only tests first, last, and length differences, not middle offsets, so it does not substantiate the constant-time claim.
+
+[MAJOR] `apps/app-goaccess/src/modules/goaccess_core.rbl:482-513` — `slice_safe()` silently clamps every requested slice count to `MAX_LOG_LINE_BYTES` (65536), even though the app has 5 MB checkpoint and 8 MB report/HTML budgets (`33, 86-88`). Any caller slicing larger checkpoint JSON, reports, or pooled text will silently truncate instead of receiving the requested bounded slice, creating data-loss and parser-divergence risk.
+
+[MAJOR] `apps/app-goaccess/src/modules/goaccess_core.rbl:272-308` — `private_record_ownership_problem()` scans all keys and keeps the last value of either `uid` or `owner_uid`; if a metadata record exposes both fields with conflicting values, acceptance depends on key iteration order instead of rejecting ambiguity. It should require exactly one ownership field or reject any duplicate/conflicting `uid`/`owner_uid`.
+
+[MAJOR] `apps/app-goaccess/src/modules/goaccess_core.rbl:562-605` — `number_or()` accepts up to 128-digit decimal strings and returns the rounded `to_number()` value without applying `MAX_SAFE_INTEGER` or lossless-integer checks used by `is_safe_int()` at `595-605`. Counts, offsets, or limits parsed through this helper can lose precision or exceed safe integer range.
+
+NEEDS_MORE_SLICES: replace the home-grown nonce-limited checkpoint cipher with a core-absent ledgered hard stop (or native AEAD with durable nonces), make reduced private-file fallback fail closed unless explicitly opted in, and add directory ownership/mode enforcement plus real constant-time/numeric-boundary tests.
+timestamp=2027-01-02T08:35:20.899Z level=INFO run=7ca745bf message="Sent HTTP response" http.span=85241 role=server http.method=GET http.url=/api/event http.status=200
+timestamp=2027-01-02T08:35:20.906Z level=INFO run=7ca745bf message="shutdown started" signal=SIGTERM role=cli
+timestamp=2027-01-02T08:35:20.907Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/.git/HEAD type=file http.span=85361 role=server
+timestamp=2027-01-02T08:35:20.910Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/CLAUDE.md type=file role=server
+timestamp=2027-01-02T08:35:20.910Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/AGENTS.md type=file role=server
+timestamp=2027-01-02T08:35:20.910Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/CLAUDE.md type=file role=server
+timestamp=2027-01-02T08:35:20.911Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/AGENTS.md type=file role=server
+timestamp=2027-01-02T08:35:20.911Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2027-01-02T08:35:20.911Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2027-01-02T08:35:20.911Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/CLAUDE.md type=file role=server
+timestamp=2027-01-02T08:35:20.911Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/AGENTS.md type=file role=server
+timestamp=2027-01-02T08:35:20.911Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/CLAUDE.md type=file role=server
+timestamp=2027-01-02T08:35:20.911Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo/AGENTS.md type=file role=server
+timestamp=2027-01-02T08:35:20.911Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/.config/opencode/AGENTS.md type=file role=server
+timestamp=2027-01-02T08:35:20.912Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/.config/opencode/skill type=file role=server
+timestamp=2027-01-02T08:35:20.912Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/.config/opencode/skills type=file role=server
+timestamp=2027-01-02T08:35:20.912Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/.opencode/skill type=file role=server
+timestamp=2027-01-02T08:35:20.912Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/.opencode/skills type=file role=server
+timestamp=2027-01-02T08:35:20.922Z level=INFO run=7ca745bf message="watcher stopped" path=/etc type=entries http.span=85376 role=server
+timestamp=2027-01-02T08:35:20.922Z level=INFO run=7ca745bf message="watcher stopped" path=/ type=entries http.span=85376 role=server
+timestamp=2027-01-02T08:35:20.922Z level=INFO run=7ca745bf message="watcher stopped" path=/home type=entries http.span=85376 role=server
+timestamp=2027-01-02T08:35:20.922Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner type=entries http.span=85376 role=server
+timestamp=2027-01-02T08:35:20.922Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work type=entries http.span=85376 role=server
+timestamp=2027-01-02T08:35:20.922Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/rb-apps-ops type=entries http.span=85376 role=server
+timestamp=2027-01-02T08:35:20.922Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops type=entries http.span=85376 role=server
+timestamp=2027-01-02T08:35:20.922Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/work/rb-apps-ops/rb-apps-ops/target-repo type=entries http.span=85376 role=server
+timestamp=2027-01-02T08:35:20.922Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/.config/opencode type=directory http.span=85376 role=server
+timestamp=2027-01-02T08:35:20.927Z level=INFO run=7ca745bf message="watcher stopped" path=/home/runner/.opencode type=directory http.span=85381 role=server

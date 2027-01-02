@@ -1,0 +1,1162 @@
+test "goaccess: checkpoint loader rejects malformed drop metadata and missing log binding"
+    import goaccess_core
+    import files
+    set strong to "8f3a6170e18b7d53ae14be6b70b9ae2dae37542d6219404cd1639c2a1e47cab1"
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set path to "tests/fixtures/zz-scratch/tmp-" + suffix + "-typemeta.ckpt"
+    set log_a to "tests/fixtures/zz-scratch/tmp-" + suffix + "-a.log"
+    set log_b to "tests/fixtures/zz-scratch/tmp-" + suffix + "-b.log"
+    set line to "1.1.1.1 - - [10/Oct/2000:13:55:36 -0700] \"GET /x HTTP/1.1\" 200 1 \"-\" \"x\""
+    set empty_hash to goaccess_core.lines_prefix_hash([], 0)
+    try
+        files.write(log_a, line + "\n")
+        files.write(log_b, line + "\n")
+        // Every malformed accumulator drop/state field type must fail closed.
+        for each bad_field in ["truncated", "dropped_lines", "dropped_rows", "dropped_groups", "dropped_visitors", "state_bytes", "state_exhausted"]
+            set base_acc to goaccess_core.empty_accumulator(0)
+            set base_acc.truncated to yes
+            set base_acc.dropped_lines to 0
+            set base_acc.dropped_rows to 0
+            set base_acc.dropped_groups to 0
+            set base_acc.dropped_visitors to 0
+            set base_acc.state_bytes to 0
+            set base_acc.state_exhausted to no
+            if bad_field is "truncated" then
+                set base_acc.truncated to "yes"
+            else if bad_field is "dropped_lines" then
+                set base_acc.dropped_lines to "1"
+            else if bad_field is "dropped_rows" then
+                set base_acc.dropped_rows to -1
+            else if bad_field is "dropped_groups" then
+                set base_acc.dropped_groups to []
+            else if bad_field is "dropped_visitors" then
+                set base_acc.dropped_visitors to nothing
+            else if bad_field is "state_bytes" then
+                set base_acc.state_bytes to "0"
+            else
+                set base_acc.state_exhausted to 1
+            end
+            set payload to {version: 1, format: "combined", log_path: log_a, offset: 0, prefix_hash: empty_hash, valid_total: 0, invalid_total: 0, bandwidth_total: 0, rebuilds: 0, appended: 0, checkpoint_saves: 0, checkpoint_errors: 0, acc: base_acc}
+            set body to json.stringify(payload)
+            files.write(path, goaccess_core.checkpoint_seal_keyed_salted(body, strong, goaccess_core.crypto_token_hex()) + "\n")
+            set result to goaccess_core.load_checkpoint_keyed(path, strong)
+            expect result.ok to be no
+            expect result.code to be "corrupt"
+        end
+        // A checkpoint without log_path is rejected at load time.
+        set missing_payload to {version: 1, format: "combined", offset: 0, prefix_hash: empty_hash, valid_total: 0, invalid_total: 0, bandwidth_total: 0, rebuilds: 0, appended: 0, checkpoint_saves: 0, checkpoint_errors: 0, acc: goaccess_core.empty_accumulator(0)}
+        set missing_body to json.stringify(missing_payload)
+        files.write(path, goaccess_core.checkpoint_seal_keyed_salted(missing_body, strong, goaccess_core.crypto_token_hex()) + "\n")
+        set missing_result to goaccess_core.load_checkpoint_keyed(path, strong)
+        expect missing_result.ok to be no
+        expect missing_result.code to be "corrupt"
+        expect text.contains(missing_result.message, "log path is missing") to be yes
+        set missing_open to goaccess_core.open_tailer_state_reset(log_a, "combined", path, goaccess_core.checkpoint_explicit_state(strong), no)
+        expect missing_open.ok to be no
+        if files.exists(path) then
+            files.delete(path)
+        end
+        if files.exists(path + ".lock") then
+            files.delete(path + ".lock")
+        end
+        // A checkpoint bound to log_a cannot resume log_b.
+        set tailer to goaccess_core.new_tailer("combined", log_a, path)
+        set refreshed to goaccess_core.tailer_refresh(tailer, line + "\n")
+        set saved to goaccess_core.save_checkpoint_keyed(path, refreshed.tailer, strong)
+        expect saved.ok to be yes
+        set mismatch_open to goaccess_core.open_tailer_state_reset(log_b, "combined", path, goaccess_core.checkpoint_explicit_state(strong), no)
+        expect mismatch_open.ok to be no
+        expect mismatch_open.code to be "mismatch"
+        expect text.contains(mismatch_open.message, "does not match") to be yes
+    finally
+        for each cleanup in [path, path + ".lock", log_a, log_b]
+            if files.exists(cleanup) then
+                files.delete(cleanup)
+            end
+        end
+    end
+end
+
+test "goaccess: tailer operations deep copy nested accumulator state"
+    import goaccess_core
+    import files
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set log to "tests/fixtures/zz-scratch/tmp-" + suffix + "-deep.log"
+    set line_one to "1.1.1.1 - - [10/Oct/2000:13:55:36 -0700] \"GET /one HTTP/1.1\" 200 1 \"-\" \"x\""
+    set line_two to "2.2.2.2 - - [10/Oct/2000:13:55:37 -0700] \"GET /two HTTP/1.1\" 200 2 \"-\" \"x\""
+    set input_one to line_one + "\n"
+    set input_both to line_one + "\n" + line_two + "\n"
+    try
+        files.write(log, input_both)
+        set tailer_zero to goaccess_core.new_tailer("combined", log, nothing)
+        set first to goaccess_core.tailer_refresh(tailer_zero, input_one)
+        expect first.ok to be yes
+        set first_json to json.stringify(first.tailer)
+        set first_hosts_json to json.stringify(first.tailer.acc.host_groups)
+        set second to goaccess_core.tailer_refresh(first.tailer, input_both)
+        expect second.ok to be yes
+        expect json.stringify(first.tailer) is first_json to be yes
+        expect json.stringify(first.tailer.acc.host_groups) is first_hosts_json to be yes
+        // Mutating nested records/lists in the new snapshot must not reach back.
+        set second_acc to second.tailer.acc
+        set second_acc.host_groups to {entries: [], factory: nothing}
+        expect json.stringify(first.tailer.acc.host_groups) is first_hosts_json to be yes
+        // tailer_read clones deeply as well and leaves the caller snapshot intact.
+        set second_acc_json to json.stringify(second.tailer.acc)
+        set read_result to goaccess_core.tailer_read(second.tailer)
+        expect read_result.ok to be yes
+        expect json.stringify(second.tailer.acc) is second_acc_json to be yes
+        expect json.stringify(first.tailer) is first_json to be yes
+    finally
+        if files.exists(log) then
+            files.delete(log)
+        end
+    end
+end
+
+test "goaccess: reduced private file contract fails closed for production without runtime metadata"
+    import goaccess_core
+    import files
+    set status to goaccess_core.checkpoint_hardening_status()
+    // Honest non-production contract: runtime lacks native crypto, durable
+    // nonce state, descriptor-anchored I/O, and lstat mode metadata.
+    expect status.production_safe to be no
+    expect status.production_ready to be no
+    expect status.release_blocked to be yes
+    expect status.blocked_by_core to be yes
+    expect status.production_use_allowed to be no
+    expect status.production_authenticated_encryption to be no
+    expect goaccess_core.list_has(status.ledger_ids, "GOACCESS-009") to be yes
+    expect goaccess_core.list_has(status.ledger_ids, "GOACCESS-010") to be yes
+    set metadata_available to goaccess_core.private_file_mode_metadata_available()
+    set gate_no to goaccess_core.checkpoint_production_mode_gate(no)
+    expect gate_no.ok to be no
+    expect gate_no.release_blocked to be yes
+    // The live gate may pass only when real metadata is exposed and every
+    // runtime capability is actually present; synthetic metadata never counts.
+    set runtime_ready to no
+    if metadata_available is yes and goaccess_core.process_umask_state().private_write_bits is yes and goaccess_core.private_file_priming_available() is yes and goaccess_core.anchoring_runtime_available() is yes then
+        set runtime_ready to yes
+    end
+    expect goaccess_core.checkpoint_production_mode_gate(metadata_available).ok to be runtime_ready
+    if metadata_available is no then
+        expect goaccess_core.checkpoint_production_mode_gate(yes).ok to be no
+    end
+    set release_gate to goaccess_core.checkpoint_release_gate()
+    set crypto_contract to goaccess_core.core_crypto_capabilities()
+    set io_contract to goaccess_core.core_io_capabilities()
+    if crypto_contract.native_aead_available is no or crypto_contract.durable_nonce_state_available is no or io_contract.nofollow_open_available is no or io_contract.fsync_available is no or io_contract.renameat_available is no then
+        expect release_gate.release_allowed to be no
+        expect release_gate.release_blocked to be yes
+        expect release_gate.exit_code to be 1
+    end
+    expect release_gate.status_consistent to be yes
+    expect goaccess_core.checkpoint_hardening_consistency().ok to be yes
+    // Direct reduced creation works only under observed private runtime state.
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set path to "tests/fixtures/zz-scratch/tmp-" + suffix + "-private-direct.ckpt"
+    try
+        set created to goaccess_core.create_private_exclusive_file(path, "secret-direct-write\n")
+        expect created to be goaccess_core.private_file_priming_available()
+        if created is yes then
+            expect files.read(path) to be "secret-direct-write\n"
+            expect goaccess_core.create_private_exclusive_file(path, "overwrite\n") to be no
+            expect files.read(path) to be "secret-direct-write\n"
+        end
+    finally
+        if files.exists(path) then
+            files.delete(path)
+        end
+    end
+end
+
+test "goaccess: safe read binds snapshot digest and detects same-size in-place mutation"
+    import goaccess_core
+    import files
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set path to "tests/fixtures/zz-scratch/tmp-" + suffix + "-snapshot-digest.txt"
+    try
+        files.write(path, "aaaa\nbbbb\n")
+        set first to goaccess_core.safe_read_regular_capped(path, 1000, yes, 1000, no)
+        expect first.ok to be yes
+        expect first.text is "aaaa\nbbbb\n" to be yes
+        expect length(first.snapshot_digest) is 64 to be yes
+        // Unchanged file passes digest-bound verification.
+        set ok_handle to files.open_lines(path)
+        set ok_verify to goaccess_core.verify_snapshot_digest_bound(first.snapshot_digest, ok_handle, 10, 1000, no, 1000)
+        expect ok_verify.ok to be yes
+        // Same-size in-place rewrite after opening the verification handle is
+        // detected by the bound digest and rejected fail-closed.
+        set bad_handle to files.open_lines(path)
+        files.write(path, "cccc\nbbbb\n")
+        expect path.lstat(path).size is 10 to be yes
+        set bad_verify to goaccess_core.verify_snapshot_digest_bound(first.snapshot_digest, bad_handle, 10, 1000, no, 1000)
+        expect bad_verify.ok to be no
+        expect bad_verify.code to be "changed"
+        set second to goaccess_core.safe_read_regular_capped(path, 1000, yes, 1000, no)
+        expect second.ok to be yes
+        expect second.text is "cccc\nbbbb\n" to be yes
+        expect second.snapshot_digest is not first.snapshot_digest to be yes
+    finally
+        if files.exists(path) then
+            files.delete(path)
+        end
+    end
+end
+
+test "goaccess: review hardening raw identity traversal percent differential and byte-budget sanitizer"
+    import goaccess_core
+    import files
+    set target_abs to goaccess_core.parse_request("GET http://host/x HTTP/1.1")
+    set target_origin to goaccess_core.parse_request("GET /x HTTP/1.1")
+    expect target_abs.raw_target to be "http://host/x"
+    expect target_origin.raw_target to be "/x"
+    expect target_abs.raw_target is not target_origin.raw_target to be yes
+    set target_encoded to goaccess_core.parse_request("GET http://host/%78 HTTP/1.1")
+    set target_plain to goaccess_core.parse_request("GET /x HTTP/1.1")
+    expect target_encoded.raw_target is not target_plain.raw_target to be yes
+    expect target_encoded.path to be "/x"
+    set pct_line to goaccess_core.parse_line("1.1.1.1 - - [10/Oct/2000:13:55:36 -0700] \"GET /../../etc/passwd HTTP/1.1\" 200 1 \"-\" \"x\"", "combined")
+    set benign_line to goaccess_core.parse_line("1.1.1.1 - - [10/Oct/2000:13:55:36 -0700] \"GET /etc/passwd HTTP/1.1\" 200 1 \"-\" \"x\"", "combined")
+    expect pct_line.entry.traversal to be yes
+    expect benign_line.entry.traversal to be no
+    // Traversal is clamped to a safe root-relative path; raw evidence stays
+    // only in raw_path and the traversal flag.
+    expect pct_line.entry.path to be "/etc/passwd"
+    expect pct_line.entry.path to be benign_line.entry.path
+    expect pct_line.entry.raw_path is not benign_line.entry.raw_path to be yes
+    expect pct_line.entry.raw_target to be "/../../etc/passwd"
+    expect goaccess_core.path_has_traversal("/a/../b") to be yes
+    expect goaccess_core.path_has_traversal("/a/..%2fb") to be no
+    expect goaccess_core.path_has_traversal("/a/b") to be no
+    // Literal and percent-encoded forms share the same decode/sanitize path.
+    expect goaccess_core.percent_decode("caf\u00e9", no) to be goaccess_core.percent_decode("caf%C3%A9", no)
+    expect goaccess_core.percent_decode("a+b", no) to be goaccess_core.percent_decode("a%2Bb", no)
+    expect goaccess_core.percent_decode("a+b", yes) to be "a b"
+    expect goaccess_core.percent_decode("%C3%A9", no) to be "\u00e9"
+    expect goaccess_core.percent_decode("%FF", no) to be "?"
+    // Multibyte input is bounded by byte budget before any full encoding.
+    set emoji_run to text.pad("", 100000, "😀")
+    set emoji_bounded to goaccess_core.sanitize_text_bounded(emoji_run, 17)
+    expect length(bytes.from_text(emoji_bounded)) to be 16
+    expect length(emoji_bounded) to be 4
+    set euro_run to text.pad("", 100000, "\u20ac")
+    set euro_bounded to goaccess_core.sanitize_text_bounded(euro_run, 20)
+    expect length(bytes.from_text(euro_bounded)) to be 18
+    expect length(euro_bounded) to be 6
+    // A malformed byte before valid records fails the whole read closed.
+    set mixed_read to goaccess_core.read_log_lines("tests/fixtures/mixed-invalid-utf8.log")
+    expect mixed_read.ok to be no
+    expect mixed_read.code to be "invalid_utf8"
+    expect length(mixed_read.lines) to be 0
+end
+test "goaccess: nonce registry stays bounded evicts oldest and never clears public history"
+    import goaccess_core
+    set strong to "8f3a6170e18b7d53ae14be6b70b9ae2dae37542d6219404cd1639c2a1e47cab1"
+    set plaintext to "{\"registry\":\"bounded\"}"
+    set base_count to goaccess_core.checkpoint_nonce_registry_size()
+    set limit to base_count + 2
+    expect limit <= 4096 to be yes
+    set salt_one to goaccess_core.crypto_token_hex()
+    set salt_two to goaccess_core.crypto_token_hex()
+    set salt_three to goaccess_core.crypto_token_hex()
+    set first to goaccess_core.checkpoint_encrypt_master_salted_bounded(plaintext, strong, salt_one, limit)
+    expect first.ok to be yes
+    expect first.ciphertext is not "" to be yes
+    set second to goaccess_core.checkpoint_encrypt_master_salted_bounded(plaintext, strong, salt_two, limit)
+    expect second.ok to be yes
+    // Reusing a registered salt is rejected even below capacity.
+    set reused to goaccess_core.checkpoint_encrypt_master_salted_bounded(plaintext, strong, salt_one, limit)
+    expect reused.ok to be no
+    expect text.contains(reused.message, "reuse") to be yes
+    expect goaccess_core.checkpoint_nonce_registry_size() to be base_count + 2
+    // At capacity the oldest entry is evicted as a bounded FIFO window so a
+    // long-lived process cannot permanently lose checkpoint-save ability.
+    set third to goaccess_core.checkpoint_encrypt_master_salted_bounded(plaintext, strong, salt_three, limit)
+    expect third.ok to be yes
+    expect third.ciphertext is not "" to be yes
+    expect goaccess_core.checkpoint_nonce_registry_size() to be limit
+    set reused_recent to goaccess_core.checkpoint_encrypt_master_salted_bounded(plaintext, strong, salt_two, limit)
+    expect reused_recent.ok to be no
+    set reused_newest to goaccess_core.checkpoint_encrypt_master_salted_bounded(plaintext, strong, salt_three, limit)
+    expect reused_newest.ok to be no
+    set last_salt to salt_three
+    set round to 0
+    while round < 8
+        set next_salt to goaccess_core.crypto_token_hex()
+        set next_result to goaccess_core.checkpoint_encrypt_master_salted_bounded(plaintext, strong, next_salt, limit)
+        expect next_result.ok to be yes
+        expect goaccess_core.checkpoint_nonce_registry_size() to be limit
+        set last_salt to next_salt
+        set round to round + 1
+    end
+    set hardening to goaccess_core.checkpoint_hardening_status()
+    expect hardening.nonce_registry_max_entries to be 4096
+    expect hardening.nonce_registry_clearable to be no
+    expect hardening.nonce_registry_persistent to be no
+    expect hardening.nonce_registry_release_blocked to be yes
+    expect hardening.follow_checkpoint_kdf_save_budget is not "" to be yes
+    // Cleanup clears only the KDF cache and must not reset nonce history.
+    expect goaccess_core.checkpoint_crypto_cache_clear() to be yes
+    expect goaccess_core.checkpoint_kdf_cache_size() to be 0
+    expect goaccess_core.checkpoint_nonce_registry_size() to be limit
+    set still_reused_after_clear to goaccess_core.checkpoint_encrypt_master_salted_bounded(plaintext, strong, last_salt, limit)
+    expect still_reused_after_clear.ok to be no
+    // The public reset entry point is disabled: it refuses and must not erase
+    // prior key/salt history or make previously rejected reuse succeed.
+    set reset_attempt to goaccess_core.checkpoint_nonce_registry_clear()
+    expect reset_attempt.ok to be no
+    expect reset_attempt.cleared to be no
+    expect reset_attempt.preserved_entries to be limit
+    expect text.contains(reset_attempt.message, "non-clearable") to be yes
+    expect goaccess_core.checkpoint_nonce_registry_size() to be limit
+    expect goaccess_core.checkpoint_encrypt_master_salted_bounded(plaintext, strong, last_salt, limit).ok to be no
+    expect goaccess_core.checkpoint_encrypt_master_salted_bounded(plaintext, strong, goaccess_core.crypto_token_hex(), limit).ok to be yes
+    expect goaccess_core.checkpoint_nonce_registry_size() to be limit
+end
+test "goaccess: follow checkpoint save cadence and KDF budget are bounded"
+    import goaccess_core
+    set initial to goaccess_core.follow_checkpoint_decision(0, 0)
+    expect initial.save to be yes
+    expect initial.reason to be "due"
+    expect initial.saves_remaining to be 16
+    set throttled to goaccess_core.follow_checkpoint_decision(1, 0)
+    expect throttled.save to be no
+    expect throttled.reason to be "throttled"
+    expect throttled.saves_remaining to be 15
+    set near_cadence to goaccess_core.follow_checkpoint_decision(1, 4.999)
+    expect near_cadence.save to be no
+    expect near_cadence.reason to be "throttled"
+    set due to goaccess_core.follow_checkpoint_decision(1, 5)
+    expect due.save to be yes
+    expect due.reason to be "due"
+    set capped to goaccess_core.follow_checkpoint_decision(16, 999999)
+    expect capped.save to be no
+    expect capped.reason to be "budget_exhausted"
+    expect capped.saves_remaining to be 0
+    expect goaccess_core.follow_checkpoint_decision("bad", "bad").save to be yes
+    expect goaccess_core.follow_checkpoint_decision(1, "bad").save to be no
+    expect goaccess_core.follow_checkpoint_decision(-1, -1).save to be yes
+    set status to goaccess_core.checkpoint_hardening_status()
+    expect status.follow_max_checkpoint_saves to be 16
+    expect status.follow_checkpoint_min_interval_seconds to be 5
+    expect status.follow_checkpoint_kdf_save_budget to be "finite-per-run-encrypted-checkpoint-save-budget-with-minimum-cadence"
+    expect status.nonce_registry_scope to be "process-local-only"
+    expect status.nonce_registry_persistent to be no
+    expect status.nonce_registry_clearable to be no
+    expect status.nonce_registry_release_blocked to be yes
+end
+test "goaccess: cryptographic known-answer vectors for PBKDF2 CTR MAC and seal"
+    import goaccess_core
+    set key to "8f3a6170e18b7d53ae14be6b70b9ae2dae37542d6219404cd1639c2a1e47cab1"
+    set kdf_salt to "000102030405060708090a0b0c0d0e0f"
+    set kdf_expected to "a94d80f2da07ec1b4698ac7d49ea6aa27a693218112949964299ed41064bd35a"
+    expect goaccess_core.checkpoint_derive_key_salted(key, kdf_salt) to be kdf_expected
+    // Transport whitespace around the same key canonicalizes to identical KDF
+    // input, so validation and derivation share one byte sequence.
+    expect goaccess_core.checkpoint_derive_key_salted("  " + key + "  ", kdf_salt) to be kdf_expected
+    expect goaccess_core.checkpoint_derive_key_with_salt("\r\n" + key + "\r\n", hex.decode(kdf_salt)) to be kdf_expected
+    // Fixed stream subkey and salt: HMAC-SHA-256 counter blocks at the counter
+    // bounds must match independent HMAC vectors exactly.
+    set stream_sub to "7a88ed4a6555151a21b4ef4194ef58d17610c3ef0c451750f65caa76f96f2018"
+    set seal_salt to "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    expect goaccess_core.checkpoint_stream_block_hex(stream_sub, seal_salt, 0) to be "6d64a9360ec203480c7bbe5612557ac3b400ac3807fb4d226f45d91834084137"
+    expect goaccess_core.checkpoint_stream_block_hex(stream_sub, seal_salt, 1) to be "72a95cec49ba45f6724110b5379bd949adf9785f26d782b1000d46d00ca94d7b"
+    expect goaccess_core.checkpoint_stream_block_hex(stream_sub, seal_salt, 4294967295) to be "8d63363cc8f23a87c4e33ed46f3fac75ffa4b16e24f2d4563c5b01523874c615"
+    expect goaccess_core.checkpoint_stream_block_hex(stream_sub, seal_salt, -1) to be ""
+    expect goaccess_core.checkpoint_stream_block_hex(stream_sub, seal_salt, 4294967296) to be ""
+    expect goaccess_core.checkpoint_stream_block_hex(stream_sub, seal_salt, 1.5) to be ""
+    expect goaccess_core.checkpoint_stream_block_hex("ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789", seal_salt, 0) to be ""
+    // Deterministic v3 envelope vector: encrypt-then-MAC over the JSON body
+    // must match byte-for-byte, and the MAC helper must reproduce the tag.
+    set plaintext to "{\"known\":\"answer\",\"n\":1}"
+    set expected_cipher to "83a5ec7583fb21501ac639d82794e993197af734c64a53ec"
+    set expected_mac to "2f8fa944cb6f070ad4ab9f70c6f99106461ee146e7b259972f96688df3e1766c"
+    set expected_seal to expected_mac + " " + seal_salt + " " + expected_cipher
+    expect goaccess_core.checkpoint_mac_keyed_salted("00ff10", key, seal_salt) to be "237f8ed7f4ad3ee0283e49c1417d9044f2d906f3a1deb4b99cc7008232d9300a"
+    set sealed to goaccess_core.checkpoint_seal_keyed_salted(plaintext, key, seal_salt)
+    expect sealed to be expected_seal
+    // Same derived key/salt reuse is refused fail-closed in this process.
+    expect goaccess_core.checkpoint_seal_keyed_salted(plaintext, key, seal_salt) to be ""
+    expect goaccess_core.checkpoint_mac_keyed_salted(expected_cipher, key, seal_salt) to be expected_mac
+    set loaded to goaccess_core.load_payload_keyed(expected_seal, key)
+    expect loaded.ok to be yes
+    expect loaded.payload.known to be "answer"
+    expect loaded.payload.n to be 1
+    set loaded_spaced to goaccess_core.load_payload_keyed(expected_seal, "  " + key + "  ")
+    expect loaded_spaced.ok to be yes
+    expect loaded_spaced.payload.known to be "answer"
+    set parts to text.split(expected_seal, " ")
+    expect length(parts) to be 3
+    set first_mac_char to text.slice(parts[0], 0, 1)
+    set flipped_mac_char to "0"
+    if first_mac_char is "0" then
+        set flipped_mac_char to "1"
+    end
+    set bad_mac_line to flipped_mac_char + goaccess_core.slice_safe(parts[0], 1, length(parts[0]) - 1) + " " + parts[1] + " " + parts[2]
+    set bad_mac_load to goaccess_core.load_payload_keyed(bad_mac_line, key)
+    expect bad_mac_load.ok to be no
+    expect bad_mac_load.code to be "unauthenticated"
+    set first_cipher_char to text.slice(parts[2], 0, 1)
+    set flipped_cipher_char to "0"
+    if first_cipher_char is "0" then
+        set flipped_cipher_char to "1"
+    end
+    set bad_cipher_line to parts[0] + " " + parts[1] + " " + flipped_cipher_char + goaccess_core.slice_safe(parts[2], 1, length(parts[2]) - 1)
+    set bad_cipher_load to goaccess_core.load_payload_keyed(bad_cipher_line, key)
+    expect bad_cipher_load.ok to be no
+    expect bad_cipher_load.code to be "unauthenticated"
+end
+test "goaccess: adversarial TOCTOU concurrent writer restart and cross-process nonce boundary"
+    import goaccess_core
+    import files
+    import path
+    set strong to "8f3a6170e18b7d53ae14be6b70b9ae2dae37542d6219404cd1639c2a1e47cab1"
+    set suffix to text.replace(uuid.generate(), "-", "")
+    set cp to "tests/fixtures/zz-scratch/tmp-" + suffix + "-hard.ckpt"
+    set log to "tests/fixtures/zz-scratch/tmp-" + suffix + "-hard.log"
+    set out_target to "tests/fixtures/zz-scratch/tmp-" + suffix + "-hard.html"
+    set out_moved to "tests/fixtures/zz-scratch/tmp-" + suffix + "-hard-moved.html"
+    set out_decoy to "tests/fixtures/zz-scratch/tmp-" + suffix + "-hard-decoy.html"
+    try
+        // Symlink keys, checkpoints, and parent-symlink outputs must preserve
+        // the link target bytes and never create through the aliased parent.
+        set access_before to files.read("tests/fixtures/access.log")
+        set link_tailer to goaccess_core.new_tailer("combined", "tests/fixtures/access.log", nothing)
+        set link_read to goaccess_core.tailer_refresh(link_tailer, access_before)
+        expect goaccess_core.save_checkpoint_keyed("tests/fixtures/symlink-entry", link_read.tailer, strong).ok to be no
+        expect goaccess_core.load_checkpoint_keyed("tests/fixtures/symlink-entry", strong).ok to be no
+        expect goaccess_core.create_private_exclusive_file("tests/fixtures/symlink-entry", "attacker") to be no
+        expect goaccess_core.write_text_atomic_limited("tests/fixtures/symlink-dir/hard-" + suffix + ".html", "x", "output", 100, "output", []).ok to be no
+        expect files.exists("tests/fixtures/zz-scratch/hard-" + suffix + ".html") to be no
+        expect files.read("tests/fixtures/access.log") is access_before to be yes
+        expect path.lstat("tests/fixtures/symlink-entry").is_symlink to be yes
+        // Swap a freshly written output leaf with a decoy after the first
+        // write; the replacement must land at the live leaf while the moved
+        // original is preserved.
+        expect goaccess_core.write_text_atomic_limited(out_target, "original", "output", 100, "output", []).ok to be yes
+        files.write(out_decoy, "decoy")
+        files.rename(out_target, out_moved)
+        files.rename(out_decoy, out_target)
+        expect goaccess_core.write_text_atomic_limited(out_target, "replacement", "output", 100, "output", [out_moved]).ok to be yes
+        expect files.read(out_target) to be "replacement"
+        expect files.read(out_moved) to be "original"
+        // Two concurrent writers start from the same prefix; the newer offset
+        // wins and an older snapshot is rejected as stale without overwriting.
+        set base_text to files.read("tests/fixtures/access.log")
+        files.write(log, base_text)
+        set first_open to goaccess_core.new_tailer("combined", log, cp)
+        set first_read to goaccess_core.tailer_read(first_open)
+        expect first_read.ok to be yes
+        set first_save to goaccess_core.save_checkpoint_keyed(cp, first_read.tailer, strong)
+        expect first_save.ok to be yes
+        set envelope_first to files.read(cp)
+        set extra_line to "4.4.4.4 - - [12/Oct/2000:01:00:00 +0000] \"GET /hard HTTP/1.1\" 200 30 \"-\" \"curl/7.68.0\""
+        files.append(log, extra_line + "\n")
+        set second_open to goaccess_core.open_tailer_keyed(log, "combined", cp, strong)
+        expect second_open.ok to be yes
+        expect second_open.resumed to be yes
+        set second_read to goaccess_core.tailer_read(second_open.tailer)
+        expect second_read.ok to be yes
+        expect second_read.tailer.offset to be first_read.tailer.offset + 1
+        set second_save to goaccess_core.tailer_checkpoint_keyed(second_read.tailer, strong)
+        expect second_save.ok to be yes
+        set envelope_second to files.read(cp)
+        expect envelope_second is not envelope_first to be yes
+        set replay_save to goaccess_core.save_checkpoint_keyed(cp, first_read.tailer, strong)
+        expect replay_save.ok to be no
+        expect text.contains(replay_save.message, "stale") to be yes
+        expect files.read(cp) is envelope_second to be yes
+        // A live lock sidecar owned by another writer blocks the save path and
+        // preserves the target envelope byte-for-byte.
+        set live_token to goaccess_core.checkpoint_process_token()
+        set live_parts to text.split(live_token, " ")
+        files.write(cp + ".lock", live_parts[0] + " " + live_parts[1] + " " + live_parts[2] + " other-writer-nonce")
+        set locked_save to goaccess_core.save_checkpoint_keyed(cp, second_read.tailer, strong)
+        expect locked_save.ok to be no
+        expect text.contains(locked_save.message, "locked by another writer") to be yes
+        expect files.read(cp) is envelope_second to be yes
+        if files.exists(cp + ".lock") then
+            files.delete(cp + ".lock")
+        end
+        // Simulated process restart: reopening from disk yields a resumed
+        // tailer, and a fresh save uses a fresh random salt/envelope.
+        set restarted to goaccess_core.open_tailer_keyed(log, "combined", cp, strong)
+        expect restarted.ok to be yes
+        expect restarted.resumed to be yes
+        set restart_read to goaccess_core.tailer_read(restarted.tailer)
+        expect restart_read.ok to be yes
+        expect restart_read.tailer.offset to be second_read.tailer.offset
+        set third_line to "4.5.5.5 - - [12/Oct/2000:01:00:01 +0000] \"GET /hard2 HTTP/1.1\" 200 30 \"-\" \"curl/7.68.0\""
+        files.append(log, third_line + "\n")
+        set restart_next to goaccess_core.tailer_read(restart_read.tailer)
+        expect restart_next.ok to be yes
+        set restart_save to goaccess_core.tailer_checkpoint_keyed(restart_next.tailer, strong)
+        expect restart_save.ok to be yes
+        set envelope_restart to files.read(cp)
+        expect envelope_restart is not envelope_second to be yes
+        set restart_parts to text.split(text.trim(envelope_restart), " ")
+        set second_parts to text.split(text.trim(envelope_second), " ")
+        expect length(restart_parts) to be 3
+        expect restart_parts[1] is not second_parts[1] to be yes
+        // Cross-process nonce state is explicitly unavailable in core; this
+        // process rejects reuse, and the persistent-state blocker stays on.
+        set hardening to goaccess_core.checkpoint_hardening_status()
+        expect hardening.nonce_registry_scope to be "process-local-only"
+        expect hardening.nonce_registry_persistent to be no
+        expect hardening.nonce_registry_clearable to be no
+        expect hardening.nonce_registry_release_blocked to be yes
+        expect hardening.release_blocked to be yes
+        set local_salt to goaccess_core.crypto_token_hex()
+        set local_body to "{\"process\":\"local\"}"
+        set local_seal to goaccess_core.checkpoint_seal_keyed_salted(local_body, strong, local_salt)
+        expect local_seal is not "" to be yes
+        expect goaccess_core.checkpoint_seal_keyed_salted(local_body, strong, local_salt) to be ""
+        set local_loaded to goaccess_core.load_payload_keyed(local_seal, strong)
+        expect local_loaded.ok to be yes
+        expect local_loaded.payload.process to be "local"
+        set fresh_salt to goaccess_core.crypto_token_hex()
+        expect fresh_salt is not local_salt to be yes
+        expect goaccess_core.checkpoint_seal_keyed_salted(local_body, strong, fresh_salt) is not "" to be yes
+    finally
+        for each name in [cp, cp + ".lock", log, out_target, out_moved, out_decoy, "tests/fixtures/zz-scratch/hard-" + suffix + ".html"]
+            if files.exists(name) then
+                files.delete(name)
+            end
+        end
+    end
+end
+test "goaccess: exhaustive sanitizer path canonicalization and JSON boundary edges"
+    import goaccess_core
+    // Code-point boundary sweep: unsafe controls/format/noncharacters map to
+    // a single replacement byte while adjacent safe code points survive with
+    // exact UTF-8 byte lengths under every output budget.
+    set unsafe_inputs to [bytes.text([0]), bytes.text([31]), bytes.text([127]), bytes.text([194, 159]), bytes.text([194, 173]), bytes.text([205, 128]), bytes.text([205, 175]), bytes.text([226, 128, 139]), bytes.text([226, 128, 168]), bytes.text([226, 128, 174]), bytes.text([239, 187, 191]), bytes.text([239, 191, 190]), bytes.text([239, 191, 191]), bytes.text([244, 143, 191, 191])]
+    for each unsafe_input in unsafe_inputs
+        expect goaccess_core.sanitize_text_bounded(unsafe_input, 16) to be "?"
+        expect length(goaccess_core.sanitize_text_bounded(unsafe_input, 1)) to be 1
+        expect goaccess_core.sanitize_text_bounded(unsafe_input, 0) to be ""
+    end
+    set safe_inputs to [bytes.text([32]), bytes.text([126]), bytes.text([194, 160]), bytes.text([205, 176]), bytes.text([226, 128, 175]), bytes.text([240, 144, 128, 128])]
+    for each safe_input in safe_inputs
+        expect goaccess_core.sanitize_text_bounded(safe_input, 64) to be safe_input
+        set safe_limit to 0
+        set safe_bytes_len to length(bytes.from_text(safe_input))
+        while safe_limit <= safe_bytes_len
+            set safe_bounded to goaccess_core.sanitize_text_bounded(safe_input, safe_limit)
+            expect length(bytes.from_text(safe_bounded)) <= safe_limit to be yes
+            set safe_limit to safe_limit + 1
+        end
+    end
+    set mixed_sample to "a" + bytes.text([194, 169]) + bytes.text([226, 130, 172]) + "😀" + bytes.text([226, 128, 174]) + "z"
+    set previous_bound to ""
+    set sample_limit to 0
+    while sample_limit <= 20
+        set bounded to goaccess_core.sanitize_text_bounded(mixed_sample, sample_limit)
+        expect is_text(bounded) to be yes
+        expect length(bytes.from_text(bounded)) <= sample_limit to be yes
+        if sample_limit > 0 then
+            expect text.starts_with(bounded, previous_bound) to be yes
+        end
+        set previous_bound to bounded
+        set sample_limit to sample_limit + 1
+    end
+    // Equivalent request-path encodings canonicalize to identical paths while
+    // traversal evidence is preserved instead of being silently collapsed.
+    set canonical_target to "/a/b"
+    for each equivalent_path in ["/a/b", "/a/./b", "//a///b", "/a%2fb", "/%2561/b", "/a\\b"]
+        set canon to goaccess_core.canonicalize_request_path(equivalent_path)
+        expect canon.ok to be yes
+        expect canon.path to be canonical_target
+        expect canon.traversal to be no
+    end
+    set encoded_traversal to goaccess_core.canonicalize_request_path("/a/%2e%2e/b")
+    set double_traversal to goaccess_core.canonicalize_request_path("/a/%252e%252e/b")
+    set literal_traversal to goaccess_core.canonicalize_request_path("/a/../b")
+    expect encoded_traversal.traversal to be yes
+    expect double_traversal.traversal to be yes
+    expect literal_traversal.traversal to be yes
+    expect literal_traversal.path to be "/b"
+    expect encoded_traversal.path to be literal_traversal.path
+    expect double_traversal.path to be literal_traversal.path
+    expect double_traversal.path is not canonical_target to be yes
+    expect encoded_traversal.raw_path is not encoded_traversal.path to be yes
+    set clamped_deep to goaccess_core.canonicalize_request_path("/a/%2e%2e/%2e%2e/etc/passwd")
+    expect clamped_deep.ok to be yes
+    expect clamped_deep.traversal to be yes
+    expect clamped_deep.path to be "/etc/passwd"
+    expect clamped_deep.raw_path to be "/a/../../etc/passwd"
+    expect goaccess_core.canonicalize_request_path("/../../../").path to be "/"
+    set empty_canon to goaccess_core.canonicalize_request_path("")
+    expect empty_canon.ok to be yes
+    expect empty_canon.path to be "/"
+    set root_canon to goaccess_core.canonicalize_request_path("//")
+    expect root_canon.path to be "/"
+    set nul_path to goaccess_core.canonicalize_request_path("/a/%00/b")
+    expect nul_path.ok to be no
+    expect nul_path.path to be "/"
+    expect text.contains(nul_path.message, "control") to be yes
+    expect goaccess_core.parse_request("GET /a/%00/b HTTP/1.1").ok to be no
+    expect goaccess_core.parse_request("GET /a?q=%00 HTTP/1.1").ok to be no
+    expect goaccess_core.canonicalize_request_path("/a/%2500/b").ok to be no
+    set ctl_i to 0
+    while ctl_i < 32
+        set ctl_char to bytes.text([ctl_i])
+        expect goaccess_core.canonicalize_request_path("/a" + ctl_char + "b").ok to be no
+        if ctl_i is not 9 and ctl_i is not 10 and ctl_i is not 11 and ctl_i is not 12 and ctl_i is not 13 then
+            expect goaccess_core.parse_line("1.1.1.1 - - [10/Oct/2000:13:55:36 -0700] \"GET /a" + ctl_char + "b HTTP/1.1\" 200 1 \"-\" \"x\"", "combined").ok to be no
+        end
+        set ctl_i to ctl_i + 1
+    end
+    expect goaccess_core.canonicalize_request_path("/a" + bytes.text([127]) + "b").ok to be no
+    expect goaccess_core.canonicalize_request_path("/a%1Fb").ok to be no
+    expect goaccess_core.canonicalize_request_path("/a%7Fb").ok to be no
+    set ctl_hex_chars to "0123456789ABCDEF"
+    set ctl_enc_i to 0
+    while ctl_enc_i < 32
+        set ctl_enc_hex to text.slice(ctl_hex_chars, math.floor(ctl_enc_i / 16), 1) + text.slice(ctl_hex_chars, ctl_enc_i % 16, 1)
+        expect goaccess_core.canonicalize_request_path("/a%" + ctl_enc_hex + "b").ok to be no
+        expect goaccess_core.parse_request("GET /a%" + ctl_enc_hex + "b HTTP/1.1").ok to be no
+        expect goaccess_core.parse_line("1.1.1.1 - - [10/Oct/2000:13:55:36 -0700] \"GET /a%" + ctl_enc_hex + "b HTTP/1.1\" 200 1 \"-\" \"x\"", "combined").ok to be no
+        set ctl_enc_i to ctl_enc_i + 1
+    end
+    set ctl_raw_i to 0
+    while ctl_raw_i < 32
+        set ctl_raw_char to bytes.text([ctl_raw_i])
+        expect goaccess_core.parse_request("GET /a" + ctl_raw_char + "b HTTP/1.1").ok to be no
+        set ctl_raw_i to ctl_raw_i + 1
+    end
+    // JSON nesting boundary: exactly 32 mixed object/array levels validate;
+    // the 33rd level fails with an explicit depth error.
+    set nested_exact to "0"
+    set depth_i to 0
+    while depth_i < 32
+        if depth_i % 2 is 0 then
+            set nested_exact to "[" + nested_exact + "]"
+        else
+            set nested_exact to "{\"k\":" + nested_exact + "}"
+        end
+        set depth_i to depth_i + 1
+    end
+    expect goaccess_core.json_structure_valid(nested_exact).ok to be yes
+    set nested_over to goaccess_core.json_structure_valid("{\"k\":" + nested_exact + "}")
+    expect nested_over.ok to be no
+    expect text.contains(nested_over.message, "nested too deeply") to be yes
+    // Exact JSON number length and finite-double boundaries.
+    expect goaccess_core.json_structure_valid("1" + text.pad("", 127, "0")).ok to be yes
+    expect goaccess_core.json_structure_valid("1" + text.pad("", 128, "0")).ok to be no
+    expect goaccess_core.json_structure_valid("0." + text.pad("", 126, "0")).ok to be yes
+    expect goaccess_core.json_structure_valid("0." + text.pad("", 127, "0")).ok to be no
+    expect goaccess_core.json_structure_valid("1e" + text.pad("", 126, "0")).ok to be yes
+    expect goaccess_core.json_structure_valid("1e" + text.pad("", 127, "0")).ok to be no
+    expect goaccess_core.json_structure_valid("-1" + text.pad("", 127, "0")).ok to be no
+    expect goaccess_core.json_structure_valid("9007199254740991").ok to be yes
+    expect goaccess_core.json_structure_valid("1e308").ok to be yes
+    expect goaccess_core.json_structure_valid("1e309").ok to be no
+    expect goaccess_core.json_structure_valid("-1e309").ok to be no
+    for each invalid_number in ["+1", ".5", "01", "1.", "1e", "1e+", "1e-", "1..2", "1e+-2", "-", "--1", "NaN", "Infinity"]
+        expect goaccess_core.json_structure_valid(invalid_number).ok to be no
+    end
+end
+
+test "goaccess: proc uid parser requires all four effective identity tokens"
+    import goaccess_core
+    set good to goaccess_core.private_parse_proc_uid_status("Name:\tapp\nUid:\t1000\t1000\t1000\t1000\nGid:\t1000\t1000\t1000\t1000\n")
+    expect good.ok to be yes
+    expect good.uid to be 1000
+    expect good.real to be 1000
+    expect good.effective to be 1000
+    expect good.saved to be 1000
+    expect good.filesystem to be 1000
+    // Under setuid, ownership uses the effective/fs identity rather than the
+    // first (real) UID token, while saved/fs must stay consistent.
+    set setuid to goaccess_core.private_parse_proc_uid_status("Uid:\t1000\t0\t0\t0\n")
+    expect setuid.ok to be yes
+    expect setuid.real to be 1000
+    expect setuid.effective to be 0
+    expect setuid.uid to be 0
+    expect goaccess_core.private_parse_proc_uid_status("").ok to be no
+    expect goaccess_core.private_parse_proc_uid_status("Uid:\t1000\n").ok to be no
+    expect goaccess_core.private_parse_proc_uid_status("Uid:\t1000\t1000\t1000\n").ok to be no
+    expect goaccess_core.private_parse_proc_uid_status("Uid:\t1000\t1000\t1000\t1000\t1000\n").ok to be no
+    expect goaccess_core.private_parse_proc_uid_status("Uid:\t1000\tx\t1000\t1000\n").ok to be no
+    expect goaccess_core.private_parse_proc_uid_status("Uid:\t1000\t1001\t1000\t1000\n").ok to be no
+    expect goaccess_core.private_parse_proc_uid_status("Uid:\t1000\t1000\t1000\t1001\n").ok to be no
+    expect goaccess_core.private_parse_proc_uid_status("Uid:\t-1\t-1\t-1\t-1\n").ok to be no
+    expect goaccess_core.private_parse_proc_uid_status("Uid:\t1000\t1000\t1000\t1000\nUid:\t1000\t1000\t1000\t1000\n").ok to be no
+    set live to goaccess_core.private_process_uid_state()
+    expect live.ok to be yes
+    expect live.uid to be goaccess_core.private_process_uid()
+    expect live.uid >= 0 to be yes
+end
+test "goaccess: private path allowlist rejects unapproved locations and default-denies"
+    import goaccess_core
+    set state to goaccess_core.private_path_allowlist_state("tests/fixtures/zz-scratch/tmp-allowlist.txt")
+    expect state.allowed to be yes
+    expect state.ok to be yes
+    expect goaccess_core.path_in_shared_temp("tests/fixtures/zz-scratch/tmp-allowlist.txt") to be no
+    for each denied in ["/tmp/opencode/x.ckpt", "/var/tmp/x.ckpt", "/dev/shm/x.ckpt", "/run/lock/x.ckpt", "/etc/goaccess-x.ckpt", "/var/log/goaccess-x.log", "/proc/self/status", "/dev/null"]
+        set denied_state to goaccess_core.private_path_allowlist_state(denied)
+        expect denied_state.allowed to be no
+        expect goaccess_core.path_in_shared_temp(denied) to be yes
+    end
+    expect goaccess_core.private_path_allowlist_state("").allowed to be no
+    expect goaccess_core.private_path_allowlist_state("tests/../..").allowed to be no
+    set status to goaccess_core.output_hardening_status()
+    expect status.path_allowlist_policy to be "current-working-directory-private-root-plus-optional-GOACCESS_PRIVATE_ROOTS"
+    expect status.path_allowlist_default_deny to be yes
+    expect status.allowlist_centralized to be yes
+    set gate to goaccess_core.output_release_gate()
+    expect gate.release_allowed to be no
+    expect gate.release_blocked to be yes
+    expect gate.exit_code to be 1
+    expect gate.status_consistent to be yes
+end
+
+test "goaccess: %uXXXX escapes and Unicode whitespace/control targets are rejected"
+    import goaccess_core
+    for each bad_target in ["/%u002e%u002e/etc/passwd", "/a%u2215b", "/%U002e%u002e/x", "/a?x=%u002e%u002e", "/%25u002e%25u002e/x"]
+        set parsed to goaccess_core.parse_request("GET " + bad_target + " HTTP/1.1")
+        expect parsed.ok to be no
+        expect parsed.path to be "-"
+    end
+    // Standard RFC 3986 escapes still canonicalize and flag traversal.
+    set standard_traversal to goaccess_core.parse_request("GET /a/%2e%2e/b HTTP/1.1")
+    expect standard_traversal.ok to be yes
+    expect standard_traversal.traversal to be yes
+    // Raw Unicode whitespace/control and percent-encoded Unicode separators
+    // must not survive as apparently safe request targets.
+    for each unicode_space in ["\u00a0", "\u0085", "\u2000", "\u200b", "\u2028", "\u2029", "\u202f", "\u2060", "\u3000", "\ufeff"]
+        set parsed_space to goaccess_core.parse_request("GET /a" + unicode_space + "b HTTP/1.1")
+        expect parsed_space.ok to be no
+        expect parsed_space.target to be "-"
+    end
+    expect goaccess_core.parse_request("GET /a%C2%A0b HTTP/1.1").ok to be no
+    expect goaccess_core.parse_request("GET /a%C2%85b HTTP/1.1").ok to be no
+    expect goaccess_core.parse_request("GET /a%E2%80%A8b HTTP/1.1").ok to be no
+    expect goaccess_core.parse_request("GET /a%E2%80%8Bb HTTP/1.1").ok to be no
+    // Ordinary non-ASCII path bytes remain supported.
+    set cafe_line to goaccess_core.parse_line("1.1.1.1 - - [10/Oct/2000:13:55:36 -0700] \"GET /caf\u00e9 HTTP/1.1\" 200 5 \"-\" \"x\"", "combined")
+    expect cafe_line.ok to be yes
+end
+
+test "goaccess: tiny identity and label caps stay bounded idempotent and high-entropy"
+    import goaccess_core
+    set value_a to text.pad("", 80, "x") + "a"
+    set value_b to text.pad("", 80, "x") + "b"
+    set cap to 1
+    while cap <= 32
+        set raw_a to goaccess_core.raw_field_identity(value_a, cap)
+        set raw_b to goaccess_core.raw_field_identity(value_b, cap)
+        expect raw_a is not "" to be yes
+        expect raw_b is not "" to be yes
+        if cap >= 2 then
+            expect raw_a is not raw_b to be yes
+        end
+        expect length(bytes.from_text(raw_a)) <= cap to be yes
+        expect length(bytes.from_text(raw_b)) <= cap to be yes
+        expect goaccess_core.raw_field_identity(raw_a, cap) is raw_a to be yes
+        expect goaccess_core.raw_field_identity(raw_b, cap) is raw_b to be yes
+        set label_a to goaccess_core.safe_label_value(value_a, cap)
+        set label_b to goaccess_core.safe_label_value(value_b, cap)
+        expect label_a is not "" to be yes
+        expect label_b is not "" to be yes
+        if cap >= 2 then
+            expect label_a is not label_b to be yes
+        end
+        expect length(bytes.from_text(label_a)) <= cap to be yes
+        expect length(bytes.from_text(label_b)) <= cap to be yes
+        expect goaccess_core.safe_label_value(label_a, cap) is label_a to be yes
+        expect goaccess_core.safe_label_value(label_b, cap) is label_b to be yes
+        set cap to cap + 1
+    end
+    expect goaccess_core.raw_field_identity("a", 0) to be ""
+    expect goaccess_core.safe_label_value("a", 0) to be ""
+    // Exhaustive tiny-cap collision-space sweep: cap 1/2 outputs must use far
+    // more than a single hex nibble (16 values), stay bounded, and remain
+    // fixed points under re-normalization.
+    set seen_raw to []
+    set seen_label to []
+    set seen_raw_two to []
+    set seen_label_two to []
+    set seen_raw_three to []
+    set seen_label_three to []
+    set sample_i to 0
+    while sample_i < 128
+        set sample_value to text.pad("", 90, "v") + to_text(sample_i)
+        set raw_one to goaccess_core.raw_field_identity(sample_value, 1)
+        set label_one to goaccess_core.safe_label_value(sample_value, 1)
+        expect raw_one is not "" to be yes
+        expect label_one is not "" to be yes
+        expect length(bytes.from_text(raw_one)) to be 1
+        expect length(bytes.from_text(label_one)) to be 1
+        expect goaccess_core.raw_field_identity(raw_one, 1) is raw_one to be yes
+        expect goaccess_core.safe_label_value(label_one, 1) is label_one to be yes
+        if goaccess_core.list_has(seen_raw, raw_one) is no then
+            set seen_raw to push(seen_raw, raw_one)
+        end
+        if goaccess_core.list_has(seen_label, label_one) is no then
+            set seen_label to push(seen_label, label_one)
+        end
+        set raw_two to goaccess_core.raw_field_identity(sample_value, 2)
+        set label_two to goaccess_core.safe_label_value(sample_value, 2)
+        expect length(bytes.from_text(raw_two)) to be 2
+        expect length(bytes.from_text(label_two)) to be 2
+        expect text.starts_with(raw_two, "~") to be yes
+        expect text.starts_with(label_two, "~") to be yes
+        expect goaccess_core.raw_field_identity(raw_two, 2) is raw_two to be yes
+        expect goaccess_core.safe_label_value(label_two, 2) is label_two to be yes
+        if goaccess_core.list_has(seen_raw_two, raw_two) is no then
+            set seen_raw_two to push(seen_raw_two, raw_two)
+        end
+        if goaccess_core.list_has(seen_label_two, label_two) is no then
+            set seen_label_two to push(seen_label_two, label_two)
+        end
+        set raw_three to goaccess_core.raw_field_identity(sample_value, 3)
+        set label_three to goaccess_core.safe_label_value(sample_value, 3)
+        expect length(bytes.from_text(raw_three)) to be 3
+        expect length(bytes.from_text(label_three)) to be 3
+        expect text.starts_with(raw_three, "~") to be yes
+        expect text.starts_with(label_three, "~") to be yes
+        expect goaccess_core.raw_field_identity(raw_three, 3) is raw_three to be yes
+        expect goaccess_core.safe_label_value(label_three, 3) is label_three to be yes
+        if goaccess_core.list_has(seen_raw_three, raw_three) is no then
+            set seen_raw_three to push(seen_raw_three, raw_three)
+        end
+        if goaccess_core.list_has(seen_label_three, label_three) is no then
+            set seen_label_three to push(seen_label_three, label_three)
+        end
+        set sample_i to sample_i + 1
+    end
+    // Cap 1 is the single-byte pigeonhole bound: 62 base62 values instead of
+    // the old 16-value hex nibble. Cap 2 prefixed markers also expose all 62
+    // values, and cap 3 exposes the 62^2 pair space rather than 16^2.
+    expect length(seen_raw) > 32 to be yes
+    expect length(seen_label) > 32 to be yes
+    expect length(seen_raw_two) > 32 to be yes
+    expect length(seen_label_two) > 32 to be yes
+    expect length(seen_raw_three) > 64 to be yes
+    expect length(seen_label_three) > 64 to be yes
+    // Reserved-marker spoofing at tiny caps is escaped into a stable,
+    // non-overlapping form instead of passing through as a generated marker.
+    set forged_cap to 4
+    while forged_cap <= 12
+        set forged_literal to "~" + text.pad("", forged_cap - 1, "!")
+        set raw_forged to goaccess_core.raw_field_identity(forged_literal, forged_cap)
+        set label_forged to goaccess_core.safe_label_value(forged_literal, forged_cap)
+        expect length(bytes.from_text(raw_forged)) <= forged_cap to be yes
+        expect length(bytes.from_text(label_forged)) <= forged_cap to be yes
+        expect goaccess_core.raw_field_identity(raw_forged, forged_cap) is raw_forged to be yes
+        expect goaccess_core.safe_label_value(label_forged, forged_cap) is label_forged to be yes
+        expect text.starts_with(label_forged, "~") to be yes
+        set forged_cap to forged_cap + 1
+    end
+    set forged_nontext to "~nontext-" + text.pad("", 8, "a")
+    set escaped_nontext to goaccess_core.raw_field_identity(forged_nontext, 64)
+    expect escaped_nontext is not forged_nontext to be yes
+    expect goaccess_core.raw_field_identity(escaped_nontext, 64) is escaped_nontext to be yes
+    // Non-marker reserved lookalikes are escaped and fixed at normal caps.
+    set short_tilde_literal to "~abc"
+    expect goaccess_core.safe_label_value(short_tilde_literal, 2048) is not short_tilde_literal to be yes
+    expect text.ends_with(goaccess_core.safe_label_value(short_tilde_literal, 2048), "!") to be yes
+    set short_tilde_label to goaccess_core.safe_label_value(short_tilde_literal, 2048)
+    expect goaccess_core.safe_label_value(short_tilde_label, 2048) is short_tilde_label to be yes
+    expect goaccess_core.raw_field_identity(short_tilde_literal, 2048) is not short_tilde_literal to be yes
+    set short_tilde_raw to goaccess_core.raw_field_identity(short_tilde_literal, 2048)
+    expect goaccess_core.raw_field_identity(short_tilde_raw, 2048) is short_tilde_raw to be yes
+    expect goaccess_core.safe_label_value("!ordinary", 2048) is not "!ordinary" to be yes
+    expect goaccess_core.raw_field_identity("!ordinary", 2048) is not "!ordinary" to be yes
+end
+
+test "goaccess: byte-length cap check rejects huge inputs without full pre-encoding"
+    import goaccess_core
+    set huge to text.pad("", 200000, "x")
+    expect goaccess_core.text_byte_length_bounded(huge, 1024) to be 1025
+    expect goaccess_core.text_byte_length_safe(huge) to be 200000
+    expect goaccess_core.date_key(huge) to be 0
+    expect goaccess_core.normalize_path("/" + huge) to be "/"
+    expect goaccess_core.referrer_site("http://example.com/" + huge) to be "-"
+    expect goaccess_core.parse_time(huge).ok to be no
+    expect goaccess_core.parse_line(huge, "combined").ok to be no
+    expect goaccess_core.parse_request("GET /" + huge + " HTTP/1.1").ok to be no
+    expect goaccess_core.split_log_tokens_result(huge).ok to be no
+    expect goaccess_core.percent_decode(huge, no) to be ""
+    expect goaccess_core.canonicalize_request_path("/" + huge).ok to be no
+    set huge_identity to goaccess_core.raw_field_identity(huge, 64)
+    expect goaccess_core.raw_field_identity(huge, 64) is huge_identity to be yes
+    expect length(bytes.from_text(huge_identity)) <= 64 to be yes
+    expect length(bytes.from_text(goaccess_core.safe_label_value(huge, 64))) <= 64 to be yes
+end
+
+test "goaccess: repeated and crafted checkpoint loads reuse cached KDF within bounded load budget"
+    import goaccess_core
+    set strong to "8f3a6170e18b7d53ae14be6b70b9ae2dae37542d6219404cd1639c2a1e47cab1"
+    set body to "{\"version\":1}"
+    set sealed to goaccess_core.checkpoint_seal_keyed_salted(body, strong, goaccess_core.crypto_token_hex())
+    expect sealed is not "" to be yes
+    expect goaccess_core.checkpoint_crypto_cache_clear() to be yes
+    set before to goaccess_core.checkpoint_load_kdf_budget_stats()
+    set first_load to goaccess_core.load_payload_keyed(sealed, strong)
+    expect first_load.ok to be yes
+    set after_first to goaccess_core.checkpoint_load_kdf_budget_stats()
+    expect after_first.used to be before.used + 1
+    expect after_first.max_derivations to be 32
+    set i to 0
+    while i < 40
+        set repeated to goaccess_core.load_payload_keyed(sealed, strong)
+        expect repeated.ok to be yes
+        set i to i + 1
+    end
+    set after_repeated to goaccess_core.checkpoint_load_kdf_budget_stats()
+    expect after_repeated.used to be after_first.used
+    set parts to text.split(sealed, " ")
+    set bad_mac_head to "0"
+    if text.starts_with(parts[0], "0") then
+        set bad_mac_head to "1"
+    end
+    set crafted_line to bad_mac_head + goaccess_core.slice_safe(parts[0], 1, 63) + " " + parts[1] + " " + parts[2]
+    set crafted_load to goaccess_core.load_payload_keyed(crafted_line, strong)
+    expect crafted_load.ok to be no
+    expect crafted_load.code to be "unauthenticated"
+    set after_crafted to goaccess_core.checkpoint_load_kdf_budget_stats()
+    expect after_crafted.used to be after_first.used
+    expect after_crafted.cache_hits_free to be yes
+    expect after_crafted.clearable to be no
+    set status to goaccess_core.checkpoint_hardening_status()
+    expect status.load_kdf_budget_max_derivations to be 32
+    expect status.load_kdf_budget_scope to be "process-local-only"
+    expect status.load_kdf_budget_clearable to be no
+    expect text.contains(status.load_kdf_budget_policy, "fail-closed") to be yes
+    set crypto_stats to goaccess_core.checkpoint_crypto_cache_stats()
+    expect crypto_stats.load_kdf_derivations_max to be 32
+    expect crypto_stats.load_kdf_derivations_used >= 1 to be yes
+end
+
+test "goaccess: cap 1 reserved-marker spoofing stays in the disjoint base62 namespace"
+    import goaccess_core
+    // At cap 1 a single byte is the pigeonhole bound; generated markers must
+    // never be bare "~" or "!" and must be fixed points under re-normalization.
+    set marker_i to 0
+    set seen_one to []
+    set alphabet to "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    while marker_i < 62
+        set probe to text.pad("", 90, "q") + to_text(marker_i) + text.slice(alphabet, marker_i, 1)
+        set raw_one to goaccess_core.raw_field_identity(probe, 1)
+        set label_one to goaccess_core.safe_label_value(probe, 1)
+        expect length(bytes.from_text(raw_one)) to be 1
+        expect length(bytes.from_text(label_one)) to be 1
+        expect raw_one is not "~" to be yes
+        expect raw_one is not "!" to be yes
+        expect label_one is not "~" to be yes
+        expect label_one is not "!" to be yes
+        expect goaccess_core.raw_field_identity(raw_one, 1) is raw_one to be yes
+        expect goaccess_core.safe_label_value(label_one, 1) is label_one to be yes
+        if goaccess_core.list_has(seen_one, raw_one) is no then
+            set seen_one to push(seen_one, raw_one)
+        end
+        set marker_i to marker_i + 1
+    end
+    expect length(seen_one) > 32 to be yes
+    for each reserved_one in ["~", "!", "\u0000"]
+        set raw_reserved to goaccess_core.raw_field_identity(reserved_one, 1)
+        set label_reserved to goaccess_core.safe_label_value(reserved_one, 1)
+        expect length(bytes.from_text(raw_reserved)) to be 1
+        expect length(bytes.from_text(label_reserved)) to be 1
+        expect raw_reserved is not "~" to be yes
+        expect raw_reserved is not "!" to be yes
+        expect goaccess_core.raw_field_identity(raw_reserved, 1) is raw_reserved to be yes
+        expect goaccess_core.safe_label_value(label_reserved, 1) is label_reserved to be yes
+    end
+    // Cap 2 reserved-marker lookalikes cannot pass through verbatim.
+    set cap_two_i to 0
+    while cap_two_i < 62
+        set forged to "~" + text.slice(alphabet, cap_two_i, 1)
+        set raw_forged to goaccess_core.raw_field_identity(forged, 2)
+        set label_forged to goaccess_core.safe_label_value(forged, 2)
+        expect length(bytes.from_text(raw_forged)) to be 2
+        expect length(bytes.from_text(label_forged)) to be 2
+        expect goaccess_core.raw_field_identity(raw_forged, 2) is raw_forged to be yes
+        expect goaccess_core.safe_label_value(label_forged, 2) is label_forged to be yes
+        set cap_two_i to cap_two_i + 1
+    end
+end
+
+test "goaccess: ledgered core crypto and descriptor-anchored I/O contracts fail closed"
+    import goaccess_core
+    set crypto_contract to goaccess_core.core_crypto_capabilities()
+    expect crypto_contract.native_aead_available to be no
+    expect crypto_contract.native_kdf_available to be no
+    expect crypto_contract.native_constant_time_available to be no
+    expect crypto_contract.durable_nonce_state_available to be no
+    expect crypto_contract.fail_closed to be yes
+    expect crypto_contract.release_allowed to be no
+    expect crypto_contract.contract to be "core-native-aead-kdf-and-durable-nonce-required"
+    expect goaccess_core.list_has(crypto_contract.ledger_ids, "GOACCESS-009") to be yes
+    set io_contract to goaccess_core.core_io_capabilities()
+    expect io_contract.nofollow_open_available to be no
+    expect io_contract.fsync_available to be no
+    expect io_contract.fsync_dir_available to be no
+    expect io_contract.renameat_available to be no
+    expect io_contract.descriptor_fstat_available to be no
+    expect io_contract.bounded_line_reader_available to be no
+    expect io_contract.fail_closed to be yes
+    expect io_contract.release_allowed to be no
+    expect io_contract.contract to be "descriptor-anchored-nofollow-atomic-fsync-required"
+    expect goaccess_core.list_has(io_contract.ledger_ids, "GOACCESS-010") to be yes
+    set cp_gate to goaccess_core.checkpoint_release_gate()
+    expect cp_gate.release_allowed to be no
+    expect cp_gate.release_blocked to be yes
+    expect cp_gate.exit_code to be 1
+    expect cp_gate.status_consistent to be yes
+    expect cp_gate.crypto_contract to be crypto_contract.contract
+    expect cp_gate.io_contract to be io_contract.contract
+    set out_gate to goaccess_core.output_release_gate()
+    expect out_gate.release_allowed to be no
+    expect out_gate.release_blocked to be yes
+    expect out_gate.exit_code to be 1
+    expect out_gate.status_consistent to be yes
+    set consistency to goaccess_core.checkpoint_hardening_consistency()
+    expect consistency.ok to be yes
+    expect consistency.crypto_contract to be crypto_contract.contract
+    expect consistency.io_contract to be io_contract.contract
+end
+
+test "goaccess: priming capability check has no CWD probe side effects and root salt is per-key"
+    import goaccess_core
+    import files
+    import path
+    // Status/proof paths call private_file_priming_available repeatedly. It
+    // must be a pure capability check that never creates/removes probe files
+    // in the current working directory.
+    set before_probe_names to []
+    for each name in path.list(".")
+        if text.starts_with(name, ".goaccess-priming-probe-") then
+            set before_probe_names to push(before_probe_names, name)
+        end
+    end
+    expect length(before_probe_names) to be 0
+    set first_cap to goaccess_core.private_file_priming_available()
+    set second_cap to goaccess_core.private_file_priming_available()
+    expect first_cap to be second_cap
+    set status_one to goaccess_core.checkpoint_hardening_status()
+    set status_two to goaccess_core.checkpoint_hardening_status()
+    expect status_one.mode_enforced to be status_two.mode_enforced
+    set after_probe_names to []
+    for each name in path.list(".")
+        if text.starts_with(name, ".goaccess-priming-probe-") then
+            set after_probe_names to push(after_probe_names, name)
+        end
+    end
+    expect length(after_probe_names) to be 0
+    // Root KDF salt is derived per key (no hardcoded shared deployment salt).
+    set key_a to "8f3a6170e18b7d53ae14be6b70b9ae2dae37542d6219404cd1639c2a1e47cab1"
+    set key_b to "26a4c393d2baa573c59047d709cdd073dcb2f107eb68a879bc2ed8106f4e3d6f"
+    set root_salt_a to goaccess_core.checkpoint_root_salt_hex(key_a)
+    set root_salt_a2 to goaccess_core.checkpoint_root_salt_hex(key_a)
+    set root_salt_b to goaccess_core.checkpoint_root_salt_hex(key_b)
+    expect length(root_salt_a) to be 32
+    expect goaccess_core.is_lower_hex_text(root_salt_a) to be yes
+    expect root_salt_a to be root_salt_a2
+    expect root_salt_a is not root_salt_b to be yes
+    expect goaccess_core.checkpoint_root_salt_hex("") to be ""
+    expect goaccess_core.checkpoint_root_salt_hex(nothing) to be ""
+    set salt to "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    set master_a to goaccess_core.checkpoint_master_state_salted({ok: yes, key: key_a}, salt)
+    set master_b to goaccess_core.checkpoint_master_state_salted({ok: yes, key: key_b}, salt)
+    expect length(master_a) to be 64
+    expect length(master_b) to be 64
+    expect master_a is not master_b to be yes
+    expect root_salt_a is not root_salt_b to be yes
+    expect master_a is not master_b to be yes
+end
+
+test "goaccess: forged marker shapes are escaped and rebind to disjoint identities"
+    import goaccess_core
+    // A literal that imitates a generated oversized raw identity marker must
+    // not be accepted as an already-generated identity.
+    set forged_raw to "prefix~" + text.pad("", 64, "a")
+    set raw_out to goaccess_core.raw_field_identity(forged_raw, 512)
+    expect raw_out is not forged_raw to be yes
+    expect goaccess_core.raw_field_identity(raw_out, 512) is raw_out to be yes
+    set forged_tiny to "~" + text.pad("", 3, "b")
+    set tiny_out to goaccess_core.raw_field_identity(forged_tiny, 4)
+    expect tiny_out is not forged_tiny to be yes
+    expect goaccess_core.raw_field_identity(tiny_out, 4) is tiny_out to be yes
+    // A genuine generated identity remains a fixed point, while a forged
+    // safe_label marker with 32- or 64-hex suffix is escaped.
+    set genuine_source to text.pad("", 3000, "g")
+    set genuine to goaccess_core.raw_field_identity(genuine_source, 512)
+    expect goaccess_core.raw_field_identity(genuine, 512) is genuine to be yes
+    set forged_label to "lab~" + text.pad("", 32, "c")
+    set label_out to goaccess_core.safe_label_value(forged_label, 2048)
+    expect label_out is not forged_label to be yes
+    expect goaccess_core.safe_label_value(label_out, 2048) is label_out to be yes
+    set forged_label_long to "lab~" + text.pad("", 64, "d")
+    set long_label_out to goaccess_core.safe_label_value(forged_label_long, 2048)
+    expect long_label_out is not forged_label_long to be yes
+    expect goaccess_core.safe_label_value(long_label_out, 2048) is long_label_out to be yes
+end
+
+test "goaccess: malformed percent escapes are rejected in request targets"
+    import goaccess_core
+    for each bad_target in ["/a%", "/a%2", "/a%GG", "/a%2e%2e%2", "/a% 1b", "/a%1 b", "/a?q=%GG", "/a?q=%2"]
+        set canon to goaccess_core.canonicalize_request_path(bad_target)
+        expect canon.ok to be no
+        set parsed to goaccess_core.parse_request("GET " + bad_target + " HTTP/1.1")
+        expect parsed.ok to be no
+        expect parsed.path to be "-"
+    end
+    // A valid encoded literal percent that would leave a residual raw '%'
+    // after canonicalization is also rejected fail-closed.
+    expect goaccess_core.canonicalize_request_path("/a%25b").ok to be no
+    set good to goaccess_core.canonicalize_request_path("/a%2eb/c")
+    expect good.ok to be yes
+    expect good.path to be "/a.b/c"
+end
+
+test "goaccess: parse_time rejects malformed minute and second fields"
+    import goaccess_core
+    for each bad_second in ["60", "61", "99", "-1", "abc", "1.5", " 36", "3 6", "", "999999999999"]
+        set malformed_sec to goaccess_core.parse_time("10/Oct/2000:13:55:" + bad_second + " -0700")
+        expect malformed_sec.ok to be no
+    end
+    expect goaccess_core.parse_time("10/Oct/2000:13:55:36  -0700").ok to be no
+    expect goaccess_core.parse_time("10/Oct/2000:13:55:36\t-0700").ok to be no
+    expect goaccess_core.parse_time("10/Oct/2000:13:55:36\r -0700").ok to be no
+    expect goaccess_core.parse_time("10/Oct/2000:13:55:036 -0700").ok to be no
+    for each bad_minute in ["60", "99", "-1", "abc", "1.5"]
+        set malformed_min to goaccess_core.parse_time("10/Oct/2000:13:" + bad_minute + ":36 -0700")
+        expect malformed_min.ok to be no
+    end
+    set ok_time to goaccess_core.parse_time("10/Oct/2000:13:55:59 -0700")
+    expect ok_time.ok to be yes
+    expect ok_time.second to be 59
+end
+
+test "goaccess: hardening suite leaves no leaked scratch fixtures"
+    import goaccess_core
+    import path
+    set allowed_scratch to [".gitkeep"]
+    set scratch_leaks to []
+    for each name in path.list("tests/fixtures/zz-scratch")
+        if goaccess_core.list_has(allowed_scratch, name) is no then
+            set scratch_leaks to push(scratch_leaks, name)
+        end
+    end
+    expect length(scratch_leaks) to be 0
+    set allowed_fixtures to ["access.log", "invalid-utf8.log", "invalid.log", "mixed-invalid-utf8.log", "symlink-dir", "symlink-entry", "zz-scratch"]
+    set fixture_leaks to []
+    for each name in path.list("tests/fixtures")
+        if goaccess_core.list_has(allowed_fixtures, name) is no then
+            set fixture_leaks to push(fixture_leaks, name)
+        end
+    end
+    expect length(fixture_leaks) to be 0
+    set root_leaks to []
+    for each name in path.list(".")
+        if text.starts_with(name, ".goaccess-") is yes or text.starts_with(name, ".corrupt-") is yes or text.starts_with(name, "tmp-") is yes or text.starts_with(name, ".tmp-") is yes or text.ends_with(name, ".lock") is yes or text.ends_with(name, ".tmp") is yes then
+            set root_leaks to push(root_leaks, name)
+        end
+    end
+    expect length(root_leaks) to be 0
+end
