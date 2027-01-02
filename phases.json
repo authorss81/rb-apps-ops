@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -7302,11 +7302,13 @@
         "Renders a custom template with escaped commit text and reports template syntax errors without partial output corruption.",
         "Prepends new entries to an existing changelog while preserving its configured header and is idempotent for the same range."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 41,
       "attempts": 0,
       "deferred_attempts": 13,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-2",
+      "claimed_at": "2027-01-02T05:19:22Z"
     },
     {
       "id": "app-409",
