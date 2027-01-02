@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -1767,14 +1767,12 @@
         "Survives file deletion and recreation by re-adding watches automatically",
         "Forwards SIGINT/SIGTERM to the child and exits cleanly without orphan processes"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 55,
       "attempts": 0,
-      "deferred_attempts": 29,
+      "deferred_attempts": 30,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z",
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-02T08:27:20Z"
+      "requeued_at": "2026-12-12T01:23:16Z"
     },
     {
       "id": "app-114",
