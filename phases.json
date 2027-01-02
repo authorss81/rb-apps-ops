@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -1825,11 +1825,13 @@
         "Maintains keep-alive connections and excludes setup failures from latency samples",
         "Validates `-t`, `-c`, and `-d` arguments and exits nonzero on invalid input"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 52,
       "attempts": 2,
       "deferred_attempts": 33,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T14:10:18Z"
     },
     {
       "id": "app-117",
