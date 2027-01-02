@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -4971,13 +4971,11 @@
         "Respects context cancellation and rate limits under overload without leaking goroutines or sockets.",
         "Includes integration tests against local HTTP fixtures for redirects, timeouts, keep-alive, and connection errors."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 43,
       "attempts": 0,
-      "deferred_attempts": 17,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-02T09:00:30Z"
+      "deferred_attempts": 18,
+      "reopened_count": 0
     },
     {
       "id": "app-292",
