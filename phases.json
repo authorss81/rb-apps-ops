@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -4400,11 +4400,13 @@
         "Selecting a pod streams logs with follow mode and supports tail limits and container selection",
         "API errors and timeouts render nonfatal status messages, and watches are cancelled when leaving a view"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 60,
       "attempts": 0,
       "deferred_attempts": 15,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T07:05:01Z"
     },
     {
       "id": "app-263",
