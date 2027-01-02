@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -4436,13 +4436,11 @@
         "Ragged rows and invalid UTF-8 are reported according to a configurable error policy without silently corrupting output",
         "Sorting and joins produce deterministic output, and large-file commands stream without loading the full dataset into memory"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 47,
       "attempts": 0,
-      "deferred_attempts": 17,
-      "reopened_count": 0,
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-02T08:55:50Z"
+      "deferred_attempts": 18,
+      "reopened_count": 0
     },
     {
       "id": "app-265",
