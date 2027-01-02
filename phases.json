@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -3746,11 +3746,13 @@
         "Handles binary, rename-only, empty, and malformed patches with clear warnings instead of crashing.",
         "Provides interactive or pager-friendly hunk navigation and restores terminal settings on exit or interrupt."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 50,
       "attempts": 0,
       "deferred_attempts": 20,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T11:27:42Z"
     },
     {
       "id": "app-227",
