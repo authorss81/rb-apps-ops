@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -3298,11 +3298,13 @@
         "ops-core/verify.sh sysmon exits 0",
         "Every existing tests/ file for the target passes unchanged"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 120,
       "attempts": 5,
       "deferred_attempts": 42,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T12:57:13Z"
     },
     {
       "id": "app-fix-202",
