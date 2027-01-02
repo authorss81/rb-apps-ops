@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -705,15 +705,13 @@
         "Binary results can be re-read and re-encoded to identical text/JSON reports",
         "Ctrl-C stops the attack, flushes partial results and exits with a documented code"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 71,
       "attempts": 0,
-      "deferred_attempts": 69,
+      "deferred_attempts": 70,
       "reopened_count": 0,
       "needs_human_requeued": 1,
-      "requeued_at": "2026-12-12T01:23:16Z",
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-02T12:16:39Z"
+      "requeued_at": "2026-12-12T01:23:16Z"
     },
     {
       "id": "app-057",
