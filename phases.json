@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -6482,11 +6482,13 @@
         "Persists and restores workflow artifacts between jobs and cleans up temporary workspaces",
         "Rejects cyclic needs and malformed workflow files with actionable errors"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 44,
       "attempts": 0,
       "deferred_attempts": 19,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-2",
+      "claimed_at": "2027-01-02T13:58:41Z"
     },
     {
       "id": "app-369",
