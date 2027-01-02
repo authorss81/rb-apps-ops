@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -3888,13 +3888,11 @@
         "Concurrent attach and command clients do not corrupt server state, and killing a session terminates its child processes and removes stale sockets.",
         "Dead panes are reported and remain inspectable until explicitly closed, and the server exits cleanly when the last session is destroyed."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 47,
       "attempts": 0,
-      "deferred_attempts": 19,
-      "reopened_count": 0,
-      "claimed_by": "worker-2",
-      "claimed_at": "2027-01-02T09:00:06Z"
+      "deferred_attempts": 20,
+      "reopened_count": 0
     },
     {
       "id": "app-235",
