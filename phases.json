@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 202,
   "completed": 68,
   "phases": [
     {
@@ -2951,13 +2951,11 @@
         "Expires keys lazily and actively with bounded memory accounting.",
         "Persists and replays an append-only log and shuts down without corrupting state."
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 41,
       "attempts": 0,
-      "deferred_attempts": 22,
-      "reopened_count": 0,
-      "claimed_by": "worker-4",
-      "claimed_at": "2027-01-02T11:15:58Z"
+      "deferred_attempts": 23,
+      "reopened_count": 0
     },
     {
       "id": "app-181",
