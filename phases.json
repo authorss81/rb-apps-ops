@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -1372,14 +1372,12 @@
       "accept": [
         "ops-core/verify.sh btop-rb exits 0"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 48,
       "attempts": 0,
-      "deferred_attempts": 28,
+      "deferred_attempts": 29,
       "reopened_count": 0,
-      "requeued_at": "2026-12-12T01:23:16Z",
-      "claimed_by": "worker-3",
-      "claimed_at": "2027-01-02T08:18:23Z"
+      "requeued_at": "2026-12-12T01:23:16Z"
     },
     {
       "id": "app-093",
