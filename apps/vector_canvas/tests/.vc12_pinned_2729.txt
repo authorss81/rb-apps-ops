@@ -1,0 +1,2 @@
+title Pinned
+node a 0 0 A
