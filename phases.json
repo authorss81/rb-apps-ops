@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -7833,11 +7833,13 @@
         "Metadata headers and TLS/mTLS flags are applied to outgoing requests.",
         "Invalid payloads, unknown methods, and deadline expiry produce actionable non-zero errors."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 53,
       "attempts": 0,
       "deferred_attempts": 12,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-3",
+      "claimed_at": "2027-01-02T09:22:05Z"
     },
     {
       "id": "app-438",
