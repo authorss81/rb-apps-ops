@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -3638,11 +3638,13 @@
         "Prevents symlink loops and handles directories or files removed mid-traversal without crashing.",
         "Returns results with stable ordering when requested and exits nonzero for invalid patterns or invalid search roots."
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 52,
       "attempts": 0,
       "deferred_attempts": 16,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-4",
+      "claimed_at": "2027-01-02T06:46:52Z"
     },
     {
       "id": "app-221",
