@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 201,
+  "pending": 200,
   "completed": 68,
   "phases": [
     {
@@ -5490,11 +5490,13 @@
         "Syntax highlighting and resizing remain responsive on large files",
         "Permission and save failures preserve dirty state and exit or report status correctly"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "timeout_min": 48,
       "attempts": 0,
       "deferred_attempts": 19,
-      "reopened_count": 0
+      "reopened_count": 0,
+      "claimed_by": "worker-1",
+      "claimed_at": "2027-01-02T12:04:22Z"
     },
     {
       "id": "app-319",
