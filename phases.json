@@ -2,7 +2,7 @@
   "project": "authorss81",
   "target": "authorss81/rb-apps",
   "locked": false,
-  "pending": 200,
+  "pending": 201,
   "completed": 68,
   "phases": [
     {
@@ -1841,13 +1841,11 @@
         "Reports parse and evaluation errors with the offending input and exits nonzero",
         "Processes newline-delimited JSON streams without loading all documents into memory"
       ],
-      "status": "in_progress",
+      "status": "pending",
       "timeout_min": 51,
       "attempts": 2,
-      "deferred_attempts": 31,
-      "reopened_count": 0,
-      "claimed_by": "worker-1",
-      "claimed_at": "2027-01-02T11:14:32Z"
+      "deferred_attempts": 32,
+      "reopened_count": 0
     },
     {
       "id": "app-118",
